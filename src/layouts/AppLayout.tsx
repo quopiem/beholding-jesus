@@ -3,8 +3,9 @@ import {
   Home, BookOpen, MessageSquare, Users, Music, Calendar, 
   Heart, Shield, Bell, Moon, Sun, Search, Menu, X, 
   Sparkles, CheckCircle2, ChevronRight, ChevronDown, MapPin, ExternalLink, Plus,
-  UserPlus, LogIn, LogOut, KeyRound, UserCheck, User, HandHeart, Compass, BookMarked
+  UserPlus, LogIn, LogOut, KeyRound, UserCheck, User, HandHeart, Compass, BookMarked, RefreshCw
 } from 'lucide-react';
+import { GlobalHeader } from '../components/GlobalHeader';
 import { ChurchDataStore } from '../services/churchDataStore';
 import { AuthService } from '../services/authService';
 import { AdminService } from '../services/adminService';
@@ -179,18 +180,46 @@ export const AppLayout: React.FC<AppLayoutProps> = ({
     isDirectChatOpenProp || 
     isChatViewActive
   );
+  const isFullscreenAi = currentTab === 'bjc-ai';
 
-  // Mobile Floating Navigation Visibility on Scroll (Disappears on scroll down, reappears on scroll up)
+  // Mobile Floating Navigation Visibility & Independent Viewport Lock
+  const mainScrollRef = useRef<HTMLElement | null>(null);
   const [isNavVisible, setIsNavVisible] = useState(true);
   const lastScrollYRef = useRef(0);
 
+  // Lock document root so native mobile rubber-band / pull-to-refresh never moves GlobalHeader
   useEffect(() => {
+    if (typeof document === 'undefined') return;
+    const html = document.documentElement;
+    const body = document.body;
+    const prevHtmlOverflow = html.style.overflow;
+    const prevHtmlOverscroll = html.style.overscrollBehaviorY;
+    const prevBodyOverflow = body.style.overflow;
+    const prevBodyOverscroll = body.style.overscrollBehaviorY;
+
+    html.style.overflow = 'hidden';
+    html.style.overscrollBehaviorY = 'none';
+    body.style.overflow = 'hidden';
+    body.style.overscrollBehaviorY = 'none';
+
+    return () => {
+      html.style.overflow = prevHtmlOverflow;
+      html.style.overscrollBehaviorY = prevHtmlOverscroll;
+      body.style.overflow = prevBodyOverflow;
+      body.style.overscrollBehaviorY = prevBodyOverscroll;
+    };
+  }, []);
+
+  useEffect(() => {
+    const scrollEl = mainScrollRef.current;
+    if (!scrollEl) return;
+
     let ticking = false;
 
     const handleScroll = () => {
       if (!ticking) {
         window.requestAnimationFrame(() => {
-          const currentScrollY = window.scrollY;
+          const currentScrollY = scrollEl.scrollTop;
           const diff = currentScrollY - lastScrollYRef.current;
 
           // Always visible near top of screen (< 60px)
@@ -211,19 +240,38 @@ export const AppLayout: React.FC<AppLayoutProps> = ({
       }
     };
 
-    window.addEventListener('scroll', handleScroll, { passive: true });
-    return () => window.removeEventListener('scroll', handleScroll);
+    const handleScrollTopEvent = (e: Event) => {
+      const behavior = (e as CustomEvent<{ behavior?: ScrollBehavior }>).detail?.behavior || 'smooth';
+      scrollEl.scrollTo({ top: 0, behavior });
+    };
+
+    scrollEl.addEventListener('scroll', handleScroll, { passive: true });
+    window.addEventListener('bjc_scroll_top', handleScrollTopEvent);
+    return () => {
+      scrollEl.removeEventListener('scroll', handleScroll);
+      window.removeEventListener('bjc_scroll_top', handleScrollTopEvent);
+    };
   }, []);
 
-  // When changing tabs, immediately reveal the nav bar
+  // Pull-to-refresh physics isolated strictly to page content (never moves fixed header)
+  const canPullRef = useRef<boolean>(false);
+  const [pullOffset, setPullOffset] = useState<number>(0);
+  const [isPullRefreshing, setIsPullRefreshing] = useState<boolean>(false);
+  const pullResetTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  // When changing tabs, reveal nav bar cleanly and reset scroll position below GlobalHeader
   useEffect(() => {
     setIsNavVisible(true);
     lastScrollYRef.current = 0;
+    setPullOffset(0);
+    if (mainScrollRef.current) {
+      mainScrollRef.current.scrollTo({ top: 0, behavior: 'instant' as ScrollBehavior });
+    }
   }, [currentTab]);
 
-  const isBottomNavHidden = isInsideConversation || !isNavVisible;
+  const isBottomNavHidden = isInsideConversation || isFullscreenAi || !isNavVisible;
 
-  // Instagram-style horizontal swipe navigation & smooth side-by-side animation (Part 6)
+  // Instagram-style horizontal swipe navigation + isolated content pull-to-refresh
   const touchStartXRef = useRef<number | null>(null);
   const touchStartYRef = useRef<number | null>(null);
   const touchStartTimeRef = useRef<number>(0);
@@ -245,23 +293,28 @@ export const AppLayout: React.FC<AppLayoutProps> = ({
     prevTabRef.current = currentTab;
   }, [currentTab]);
 
+  const canTargetPullRefresh = (target: HTMLElement | null): boolean => {
+    const scroller = mainScrollRef.current;
+    if (!scroller || scroller.scrollTop > 1) return false;
+    let node: HTMLElement | null = target;
+    while (node && node !== scroller) {
+      if (node.scrollHeight > node.clientHeight + 2 && node.scrollTop > 1) {
+        return false;
+      }
+      node = node.parentElement;
+    }
+    return true;
+  };
+
   const handleTouchStart = (e: React.TouchEvent) => {
-    // CRITICAL REQUIREMENT: Completely disable horizontal side-by-side scrolling when inside conversation with someone or GC
-    if (isInsideConversation) return;
-
-    // Only apply swipe navigation on the 7 main application sections
-    if (!MAIN_SWIPE_SECTIONS.includes(currentTab)) return;
-
-    // Avoid hijacking interactive elements or elements with explicit horizontal scroll
+    if (isFullscreenAi || isInsideConversation) {
+      canPullRef.current = false;
+      return;
+    }
     const target = e.target as HTMLElement | null;
-    if (target) {
-      if (target.closest('input, textarea, select, button, [data-no-swipe], .no-swipe')) {
-        return;
-      }
-      const scrollable = target.closest('.overflow-x-auto, .overflow-x-scroll');
-      if (scrollable && scrollable.scrollWidth > scrollable.clientWidth) {
-        return;
-      }
+    if (target && target.closest('input, textarea, select, [data-no-swipe]')) {
+      canPullRef.current = false;
+      return;
     }
 
     touchStartXRef.current = e.touches[0].clientX;
@@ -270,10 +323,11 @@ export const AppLayout: React.FC<AppLayoutProps> = ({
     isHorizontalSwipeRef.current = null;
     setIsSwipingDrag(false);
     setSwipeDragOffset(0);
+    canPullRef.current = canTargetPullRefresh(target);
   };
 
   const handleTouchMove = (e: React.TouchEvent) => {
-    if (isInsideConversation || touchStartXRef.current === null || touchStartYRef.current === null) return;
+    if (isFullscreenAi || touchStartXRef.current === null || touchStartYRef.current === null) return;
 
     const currentX = e.touches[0].clientX;
     const currentY = e.touches[0].clientY;
@@ -286,21 +340,28 @@ export const AppLayout: React.FC<AppLayoutProps> = ({
       const absY = Math.abs(deltaY);
 
       if (absY > 8 && absY >= absX) {
-        // User is scrolling vertically! Lock out horizontal swipe for this gesture.
         isHorizontalSwipeRef.current = false;
-        return;
-      }
-
-      if (absX > 8 && absX > absY * 1.2) {
-        // User is swiping horizontally!
+      } else if (absX > 8 && absX > absY * 1.2) {
+        if (isInsideConversation || !MAIN_SWIPE_SECTIONS.includes(currentTab)) {
+          isHorizontalSwipeRef.current = false;
+          return;
+        }
+        const scrollable = (e.target as HTMLElement | null)?.closest('.overflow-x-auto, .overflow-x-scroll');
+        if (scrollable && scrollable.scrollWidth > scrollable.clientWidth) {
+          isHorizontalSwipeRef.current = false;
+          return;
+        }
         isHorizontalSwipeRef.current = true;
         setIsSwipingDrag(true);
+        canPullRef.current = false;
+        return;
       } else {
         return;
       }
     }
 
     if (isHorizontalSwipeRef.current === true) {
+      if (isInsideConversation || !MAIN_SWIPE_SECTIONS.includes(currentTab)) return;
       const currentIndex = MAIN_SWIPE_SECTIONS.indexOf(currentTab);
       const isAtFirst = currentIndex === 0 && deltaX > 0;
       const isAtLast = currentIndex === MAIN_SWIPE_SECTIONS.length - 1 && deltaX < 0;
@@ -308,13 +369,20 @@ export const AppLayout: React.FC<AppLayoutProps> = ({
       // Add elastic resistance at endpoints
       const offset = (isAtFirst || isAtLast) ? deltaX * 0.18 : deltaX * 0.95;
       setSwipeDragOffset(offset);
+      return;
+    }
+
+    // Vertical pull-to-refresh on page content ONLY when at very top of scroll container
+    if (canPullRef.current && deltaY > 0 && (!mainScrollRef.current || mainScrollRef.current.scrollTop <= 1)) {
+      const damped = Math.min(84, deltaY * 0.45);
+      setPullOffset(damped);
+    } else if (pullOffset > 0 && deltaY <= 0) {
+      setPullOffset(0);
     }
   };
 
   const handleTouchEnd = () => {
-    if (isInsideConversation) return;
-
-    if (isHorizontalSwipeRef.current === true && touchStartXRef.current !== null) {
+    if (isHorizontalSwipeRef.current === true && touchStartXRef.current !== null && !isInsideConversation) {
       const threshold = 45; // Smooth natural threshold
       const elapsed = Date.now() - touchStartTimeRef.current;
       const velocity = Math.abs(swipeDragOffset) / Math.max(elapsed, 1);
@@ -331,6 +399,20 @@ export const AppLayout: React.FC<AppLayoutProps> = ({
       }
     }
 
+    if (pullOffset >= 52 && !isPullRefreshing) {
+      setIsPullRefreshing(true);
+      setPullOffset(44);
+      window.dispatchEvent(new CustomEvent('bjc_pull_refresh', { detail: { tab: currentTab } }));
+      if (pullResetTimerRef.current) clearTimeout(pullResetTimerRef.current);
+      pullResetTimerRef.current = setTimeout(() => {
+        setIsPullRefreshing(false);
+        setPullOffset(0);
+      }, 650);
+    } else if (!isPullRefreshing) {
+      setPullOffset(0);
+    }
+
+    canPullRef.current = false;
     touchStartXRef.current = null;
     touchStartYRef.current = null;
     isHorizontalSwipeRef.current = null;
@@ -339,11 +421,13 @@ export const AppLayout: React.FC<AppLayoutProps> = ({
   };
 
   const handleTouchCancel = () => {
+    canPullRef.current = false;
     touchStartXRef.current = null;
     touchStartYRef.current = null;
     isHorizontalSwipeRef.current = null;
     setIsSwipingDrag(false);
     setSwipeDragOffset(0);
+    if (!isPullRefreshing) setPullOffset(0);
   };
 
   const handleRoleChange = (role: UserRole) => {
@@ -399,12 +483,12 @@ export const AppLayout: React.FC<AppLayoutProps> = ({
   const canAccessAdmin = AdminService.canAccessAdminDashboard(currentUser);
 
   return (
-    <div className="min-h-screen bg-[#F6F3EE] dark:bg-[#0B0D12] flex flex-col md:flex-row text-stone-800 dark:text-stone-100 transition-colors duration-200">
+    <div className="h-[100dvh] w-full overflow-hidden bg-[#F6F3EE] dark:bg-[#0B0D12] flex flex-col md:flex-row text-stone-800 dark:text-stone-100 transition-colors duration-200">
       
       {/* ============================================================== */}
       {/* DESKTOP SIDEBAR NAVIGATION */}
       {/* ============================================================== */}
-      <aside className="hidden md:flex flex-col w-64 lg:w-68 bg-[#FAF8F5] dark:bg-[#111319] border-r border-stone-200/70 dark:border-white/[0.08] shrink-0 sticky top-0 h-screen z-30">
+      <aside className="hidden md:flex flex-col w-64 lg:w-68 bg-[#FAF8F5] dark:bg-[#111319] border-r border-stone-200/70 dark:border-white/[0.08] shrink-0 h-full z-30">
         
         {/* Church Brand Header with Crest & 3-line Title */}
         <div className="p-4 border-b border-slate-100 dark:border-slate-800/80">
@@ -632,289 +716,42 @@ export const AppLayout: React.FC<AppLayoutProps> = ({
       </aside>
 
       {/* ============================================================== */}
-      {/* MAIN VIEWPORT */}
+      {/* MAIN VIEWPORT (Locked shell + fixed GlobalHeader + independent scroll) */}
       {/* ============================================================== */}
-      <div className="flex-1 flex flex-col min-w-0">
+      <div className="flex-1 flex flex-col min-w-0 h-full overflow-hidden relative">
         
-        {/* Top Header Bar (Facebook-inspired BJC Dark Header on Feed) */}
-        {currentTab === 'feed' && (
-          <header className="sticky top-0 z-20 bg-[#FAF8F5]/95 dark:bg-[#111319]/95 backdrop-blur-xl border-b border-stone-200/80 dark:border-white/[0.08] px-3 sm:px-5 h-14 sm:h-16 flex items-center justify-between gap-2 shadow-sm">
-            
-            {/* Left: Mobile toggle + BJC Logo */}
-            <div className="flex items-center gap-1.5 sm:gap-2.5 min-w-0">
-              <button
-                onClick={() => setIsMobileMenuOpen(!isMobileMenuOpen)}
-                className="md:hidden p-1.5 rounded-xl hover:bg-stone-200/60 dark:hover:bg-white/[0.08] text-stone-700 dark:text-slate-200 transition shrink-0"
-                aria-label="Toggle Navigation"
-              >
-                {isMobileMenuOpen ? <X className="w-5 h-5" /> : <Menu className="w-5 h-5 stroke-[2]" />}
-              </button>
-
-              <button
-                type="button"
-                onClick={() => onTabChange('public-website')}
-                className="flex items-center gap-2 cursor-pointer group text-left min-w-0"
-                title="Church Home"
-              >
-                <div className="w-8 h-8 sm:w-9 sm:h-9 rounded-full p-0.5 bg-gradient-to-tr from-[#C5A46D] to-amber-200 shadow-sm shrink-0 group-hover:scale-105 transition-transform">
-                  <img src="/icons/church-logo.png" alt="BJC" className="w-full h-full rounded-full object-cover bg-white" />
-                </div>
-                <div className="flex flex-col min-w-0">
-                  <span className="font-serif font-black text-[11px] sm:text-sm tracking-wide sm:tracking-wider text-slate-900 dark:text-white truncate">
-                    BEHOLDING JESUS
-                  </span>
-                  <span className="text-[8.5px] sm:text-[9.5px] text-[#B8924A] dark:text-[#DDA74F] font-semibold tracking-[0.14em] sm:tracking-[0.18em] uppercase truncate">
-                    CHURCH • CAVITE
-                  </span>
-                </div>
-              </button>
-            </div>
-
-            {/* Center: Facebook-Style Header Nav Strip (Desktop md+) */}
-            <nav className="hidden md:flex items-center justify-center gap-1 lg:gap-2 h-full" aria-label="Feed Quick Navigation">
-              {[
-                { id: 'feed', label: 'Home', icon: Home, badge: 0 },
-                { id: 'fellowship', label: 'Groups', icon: Users, badge: unreadGroupsCount },
-                { id: 'events', label: 'Events', icon: Calendar, badge: 0 },
-                { id: 'messages', label: 'Messages', icon: MessageSquare, badge: unreadDirectCount }
-              ].map((navItem) => {
-                const NavIcon = navItem.icon;
-                const active = currentTab === navItem.id;
-                return (
-                  <button
-                    key={navItem.id}
-                    type="button"
-                    onClick={() => onTabChange(navItem.id)}
-                    className={`relative h-full px-4 lg:px-5 flex flex-col items-center justify-center gap-0.5 text-[11px] font-semibold transition-colors cursor-pointer ${
-                      active
-                        ? 'text-[#3B82F6]'
-                        : 'text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100 hover:bg-black/[0.03] dark:hover:bg-white/[0.04]'
-                    }`}
-                  >
-                    <div className="relative">
-                      <NavIcon className={`w-5 h-5 ${active ? 'text-[#3B82F6]' : ''}`} />
-                      {navItem.badge > 0 && (
-                        <span className="absolute -top-1.5 -right-2.5 min-w-[16px] h-4 px-1 rounded-full bg-rose-500 text-white text-[9px] font-bold flex items-center justify-center">
-                          {navItem.badge > 99 ? '99+' : navItem.badge}
-                        </span>
-                      )}
-                    </div>
-                    <span className="hidden lg:inline">{navItem.label}</span>
-                    {active && (
-                      <span className="absolute bottom-0 left-2 right-2 h-[3px] rounded-t-full bg-[#3B82F6]" />
-                    )}
-                  </button>
-                );
-              })}
-
-              {/* Center Notifications Button */}
-              <button
-                type="button"
-                onClick={() => {
-                  const nextState = !isNotifOpen;
-                  setIsNotifOpen(nextState);
-                  if (nextState && unreadNotifCount > 0) {
-                    ChurchDataStore.markAllNotificationsRead();
-                    setNotifications(ChurchDataStore.getNotifications());
-                  }
-                }}
-                className={`relative h-full px-4 lg:px-5 flex flex-col items-center justify-center gap-0.5 text-[11px] font-semibold transition-colors cursor-pointer ${
-                  isNotifOpen
-                    ? 'text-[#3B82F6]'
-                    : 'text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100 hover:bg-black/[0.03] dark:hover:bg-white/[0.04]'
-                }`}
-              >
-                <div className="relative">
-                  <Bell className="w-5 h-5" />
-                  {unreadNotifCount > 0 && (
-                    <span className="absolute -top-1.5 -right-2.5 min-w-[16px] h-4 px-1 rounded-full bg-rose-500 text-white text-[9px] font-bold flex items-center justify-center">
-                      {unreadNotifCount > 99 ? '99+' : unreadNotifCount}
-                    </span>
-                  )}
-                </div>
-                <span className="hidden lg:inline">Notifications</span>
-              </button>
-            </nav>
-
-            {/* Right Controls: Search Input Pill (lg+), Search icon (<lg), Theme, Mobile Bell, Avatar */}
-            <div className="flex items-center gap-1.5 sm:gap-2 shrink-0 relative">
-              <div className="hidden xl:flex items-center bg-stone-100 dark:bg-[#181B24] border border-stone-200/90 dark:border-white/[0.08] rounded-full px-3 py-1.5 w-52 focus-within:border-[#3B82F6]/60 transition-colors">
-                <Search className="w-3.5 h-3.5 text-slate-500 dark:text-slate-400 shrink-0 mr-2" />
-                <input
-                  type="text"
-                  value={searchQuery}
-                  onChange={(e) => {
-                    const val = e.target.value;
-                    setSearchQuery(val);
-                    window.dispatchEvent(new CustomEvent('bjc_feed_search', { detail: { query: val } }));
-                  }}
-                  onKeyDown={(e) => {
-                    if (e.key === 'Enter' && searchQuery.trim()) {
-                      setIsSearchOpen(true);
-                    }
-                  }}
-                  placeholder="Search in Beholding Jesus..."
-                  className="bg-transparent text-xs text-slate-900 dark:text-slate-100 placeholder:text-slate-400 dark:placeholder:text-slate-500 focus:outline-none w-full"
-                />
-                {searchQuery && (
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setSearchQuery('');
-                      window.dispatchEvent(new CustomEvent('bjc_feed_search', { detail: { query: '' } }));
-                    }}
-                    className="text-slate-500 hover:text-slate-900 dark:text-slate-400 dark:hover:text-white ml-1 cursor-pointer"
-                    aria-label="Clear search"
-                  >
-                    <X className="w-3 h-3" />
-                  </button>
-                )}
-              </div>
-
-              {/* Search Modal Trigger Button (mobile & compact desktops) */}
-              <button
-                onClick={() => setIsSearchOpen(true)}
-                className="xl:hidden w-9 h-9 rounded-full bg-white dark:bg-[#1A1D26] border border-stone-200/80 dark:border-white/[0.08] flex items-center justify-center text-stone-700 dark:text-slate-300 hover:bg-stone-50 dark:hover:bg-white/[0.12] transition cursor-pointer"
-                title="Search"
-                aria-label="Search"
-              >
-                <Search className="w-4 h-4 stroke-[2]" />
-              </button>
-
-              {/* Dark/Light Mode Button */}
-              <button
-                onClick={() => setIsDarkMode(!isDarkMode)}
-                className="w-9 h-9 rounded-full bg-white dark:bg-[#1A1D26] border border-stone-200/80 dark:border-white/[0.08] flex items-center justify-center text-stone-700 dark:text-slate-300 hover:bg-stone-50 dark:hover:bg-white/[0.12] transition cursor-pointer"
-                title={isDarkMode ? 'Switch to Light Mode' : 'Switch to Dark Mode'}
-                aria-label="Toggle theme"
-              >
-                {isDarkMode ? <Sun className="w-4 h-4 text-amber-400 stroke-[2]" /> : <Moon className="w-4 h-4 stroke-[2]" />}
-              </button>
-
-              {/* Mobile Notifications Bell */}
-              <button
-                onClick={() => {
-                  const nextState = !isNotifOpen;
-                  setIsNotifOpen(nextState);
-                  if (nextState && unreadNotifCount > 0) {
-                    ChurchDataStore.markAllNotificationsRead();
-                    setNotifications(ChurchDataStore.getNotifications());
-                  }
-                }}
-                className="md:hidden w-9 h-9 rounded-full bg-white dark:bg-[#1A1D26] border border-stone-200/80 dark:border-white/[0.08] flex items-center justify-center text-stone-700 dark:text-slate-300 hover:bg-stone-50 dark:hover:bg-white/[0.12] relative transition cursor-pointer"
-                title="Notifications"
-                aria-label="Notifications"
-              >
-                <Bell className="w-4 h-4 stroke-[2]" />
-                {unreadNotifCount > 0 && (
-                  <span className="absolute -top-0.5 -right-0.5 min-w-[16px] h-4 px-1 rounded-full bg-rose-500 text-white text-[9px] font-bold flex items-center justify-center">
-                    {unreadNotifCount > 9 ? '9+' : unreadNotifCount}
-                  </span>
-                )}
-              </button>
-
-              {/* Notifications Popover */}
-              {isNotifOpen && (
-                <div className="fixed sm:absolute right-3 sm:right-0 top-15 sm:top-full sm:mt-2 w-[calc(100vw-24px)] sm:w-96 bg-white dark:bg-[#16181F] rounded-2xl shadow-2xl border border-slate-200 dark:border-white/[0.1] p-4 z-50">
-                  <div className="flex items-center justify-between pb-3 border-b border-slate-100 dark:border-white/[0.08]">
-                    <div className="font-semibold text-sm text-slate-900 dark:text-white">Notifications</div>
-                    <div className="flex items-center gap-3">
-                      {unreadNotifCount > 0 && (
-                        <button
-                          onClick={() => {
-                            ChurchDataStore.markAllNotificationsRead();
-                            setNotifications(ChurchDataStore.getNotifications());
-                          }}
-                          className="text-xs text-[#3B82F6] hover:underline cursor-pointer"
-                        >
-                          Mark all read
-                        </button>
-                      )}
-                      {notifications.length > 0 && (
-                        <button
-                          onClick={() => {
-                            ChurchDataStore.clearNotifications();
-                            setNotifications([]);
-                          }}
-                          className="text-xs text-slate-400 hover:text-rose-500 transition cursor-pointer"
-                        >
-                          Clear
-                        </button>
-                      )}
-                      <button
-                        onClick={() => setIsNotifOpen(false)}
-                        className="text-slate-400 hover:text-white p-1"
-                        aria-label="Close notifications"
-                      >
-                        <X className="w-4 h-4" />
-                      </button>
-                    </div>
-                  </div>
-                  {notifications.length === 0 ? (
-                    <div className="py-8 text-center text-xs text-slate-400">
-                      No notifications right now.
-                    </div>
-                  ) : (
-                    <div className="divide-y divide-slate-100 dark:divide-white/[0.06] max-h-72 overflow-y-auto">
-                      {notifications.map(n => (
-                        <div 
-                          key={n.id} 
-                          onClick={() => {
-                            ChurchDataStore.markNotificationRead(n.id);
-                            setNotifications(ChurchDataStore.getNotifications());
-                            if (n.linkRoute) onTabChange(n.linkRoute);
-                            setIsNotifOpen(false);
-                          }}
-                          className={`py-3 px-2 rounded-lg cursor-pointer transition ${n.isRead ? 'opacity-70' : 'bg-blue-500/10'}`}
-                        >
-                          <div className="text-xs font-semibold text-slate-900 dark:text-white flex items-center justify-between">
-                            <span>{n.title}</span>
-                            {!n.isRead && <span className="w-1.5 h-1.5 rounded-full bg-[#3B82F6]"></span>}
-                          </div>
-                          <p className="text-xs text-slate-600 dark:text-slate-400 mt-1">{n.message}</p>
-                        </div>
-                      ))}
-                    </div>
-                  )}
-
-                  {/* Web Push Quick Action Footer */}
-                  <div className="mt-3 pt-3 border-t border-slate-100 dark:border-white/[0.08] flex items-center justify-between text-xs">
-                    <div className="text-[11px] text-slate-500 dark:text-slate-400 flex items-center gap-1.5">
-                      <Bell className="w-3.5 h-3.5 text-[#DDA74F]" />
-                      <span>Lock screen alerts</span>
-                    </div>
-                    <button
-                      onClick={() => {
-                        setIsNotifOpen(false);
-                        onTabChange('web-push');
-                      }}
-                      className="text-[11px] font-bold text-[#DDA74F] hover:underline flex items-center gap-1 cursor-pointer"
-                    >
-                      Web Push Settings →
-                    </button>
-                  </div>
-                </div>
-              )}
-
-              {/* Profile Avatar on Far Right */}
-              <button
-                onClick={() => onTabChange('profile')}
-                className="w-9 h-9 rounded-full overflow-hidden border border-stone-300 dark:border-white/20 shadow-2xs shrink-0 hover:ring-2 hover:ring-[#3B82F6]/50 transition cursor-pointer"
-                title={`${currentUser.name} (${currentUser.roleTitle})`}
-              >
-                <img 
-                  src={currentUser.avatar || '/icons/church-logo.png'} 
-                  alt={currentUser.name} 
-                  className="w-full h-full object-cover" 
-                />
-              </button>
-            </div>
-          </header>
+        {/* Shared Fixed Global Header Bar across Feed, Fellowship, Bible (hidden when BJC AI takes full screen) */}
+        {!isFullscreenAi && (
+          <GlobalHeader
+            currentTab={currentTab}
+            onTabChange={onTabChange}
+            currentUser={currentUser}
+            isDarkMode={isDarkMode}
+            onToggleDarkMode={() => setIsDarkMode(!isDarkMode)}
+            isMobileMenuOpen={isMobileMenuOpen}
+            onToggleMobileMenu={() => setIsMobileMenuOpen(!isMobileMenuOpen)}
+            isNotifOpen={isNotifOpen}
+            setIsNotifOpen={setIsNotifOpen}
+            notifications={notifications}
+            setNotifications={setNotifications}
+            unreadNotifCount={unreadNotifCount}
+            unreadGroupsCount={unreadGroupsCount}
+            unreadDirectCount={unreadDirectCount}
+            searchQuery={searchQuery}
+            onSearchQueryChange={(val) => {
+              setSearchQuery(val);
+              window.dispatchEvent(new CustomEvent('bjc_feed_search', { detail: { query: val } }));
+            }}
+            onOpenSearchModal={() => setIsSearchOpen(true)}
+          />
         )}
+
+        {/* Exact spacer reserving fixed GlobalHeader height (56px mobile / 64px sm+) */}
+        {!isFullscreenAi && <div className="h-14 sm:h-16 shrink-0" aria-hidden="true" />}
 
         {/* Mobile Dropdown Drawer */}
         {isMobileMenuOpen && (
-          <div className="md:hidden bg-white dark:bg-slate-900 border-b border-slate-200 dark:border-slate-800 px-4 py-3 space-y-1">
+          <div className="md:hidden fixed top-14 sm:top-16 left-0 right-0 z-39 max-h-[calc(100dvh-3.5rem)] overflow-y-auto overscroll-contain bg-white dark:bg-slate-900 border-b border-slate-200 dark:border-slate-800 px-4 py-3 space-y-1 shadow-xl">
             {navItems.map(item => {
               const Icon = item.icon;
               return (
@@ -1056,30 +893,48 @@ export const AppLayout: React.FC<AppLayoutProps> = ({
           </div>
         )}
 
-        {/* Main Content Area */}
-        <main 
+        {/* Independent Scrollable Main Content Viewport (Scrolls & pulls independently under GlobalHeader) */}
+        <main
+          id="bjc-main-scroll"
+          ref={mainScrollRef}
           onTouchStart={handleTouchStart}
           onTouchMove={handleTouchMove}
           onTouchEnd={handleTouchEnd}
           onTouchCancel={handleTouchCancel}
-          style={
-            isSwipingDrag
-              ? {
-                  transform: `translate3d(${swipeDragOffset}px, 0, 0)`,
-                  transition: 'none',
-                  willChange: 'transform'
-                }
-              : undefined
-          }
-          className={`flex-1 overflow-x-hidden ${isInsideConversation ? 'pb-0' : (currentTab === 'home' || currentTab === 'feed' ? 'pb-28 md:pb-6' : 'pb-24 md:pb-0')}`}
+          className={`flex-1 min-h-0 overflow-y-auto overflow-x-hidden overscroll-y-contain relative ${isInsideConversation ? 'pb-0' : (currentTab === 'home' || currentTab === 'feed' ? 'pb-28 md:pb-6' : 'pb-24 md:pb-0')}`}
+          style={{ WebkitOverflowScrolling: 'touch' }}
         >
-          <div 
-            key={currentTab} 
+          {/* Pull-to-Refresh Indicator tucked cleanly under the fixed header */}
+          {(pullOffset > 4 || isPullRefreshing) && (
+            <div
+              className="pointer-events-none sticky top-2 z-20 flex justify-center h-0 overflow-visible"
+              aria-hidden="true"
+            >
+              <div className="h-9 w-9 rounded-full bg-white dark:bg-[#1A1D26] border border-stone-200/80 dark:border-white/[0.12] shadow-lg flex items-center justify-center text-[#3B82F6]">
+                <RefreshCw
+                  className={`w-4 h-4 ${isPullRefreshing ? 'animate-spin' : ''}`}
+                  style={!isPullRefreshing ? { transform: `rotate(${Math.min(360, pullOffset * 4.5)}deg)` } : undefined}
+                />
+              </div>
+            </div>
+          )}
+
+          <div
+            key={currentTab}
+            style={{
+              transform: (isSwipingDrag || pullOffset > 0)
+                ? `translate3d(${swipeDragOffset}px, ${pullOffset}px, 0)`
+                : undefined,
+              transition: (isSwipingDrag || (pullOffset > 0 && !isPullRefreshing))
+                ? 'none'
+                : 'transform 220ms cubic-bezier(0.2, 0.8, 0.2, 1)',
+              willChange: (isSwipingDrag || pullOffset > 0) ? 'transform' : undefined,
+            }}
             className={
-              slideDirection === 'right' 
-                ? 'animate-slide-in-right' 
-                : slideDirection === 'left' 
-                ? 'animate-slide-in-left' 
+              slideDirection === 'right'
+                ? 'animate-slide-in-right'
+                : slideDirection === 'left'
+                ? 'animate-slide-in-left'
                 : 'animate-fade-in'
             }
           >
@@ -1134,7 +989,7 @@ export const AppLayout: React.FC<AppLayoutProps> = ({
                       setIsMoreDrawerOpen(true);
                     } else {
                       onTabChange(item.id);
-                      window.scrollTo({ top: 0, behavior: 'smooth' });
+                      mainScrollRef.current?.scrollTo({ top: 0, behavior: 'smooth' });
                     }
                   }}
                   className={`relative flex flex-col items-center justify-center min-w-[54px] flex-1 py-1.5 px-1 ${currentTab === 'bible' ? 'rounded-xl' : 'rounded-[20px]'} transition-all duration-300 cursor-pointer active:scale-95 shrink-0 group ${

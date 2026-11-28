@@ -17,6 +17,7 @@ import { PublicSiteLayout } from './public-site';
 import { ChurchDataStore } from './services/churchDataStore';
 import { AuthService } from './services/authService';
 import { PresenceService } from './services/presenceService';
+import { PushNotificationService } from './services/pushNotificationService';
 import { UserProfile } from './types';
 
 const MAIN_SWIPE_SECTIONS = ['feed', 'fellowship', 'messages', 'bible', 'stories', 'ministries', 'profile'];
@@ -66,10 +67,11 @@ export function App() {
     };
   }, []);
 
-  // Real-Time Online Presence Tracking
+  // Real-Time Online Presence & Push Subscription Cloud Sync
   useEffect(() => {
     if (currentUser) {
       PresenceService.init(currentUser);
+      PushNotificationService.syncSubscriptionWithCloud(currentUser);
     }
   }, [currentUser]);
 
@@ -110,9 +112,11 @@ export function App() {
 
       if (room) {
         try { localStorage.setItem('bjc_last_active_room_id', room); } catch {}
+        window.dispatchEvent(new CustomEvent('bjc_open_chat_room', { detail: { roomId: room } }));
       }
       if (postId) {
         try { localStorage.setItem('bjc_highlight_post_id', postId); } catch {}
+        window.dispatchEvent(new CustomEvent('bjc_highlight_post', { detail: { postId } }));
       }
       if (eventId) {
         try { localStorage.setItem('bjc_selected_event_id', eventId); } catch {}

@@ -156,6 +156,7 @@ interface ConversationItem {
   isDirectCheck?: boolean;
   memberCountText?: string;
   otherUserId?: string;
+  memberIds?: string[];
 }
 
 const getCachedConversationsKey = (userId?: string) => `bjc_cached_conversations_${userId || 'guest'}`;
@@ -617,6 +618,7 @@ export const CommunityView: React.FC<CommunityViewProps> = ({
 
   // Accurate Active Users Tracking via Supabase Realtime Presence
   const [onlineUserIds, setOnlineUserIds] = useState<Set<string>>(() => PresenceService.getOnlineUserIds());
+  const [, setPresenceTick] = useState(0);
 
   useEffect(() => {
     // Initialize presence for current user session with active faith note
@@ -629,9 +631,17 @@ export const CommunityView: React.FC<CommunityViewProps> = ({
       setUserFaithNotes(PresenceService.getAllFaithNotes());
     };
 
+    // Refresh "Active Xm ago" strings once per 30s in memory (zero network egress)
+    const tickInterval = setInterval(() => {
+      if (typeof document === 'undefined' || document.visibilityState === 'visible') {
+        setPresenceTick((t) => t + 1);
+      }
+    }, 30000);
+
     window.addEventListener('bjc_presence_change', handlePresenceUpdate);
     return () => {
       window.removeEventListener('bjc_presence_change', handlePresenceUpdate);
+      clearInterval(tickInterval);
     };
   }, [currentUser]);
 
@@ -645,24 +655,25 @@ export const CommunityView: React.FC<CommunityViewProps> = ({
       const isMobile = window.innerWidth < 768;
       if (isMobile && mobileActiveView === 'chat') {
         const vv = window.visualViewport;
+        const headerHeight = window.innerWidth >= 640 ? 64 : 56;
         if (vv) {
-          // Precisely pin conversation viewport to the visual viewport above virtual keyboard
+          // Precisely pin conversation viewport underneath fixed GlobalHeader and above virtual keyboard
           setChatViewportStyle({
             position: 'fixed',
-            top: `${vv.offsetTop}px`,
+            top: `${vv.offsetTop + headerHeight}px`,
             left: `${vv.offsetLeft}px`,
             width: `${vv.width}px`,
-            height: `${vv.height}px`,
-            zIndex: 45
+            height: `${Math.max(240, vv.height - headerHeight)}px`,
+            zIndex: 35
           });
         } else {
           setChatViewportStyle({
             position: 'fixed',
-            top: 0,
+            top: `${headerHeight}px`,
             left: 0,
             width: '100%',
-            height: '100dvh',
-            zIndex: 45
+            height: `calc(100dvh - ${headerHeight}px)`,
+            zIndex: 35
           });
         }
       } else {
@@ -860,17 +871,11 @@ export const CommunityView: React.FC<CommunityViewProps> = ({
     };
   }, [mobileActiveView, activeConversation?.type, activeRoomId, onConversationActiveChange, onDirectChatStateChange]);
 
-  // Lock background scrolling on mobile when viewing conversation
+  // Scroll independent container to top on mobile when opening conversation (GlobalHeader stays locked)
   useEffect(() => {
     if (mobileActiveView === 'chat' && typeof window !== 'undefined' && window.innerWidth < 768) {
-      window.scrollTo(0, 0);
-      document.body.style.overflow = 'hidden';
-    } else {
-      document.body.style.overflow = '';
+      window.dispatchEvent(new CustomEvent('bjc_scroll_top', { detail: { behavior: 'instant' } }));
     }
-    return () => {
-      document.body.style.overflow = '';
-    };
   }, [mobileActiveView]);
 
   // Sync registered users from Supabase Cloud
@@ -935,11 +940,16 @@ export const CommunityView: React.FC<CommunityViewProps> = ({
     messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
   }, [currentMessages.length, activeRoomId]);
 
-  // Request Lock Screen Notifications
+  // Request Lock Screen & Closed-App Web Push Notifications
   const handleEnableNotifications = async () => {
-    const granted = await NotificationService.requestPermission();
+    const res = await PushNotificationService.subscribe(currentUser);
+    if (!res.success && res.status !== 'ios_pwa_required') {
+      await NotificationService.requestPermission();
+    } else if (res.success) {
+      await NotificationService.init();
+    }
     setNotifPermission(NotificationService.getPermission());
-    if (granted) {
+    if (res.success || NotificationService.getPermission() === 'granted') {
       setShowNotifToast(true);
       setTimeout(() => setShowNotifToast(false), 4500);
     }
@@ -1220,7 +1230,7 @@ export const CommunityView: React.FC<CommunityViewProps> = ({
           unreadCount: (activeRoomId === 'fellowship') ? 0 : (fellowshipActivity?.unreadCount || 0),
           isDirectCheck: fellowshipActivity?.latestMsg ? fellowshipActivity.latestMsg.sender_id === currentUser.id : false,
           memberCountText: 'Church Fellowship Group',
-          isOnline: PresenceService.getOnlineCount() > 0
+          isOnline: PresenceService.getOtherOnlineCount(currentUser.id) > 0
         };
 
         if (effectiveCloudRooms && effectiveCloudRooms.length > 0) {
@@ -1322,7 +1332,9 @@ export const CommunityView: React.FC<CommunityViewProps> = ({
                 lastMessageTimestamp: lastTimestampMs,
                 unreadCount,
                 isDirectCheck,
-                memberCountText: members.length > 0 ? `${members.length} members` : 'Church Group Chat'
+                memberCountText: members.length > 0 ? `${members.length} members` : 'Church Group Chat',
+                memberIds: members,
+                isOnline: PresenceService.isAnyOtherMemberOnline(members.length > 0 ? members : null, currentUser.id)
               });
             }
           }
@@ -1398,6 +1410,9 @@ export const CommunityView: React.FC<CommunityViewProps> = ({
             }
 
             const senderUser = allUsers.find(u => u.id === d.sender_id);
+            if (d.sender_id && d.sender_id !== currentUser.id && d.created_at) {
+              PresenceService.recordUserActivity(d.sender_id, new Date(d.created_at).getTime());
+            }
             return {
               id: d.id,
               senderId: d.sender_id,
@@ -2414,7 +2429,7 @@ export const CommunityView: React.FC<CommunityViewProps> = ({
             setMobileActiveView('chat');
             setIncomingAlert(null);
           }}
-          className="fixed top-4 left-1/2 -translate-x-1/2 z-[9999999] w-[92%] max-w-md bg-[#111c2e]/95 dark:bg-[#0c121e]/95 backdrop-blur-2xl border border-amber-500/50 rounded-2xl shadow-2xl p-3 flex items-center gap-3 cursor-pointer hover:border-amber-400 transition-all duration-300 animate-in slide-in-from-top-6 text-white"
+          className="fixed top-16 sm:top-20 left-1/2 -translate-x-1/2 z-[9999999] w-[92%] max-w-md bg-[#111c2e]/95 dark:bg-[#0c121e]/95 backdrop-blur-2xl border border-amber-500/50 rounded-2xl shadow-2xl p-3 flex items-center gap-3 cursor-pointer hover:border-amber-400 transition-all duration-300 animate-in slide-in-from-top-6 text-white"
         >
           <div className="relative shrink-0">
             <img 
@@ -2452,7 +2467,7 @@ export const CommunityView: React.FC<CommunityViewProps> = ({
       {/* ============================================================== */}
       {/* MAIN CHAT SYSTEM LAYOUT (Maximized Screen Height & Messenger UI)*/}
       {/* ============================================================== */}
-      <div className="rounded-none md:rounded-3xl bg-white dark:bg-slate-900 border-0 md:border border-slate-200/80 dark:border-slate-800 shadow-card overflow-hidden grid grid-cols-1 md:grid-cols-12 h-[calc(100dvh-75px)] md:h-[calc(100vh-120px)] min-h-[500px]">
+      <div className="rounded-none md:rounded-3xl bg-white dark:bg-slate-900 border-0 md:border border-slate-200/80 dark:border-slate-800 shadow-card overflow-hidden grid grid-cols-1 md:grid-cols-12 h-[calc(100dvh-56px)] sm:h-[calc(100dvh-64px)] md:h-[calc(100dvh-84px)] min-h-[420px]">
         
         {/* ============================================================ */}
         {/* LEFT COLUMN: MESSENGER INBOX & STORIES                       */}
@@ -2653,8 +2668,8 @@ export const CommunityView: React.FC<CommunityViewProps> = ({
                     <span>Church Members ({searchedMembers.length})</span>
                   </span>
                   <span className="text-[11px] font-semibold text-emerald-600 dark:text-emerald-400 flex items-center gap-1">
-                    <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse"></span>
-                    <span>{PresenceService.getOnlineCount()} Online Now</span>
+                    <span className={`w-2 h-2 rounded-full ${onlineUserIds.size > 0 ? 'bg-emerald-500 animate-pulse' : 'bg-slate-400'}`}></span>
+                    <span>{onlineUserIds.size} Online Now</span>
                   </span>
                 </div>
 
@@ -2806,7 +2821,7 @@ export const CommunityView: React.FC<CommunityViewProps> = ({
                             : null;
                           const isOnline = conv.type === 'direct'
                             ? PresenceService.isUserOnline(directId)
-                            : (PresenceService.getOnlineCount() > 0);
+                            : PresenceService.isAnyOtherMemberOnline(conv.id === 'fellowship' ? null : conv.memberIds, currentUser.id);
                           return isOnline ? (
                             <span className="absolute bottom-0 right-0 w-3.5 h-3.5 rounded-full bg-emerald-500 border-2 border-white dark:border-slate-900 shadow-xs animate-pulse"></span>
                           ) : null;
@@ -2863,7 +2878,7 @@ export const CommunityView: React.FC<CommunityViewProps> = ({
                     <div className="px-3 py-1 text-[10px] font-bold text-slate-400 uppercase tracking-wider flex items-center justify-between">
                       <span>Church Members ({searchedMembers.length})</span>
                       <span className="text-emerald-600 dark:text-emerald-400 font-semibold lowercase">
-                        {PresenceService.getOnlineCount()} online
+                        {onlineUserIds.size} online
                       </span>
                     </div>
 
@@ -2997,7 +3012,7 @@ export const CommunityView: React.FC<CommunityViewProps> = ({
           className={`${
             mobileActiveView === 'list' ? 'hidden md:flex' : 'flex'
           } md:col-span-7 lg:col-span-7 xl:col-span-8 flex-col h-full min-h-0 overflow-hidden bg-white dark:bg-slate-950 ${
-            mobileActiveView === 'chat' ? 'fixed inset-0 z-40 md:relative md:inset-auto md:z-auto' : ''
+            mobileActiveView === 'chat' ? 'fixed inset-x-0 top-14 sm:top-16 bottom-0 z-35 md:relative md:inset-auto md:z-auto' : ''
           }`}
         >
           
@@ -3058,7 +3073,10 @@ export const CommunityView: React.FC<CommunityViewProps> = ({
                     : null;
                   const isOnline = activeConversation.type === 'direct'
                     ? PresenceService.isUserOnline(directId)
-                    : PresenceService.getOnlineCount() > 0;
+                    : PresenceService.isAnyOtherMemberOnline(
+                        activeConversation.id === 'fellowship' ? null : activeConversation.memberIds,
+                        currentUser.id
+                      );
                   return (
                     <span className={`absolute bottom-0 right-0 w-2.5 h-2.5 rounded-full border-2 border-white dark:border-slate-900 ${
                       isOnline ? 'bg-emerald-500' : 'bg-slate-400'
@@ -3098,12 +3116,21 @@ export const CommunityView: React.FC<CommunityViewProps> = ({
                   const directId = activeConversation.type === 'direct'
                     ? (activeConversation.otherUserId || activeConversation.id.replace('dm_', '').split('_').find(id => id !== currentUser.id))
                     : null;
+                  const roomMemberIds = activeConversation.id === 'fellowship' ? null : activeConversation.memberIds;
+                  const otherGroupOnlineCount = activeConversation.type === 'group'
+                    ? PresenceService.getRoomOnlineCount(roomMemberIds, false)
+                    : 0;
+                  const totalGroupOnlineCount = activeConversation.type === 'group'
+                    ? PresenceService.getRoomOnlineCount(roomMemberIds, true)
+                    : 0;
                   const isOnline = activeConversation.type === 'direct'
                     ? PresenceService.isUserOnline(directId)
-                    : PresenceService.getOnlineCount() > 0;
+                    : otherGroupOnlineCount > 0;
                   const statusText = activeConversation.type === 'direct'
                     ? (isOnline ? 'Active Now' : PresenceService.getLastSeenText(directId))
-                    : `${PresenceService.getOnlineCount()} Active Now • Church Group`;
+                    : (isOnline
+                        ? `${totalGroupOnlineCount} Active Now • ${otherGroupOnlineCount} member${otherGroupOnlineCount > 1 ? 's' : ''} online`
+                        : 'No other members active right now');
 
                   return (
                     <p className="text-[10px] sm:text-[11px] text-slate-500 dark:text-slate-400 truncate flex items-center gap-1.5">

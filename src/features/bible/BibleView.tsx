@@ -267,6 +267,7 @@ export const BibleView: React.FC<BibleViewProps> = ({
       }
     }
     window.scrollTo({ top: 0, behavior: 'smooth' });
+    window.dispatchEvent(new CustomEvent('bjc_scroll_top', { detail: { behavior: 'smooth' } }));
   };
 
   const handleNextChapter = () => {
@@ -281,6 +282,7 @@ export const BibleView: React.FC<BibleViewProps> = ({
       }
     }
     window.scrollTo({ top: 0, behavior: 'smooth' });
+    window.dispatchEvent(new CustomEvent('bjc_scroll_top', { detail: { behavior: 'smooth' } }));
   };
 
   // Jump to reference from search bar
@@ -782,7 +784,7 @@ Please answer pastorally and expositorily, grounded in Scripture.`;
   }, [verses, chapterKey, paragraphBreaks]);
 
   return (
-    <div className={`w-full min-h-screen select-text transition-colors duration-200 ${
+    <div className={`w-full min-h-full select-text transition-colors duration-200 ${
       isExpanded 
         ? 'fixed inset-0 z-50 overflow-y-auto ' + themeStyles[readingTheme]
         : 'w-full ' + themeStyles[readingTheme]
@@ -1141,7 +1143,7 @@ Please answer pastorally and expositorily, grounded in Scripture.`;
               className="grid grid-cols-1 md:grid-cols-2 gap-6 pt-4 font-serif text-sm animate-in fade-in duration-200"
             >
               <div className="space-y-4 border-r border-neutral-800/40 pr-4">
-                <div className={`sticky top-20 px-3 py-1 rounded-lg text-xs font-bold inline-block ${
+                <div className={`sticky top-14 px-3 py-1 rounded-lg text-xs font-bold inline-block ${
                   readingTheme === 'sepia' || readingTheme === 'light'
                     ? 'bg-black/10 text-stone-800'
                     : 'bg-neutral-900/80 text-gold'
@@ -1162,7 +1164,7 @@ Please answer pastorally and expositorily, grounded in Scripture.`;
               </div>
 
               <div className="space-y-4 pl-2">
-                <div className={`sticky top-20 px-3 py-1 rounded-lg text-xs font-bold inline-block ${
+                <div className={`sticky top-14 px-3 py-1 rounded-lg text-xs font-bold inline-block ${
                   readingTheme === 'sepia' || readingTheme === 'light'
                     ? 'bg-black/10 text-stone-800'
                     : 'bg-neutral-900/80 text-neutral-300'

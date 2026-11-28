@@ -43,24 +43,41 @@ export function formatLastSeenTimestamp(timestampMs: number | string | Date | un
 
 class PresenceServiceImpl {
   private channel: any = null;
+  private currentUser: UserProfile | null = null;
   private currentUserId: string | null = null;
   private sessionId: string;
   private onlineUsersMap: Map<string, PresenceUserPayload[]> = new Map();
   private lastSeenMap: Map<string, number> = new Map();
   private userFaithNotesMap: Map<string, string> = new Map();
   private isInitialized = false;
+  private isChannelSubscribed = false;
+  private isMarkedAway = false;
+  private reconnectTimer: ReturnType<typeof setTimeout> | null = null;
+  private hiddenUntrackTimer: ReturnType<typeof setTimeout> | null = null;
+  private heartbeatTimer: ReturnType<typeof setInterval> | null = null;
+  private reconnectAttempts = 0;
 
   constructor() {
     this.sessionId = this.getOrCreateSessionId();
     this.loadLastSeenFromStorage();
     this.loadFaithNotesFromStorage();
 
-    // Listen to network connection changes
+    // Listen to network, visibility, focus, and page lifecycle transitions
     if (typeof window !== 'undefined') {
       window.addEventListener('online', () => this.handleNetworkReconnect());
       window.addEventListener('offline', () => this.handleNetworkDisconnect());
+      window.addEventListener('focus', () => this.handleVisibilityReturn());
       window.addEventListener('pagehide', () => this.handlePageUnload());
       window.addEventListener('beforeunload', () => this.handlePageUnload());
+    }
+    if (typeof document !== 'undefined') {
+      document.addEventListener('visibilitychange', () => {
+        if (document.visibilityState === 'visible') {
+          this.handleVisibilityReturn();
+        } else {
+          this.handleVisibilityHidden();
+        }
+      });
     }
   }
 
@@ -139,38 +156,78 @@ class PresenceServiceImpl {
   public init(currentUser: UserProfile, initialFaithNote?: string) {
     if (!currentUser || !currentUser.id) return;
 
-    if (initialFaithNote && initialFaithNote.trim()) {
-      this.userFaithNotesMap.set(currentUser.id, initialFaithNote.trim());
-      this.saveFaithNotesToStorage();
+    const prevNote = this.userFaithNotesMap.get(currentUser.id);
+    if (initialFaithNote !== undefined) {
+      const trimmed = initialFaithNote.trim();
+      if (trimmed) {
+        this.userFaithNotesMap.set(currentUser.id, trimmed);
+      } else {
+        this.userFaithNotesMap.delete(currentUser.id);
+      }
+      if (prevNote !== this.userFaithNotesMap.get(currentUser.id)) {
+        this.saveFaithNotesToStorage();
+      }
     }
 
-    // If already tracking same user, ensure tracking payload is up to date
+    this.currentUser = currentUser;
+
+    // If already tracking same user on a healthy channel, refresh metadata without reconnecting
     if (this.currentUserId === currentUser.id && this.channel) {
-      this.trackCurrentSession(currentUser);
+      this.isMarkedAway = false;
+      this.recordSelfPresence(currentUser);
+      if (this.isChannelSubscribed) {
+        this.trackCurrentSession(currentUser);
+      }
+      this.notifyPresenceChange();
       return;
     }
 
     this.cleanup();
+    this.currentUser = currentUser;
     this.currentUserId = currentUser.id;
     this.isInitialized = true;
+    this.isMarkedAway = false;
 
-    // Self is always online in this active session
-    this.recordSelfPresence(currentUser);
+    if (typeof navigator === 'undefined' || navigator.onLine !== false) {
+      this.recordSelfPresence(currentUser);
+    }
 
     if (!supabase) {
       this.notifyPresenceChange();
       return;
     }
 
+    this.connectChannel();
+    this.startHeartbeat();
+  }
+
+  private connectChannel() {
+    if (!supabase || !this.currentUser || !this.currentUserId) return;
+
+    if (this.reconnectTimer) {
+      clearTimeout(this.reconnectTimer);
+      this.reconnectTimer = null;
+    }
+
+    if (this.channel) {
+      try {
+        supabase.removeChannel(this.channel);
+      } catch {}
+      this.channel = null;
+    }
+
+    this.isChannelSubscribed = false;
+    const activeUser = this.currentUser;
+
     try {
       // Connect to Realtime Presence Channel
       this.channel = supabase.channel('bjc-community-presence-hub', {
         config: {
-          presence: { key: currentUser.id }
+          presence: { key: activeUser.id }
         }
       });
 
-      // SYNC: presence state updated (users joined/left/reconnected)
+      // SYNC: authoritative snapshot of all active sessions on the channel
       this.channel.on('presence', { event: 'sync' }, () => {
         this.handlePresenceSync();
       });
@@ -180,14 +237,19 @@ class PresenceServiceImpl {
         if (!key) return;
         const existing = this.onlineUsersMap.get(key) || [];
         const sessionMap = new Map<string, PresenceUserPayload>();
-        existing.forEach(p => sessionMap.set(p.sessionId, p));
+        existing.forEach(p => {
+          if (p.sessionId) sessionMap.set(p.sessionId, p);
+        });
         (newPresences || []).forEach((p: PresenceUserPayload) => {
           if (p.sessionId) sessionMap.set(p.sessionId, p);
           if (p.faithNote && p.faithNote.trim()) {
             this.userFaithNotesMap.set(key, p.faithNote.trim());
           }
         });
-        this.onlineUsersMap.set(key, Array.from(sessionMap.values()));
+        const merged = Array.from(sessionMap.values());
+        if (merged.length > 0) {
+          this.onlineUsersMap.set(key, merged);
+        }
         this.saveFaithNotesToStorage();
         this.notifyPresenceChange();
       });
@@ -196,14 +258,14 @@ class PresenceServiceImpl {
       this.channel.on('presence', { event: 'leave' }, ({ key, leftPresences }: any) => {
         if (!key) return;
         const existing = this.onlineUsersMap.get(key) || [];
-        const leftSessionIds = new Set((leftPresences || []).map((p: any) => p.sessionId));
-        const remaining = existing.filter(p => !leftSessionIds.has(p.sessionId));
+        const leftSessionIds = new Set((leftPresences || []).map((p: any) => p.sessionId).filter(Boolean));
+        const remaining = leftSessionIds.size > 0
+          ? existing.filter(p => !leftSessionIds.has(p.sessionId))
+          : [];
 
         if (remaining.length > 0) {
-          // User is still online on another device / tab!
           this.onlineUsersMap.set(key, remaining);
         } else {
-          // All sessions have disconnected -> user is now offline!
           this.onlineUsersMap.delete(key);
           this.lastSeenMap.set(key, Date.now());
           this.saveLastSeenToStorage();
@@ -211,17 +273,67 @@ class PresenceServiceImpl {
         this.notifyPresenceChange();
       });
 
-      // Subscribe and track
+      // Subscribe, track, and auto-recover on transient socket drops
       this.channel.subscribe(async (status: string) => {
         if (status === 'SUBSCRIBED') {
-          await this.trackCurrentSession(currentUser);
+          this.isChannelSubscribed = true;
+          this.reconnectAttempts = 0;
+          if (!this.isMarkedAway && this.currentUser) {
+            await this.trackCurrentSession(this.currentUser);
+          }
+          this.handlePresenceSync();
+        } else if (status === 'CHANNEL_ERROR' || status === 'TIMED_OUT' || status === 'CLOSED') {
+          this.isChannelSubscribed = false;
+          this.notifyPresenceChange();
+          this.scheduleReconnect();
         }
       });
     } catch (err) {
       console.warn('PresenceService subscription error:', err);
-      this.recordSelfPresence(currentUser);
+      this.isChannelSubscribed = false;
+      this.scheduleReconnect();
       this.notifyPresenceChange();
     }
+  }
+
+  private scheduleReconnect() {
+    if (!supabase || !this.currentUser || !this.currentUserId || !this.isInitialized) return;
+    if (typeof navigator !== 'undefined' && navigator.onLine === false) return;
+    if (typeof document !== 'undefined' && document.visibilityState === 'hidden') return;
+    if (this.reconnectTimer) return;
+
+    const delayMs = Math.min(30000, 1500 * Math.pow(2, this.reconnectAttempts));
+    this.reconnectAttempts = Math.min(this.reconnectAttempts + 1, 5);
+
+    this.reconnectTimer = setTimeout(() => {
+      this.reconnectTimer = null;
+      if (this.currentUser && this.isInitialized && !this.isChannelSubscribed) {
+        this.connectChannel();
+      }
+    }, delayMs);
+  }
+
+  private startHeartbeat() {
+    if (this.heartbeatTimer) {
+      clearInterval(this.heartbeatTimer);
+    }
+    this.heartbeatTimer = setInterval(() => {
+      if (!this.isInitialized || !this.currentUser) return;
+      if (typeof document !== 'undefined' && document.visibilityState === 'hidden') return;
+      if (typeof navigator !== 'undefined' && navigator.onLine === false) return;
+
+      if (this.channel && this.isChannelSubscribed) {
+        this.handlePresenceSync();
+      } else {
+        this.connectChannel();
+      }
+    }, 35000);
+  }
+
+  private isSelfActive(): boolean {
+    if (!this.currentUserId || this.isMarkedAway) return false;
+    if (typeof navigator !== 'undefined' && navigator.onLine === false) return false;
+    return true;
   }
 
   private recordSelfPresence(currentUser: UserProfile) {
@@ -265,24 +377,6 @@ class PresenceServiceImpl {
       const state = this.channel.presenceState() as Record<string, PresenceUserPayload[]>;
       const newMap = new Map<string, PresenceUserPayload[]>();
 
-      // Preserve self
-      if (this.currentUserId) {
-        const selfList = state[this.currentUserId] || [];
-        if (!selfList.some(p => p.sessionId === this.sessionId)) {
-          selfList.push({
-            userId: this.currentUserId,
-            sessionId: this.sessionId,
-            name: '',
-            role: '',
-            avatar: '',
-            onlineAt: new Date().toISOString(),
-            device: 'desktop',
-            faithNote: this.userFaithNotesMap.get(this.currentUserId)
-          });
-        }
-        newMap.set(this.currentUserId, selfList);
-      }
-
       // Check all remote users and collect faith notes
       Object.entries(state).forEach(([userId, presences]) => {
         if (Array.isArray(presences) && presences.length > 0) {
@@ -291,15 +385,30 @@ class PresenceServiceImpl {
           if (withNote?.faithNote) {
             this.userFaithNotesMap.set(userId, withNote.faithNote.trim());
           }
-        } else {
-          // If a user was previously online and now has 0 presences, update last seen
-          if (this.onlineUsersMap.has(userId) && userId !== this.currentUserId) {
-            this.lastSeenMap.set(userId, Date.now());
-          }
+        } else if (this.onlineUsersMap.has(userId) && userId !== this.currentUserId) {
+          this.lastSeenMap.set(userId, Date.now());
         }
       });
 
-      // For users that were in old map but are missing from new state, mark them offline with timestamp
+      // Preserve active self session only when genuinely active & online
+      if (this.currentUserId && this.isSelfActive()) {
+        const selfList = [...(newMap.get(this.currentUserId) || [])];
+        if (!selfList.some(p => p.sessionId === this.sessionId)) {
+          selfList.push({
+            userId: this.currentUserId,
+            sessionId: this.sessionId,
+            name: this.currentUser?.name || '',
+            role: this.currentUser?.roleTitle || '',
+            avatar: this.currentUser?.avatar || '',
+            onlineAt: new Date().toISOString(),
+            device: typeof navigator !== 'undefined' && /iPhone|iPad|iPod|Android/i.test(navigator.userAgent) ? 'mobile' : 'desktop',
+            faithNote: this.userFaithNotesMap.get(this.currentUserId)
+          });
+        }
+        newMap.set(this.currentUserId, selfList);
+      }
+
+      // Mark disappeared users offline with current timestamp
       this.onlineUsersMap.forEach((_, userId) => {
         if (!newMap.has(userId) && userId !== this.currentUserId) {
           this.lastSeenMap.set(userId, Date.now());
@@ -315,22 +424,76 @@ class PresenceServiceImpl {
     }
   }
 
-  private handleNetworkReconnect() {
-    if (this.currentUserId && this.channel) {
-      this.channel.subscribe(async (status: string) => {
-        if (status === 'SUBSCRIBED') {
-          // Re-track
-          const u = { id: this.currentUserId, name: '', roleTitle: '', avatar: '' } as any;
-          await this.trackCurrentSession(u);
+  private handleVisibilityHidden() {
+    if (!this.currentUserId || !this.isInitialized) return;
+    if (this.hiddenUntrackTimer) {
+      clearTimeout(this.hiddenUntrackTimer);
+    }
+    // Grace period of 15s: quick notification checks or app switches won't flicker;
+    // locking the phone or putting the PWA to sleep clears stale "Active Now" promptly.
+    this.hiddenUntrackTimer = setTimeout(() => {
+      this.hiddenUntrackTimer = null;
+      if (typeof document !== 'undefined' && document.visibilityState === 'hidden' && this.currentUserId) {
+        this.isMarkedAway = true;
+        this.lastSeenMap.set(this.currentUserId, Date.now());
+        this.saveLastSeenToStorage();
+
+        const currentSessions = this.onlineUsersMap.get(this.currentUserId) || [];
+        const remaining = currentSessions.filter(p => p.sessionId !== this.sessionId);
+        if (remaining.length > 0) {
+          this.onlineUsersMap.set(this.currentUserId, remaining);
+        } else {
+          this.onlineUsersMap.delete(this.currentUserId);
         }
-      });
+
+        try {
+          if (this.channel && this.isChannelSubscribed) {
+            this.channel.untrack();
+          }
+        } catch {}
+        this.notifyPresenceChange();
+      }
+    }, 15000);
+  }
+
+  private handleVisibilityReturn() {
+    if (this.hiddenUntrackTimer) {
+      clearTimeout(this.hiddenUntrackTimer);
+      this.hiddenUntrackTimer = null;
+    }
+    if (!this.currentUserId || !this.currentUser || !this.isInitialized) return;
+    if (typeof navigator !== 'undefined' && navigator.onLine === false) return;
+
+    this.isMarkedAway = false;
+    this.recordSelfPresence(this.currentUser);
+
+    if (supabase) {
+      if (this.channel && this.isChannelSubscribed) {
+        this.trackCurrentSession(this.currentUser);
+        this.handlePresenceSync();
+      } else {
+        this.connectChannel();
+      }
+    }
+    this.notifyPresenceChange();
+  }
+
+  private handleNetworkReconnect() {
+    this.isMarkedAway = false;
+    if (this.currentUser && this.currentUserId && this.isInitialized) {
+      this.recordSelfPresence(this.currentUser);
+      this.connectChannel();
+      this.notifyPresenceChange();
     }
   }
 
   private handleNetworkDisconnect() {
     if (this.currentUserId) {
+      this.isChannelSubscribed = false;
+      this.onlineUsersMap.clear();
       this.lastSeenMap.set(this.currentUserId, Date.now());
       this.saveLastSeenToStorage();
+      this.notifyPresenceChange();
     }
   }
 
@@ -387,13 +550,13 @@ class PresenceServiceImpl {
   public async updateFaithNote(note: string) {
     if (!this.currentUserId) return;
     this.setUserFaithNote(this.currentUserId, note);
-    if (this.channel && this.isInitialized) {
-      const u = { 
-        id: this.currentUserId, 
-        name: '', 
-        roleTitle: '', 
-        avatar: '' 
-      } as any;
+    if (this.channel && this.isInitialized && this.isChannelSubscribed) {
+      const u = this.currentUser || ({
+        id: this.currentUserId,
+        name: '',
+        roleTitle: '',
+        avatar: ''
+      } as UserProfile);
       await this.trackCurrentSession(u);
     }
   }
@@ -414,8 +577,11 @@ class PresenceServiceImpl {
    */
   public isUserOnline(userId?: string | null): boolean {
     if (!userId) return false;
-    // Current user in this active tab is always online
-    if (this.currentUserId && userId === this.currentUserId) return true;
+    if (this.currentUserId && userId === this.currentUserId) {
+      if (this.isSelfActive()) return true;
+      const ownSessions = this.onlineUsersMap.get(userId);
+      return Boolean(ownSessions && ownSessions.some(p => p.sessionId !== this.sessionId));
+    }
     const sessions = this.onlineUsersMap.get(userId);
     return Boolean(sessions && sessions.length > 0);
   }
@@ -423,15 +589,67 @@ class PresenceServiceImpl {
   /**
    * Get total number of distinct authenticated users currently online.
    */
-  public getOnlineCount(): number {
-    return this.onlineUsersMap.size;
+  public getOnlineCount(includeSelf: boolean = true): number {
+    return this.getOnlineUserIds(includeSelf).size;
+  }
+
+  /**
+   * Get number of OTHER authenticated users currently online (excluding current user).
+   */
+  public getOtherOnlineCount(excludeUserId?: string | null): number {
+    const excluded = excludeUserId || this.currentUserId;
+    let count = 0;
+    this.onlineUsersMap.forEach((sessions, uid) => {
+      if (uid !== excluded && sessions && sessions.length > 0) {
+        count++;
+      }
+    });
+    return count;
+  }
+
+  /**
+   * Check whether a group room has at least one OTHER member actively online.
+   */
+  public isAnyOtherMemberOnline(memberIds?: string[] | null, excludeUserId?: string | null): boolean {
+    const excluded = excludeUserId || this.currentUserId;
+    if (memberIds && memberIds.length > 0) {
+      return memberIds.some((id) => id !== excluded && this.isUserOnline(id));
+    }
+    return this.getOtherOnlineCount(excluded) > 0;
+  }
+
+  /**
+   * Count active online members for a specific group conversation.
+   */
+  public getRoomOnlineCount(memberIds?: string[] | null, includeSelf: boolean = true): number {
+    if (memberIds && memberIds.length > 0) {
+      let count = 0;
+      const seen = new Set<string>();
+      for (const id of memberIds) {
+        if (!id || seen.has(id)) continue;
+        if (!includeSelf && id === this.currentUserId) continue;
+        seen.add(id);
+        if (this.isUserOnline(id)) count++;
+      }
+      return count;
+    }
+    return this.getOnlineCount(includeSelf);
   }
 
   /**
    * Get set of distinct online user IDs.
    */
-  public getOnlineUserIds(): Set<string> {
-    return new Set(this.onlineUsersMap.keys());
+  public getOnlineUserIds(includeSelf: boolean = true): Set<string> {
+    const set = new Set<string>();
+    this.onlineUsersMap.forEach((sessions, uid) => {
+      if (!includeSelf && uid === this.currentUserId) return;
+      if (uid === this.currentUserId) {
+        if (this.isUserOnline(uid)) set.add(uid);
+      } else if (sessions && sessions.length > 0) {
+        set.add(uid);
+      }
+    });
+    return set;
   }
 
   /**
@@ -456,18 +674,34 @@ class PresenceServiceImpl {
   }
 
   /**
-   * Records a user's last activity timestamp manually (e.g. from message receipt).
+   * Records a user's last activity timestamp manually (e.g. from message receipt)
+   * without overwriting newer timestamps or marking currently active peers away.
    */
   public recordUserActivity(userId: string, timestampMs: number = Date.now()) {
-    if (!userId) return;
-    this.lastSeenMap.set(userId, timestampMs);
-    this.saveLastSeenToStorage();
+    if (!userId || !timestampMs || Number.isNaN(timestampMs)) return;
+    const prev = this.lastSeenMap.get(userId) || 0;
+    if (timestampMs > prev) {
+      this.lastSeenMap.set(userId, timestampMs);
+      this.saveLastSeenToStorage();
+    }
   }
 
   /**
    * Unsubscribe and cleanup presence channel.
    */
   public cleanup() {
+    if (this.reconnectTimer) {
+      clearTimeout(this.reconnectTimer);
+      this.reconnectTimer = null;
+    }
+    if (this.hiddenUntrackTimer) {
+      clearTimeout(this.hiddenUntrackTimer);
+      this.hiddenUntrackTimer = null;
+    }
+    if (this.heartbeatTimer) {
+      clearInterval(this.heartbeatTimer);
+      this.heartbeatTimer = null;
+    }
     if (this.channel && supabase) {
       try {
         this.channel.untrack();
@@ -476,8 +710,12 @@ class PresenceServiceImpl {
       this.channel = null;
     }
     this.onlineUsersMap.clear();
+    this.currentUser = null;
     this.currentUserId = null;
     this.isInitialized = false;
+    this.isChannelSubscribed = false;
+    this.isMarkedAway = false;
+    this.reconnectAttempts = 0;
   }
 }
 

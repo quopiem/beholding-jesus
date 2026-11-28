@@ -8,6 +8,7 @@ import { supabase } from '../lib/supabase';
 import { UserProfile } from '../types';
 
 export const VAPID_PUBLIC_KEY =
+  ((typeof import.meta !== 'undefined' && (import.meta as any).env?.VITE_VAPID_PUBLIC_KEY) || '').trim() ||
   'BNgC0wpK1EQoeeYg0b-f0_OzNRAVSq6ynFNjvyXGfsSEfUxJkFAn_R0scnytEyoORrRvvUrENi6NwbsLyPrWJ2Q';
 
 export interface IOSSupportStatus {
@@ -47,13 +48,24 @@ export interface PushSubscriptionRecord {
 }
 
 export interface PushDispatchPayload {
-  userId: string;
+  userId?: string;
+  userIds?: string[];
+  excludeUserId?: string;
+  broadcast?: boolean;
   notificationId: string;
   title: string;
   body: string;
   url?: string;
   category?: 'feed' | 'chat' | 'events' | 'announcements' | 'ministries' | 'admin' | 'system' | 'test';
   tag?: string;
+}
+
+function uint8ArraysEqual(a: Uint8Array, b: Uint8Array): boolean {
+  if (a.length !== b.length) return false;
+  for (let i = 0; i < a.length; i++) {
+    if (a[i] !== b[i]) return false;
+  }
+  return true;
 }
 
 export interface PushDispatchResult {
@@ -82,6 +94,7 @@ function urlBase64ToUint8Array(base64String: string): Uint8Array {
 export class PushNotificationService {
   private static swRegistration: ServiceWorkerRegistration | null = null;
   private static isInitialized = false;
+  private static syncedUserSessions: Set<string> = new Set();
 
   // -----------------------------------------------------------------------
   // 1. DEVICE & PWA ENVIRONMENT DETECTION
@@ -385,10 +398,7 @@ export class PushNotificationService {
       }
 
       // 4. Ensure Service Worker is registered and active
-      let reg = await navigator.serviceWorker.getRegistration();
-      if (!reg) {
-        reg = (await this.registerServiceWorker()) || undefined;
-      }
+      const reg = await this.getServiceWorkerRegistration();
       if (!reg || !reg.pushManager) {
         return {
           success: false,
@@ -397,73 +407,25 @@ export class PushNotificationService {
         };
       }
 
-      // 5. Obtain Push Subscription with Public VAPID Key
-      const applicationServerKey = urlBase64ToUint8Array(VAPID_PUBLIC_KEY);
-      let sub = await reg.pushManager.getSubscription();
+      // 5. Obtain Push Subscription with matching Public VAPID Key
+      const sub = await this.ensureValidBrowserSubscription(reg);
       if (!sub) {
-        sub = await reg.pushManager.subscribe({
-          userVisibleOnly: true,
-          applicationServerKey: applicationServerKey as any,
-        });
-      }
-
-      // 6. Extract credentials
-      const subJson = sub.toJSON();
-      const endpoint = sub.endpoint;
-      const p256dh = subJson.keys?.p256dh || '';
-      const auth = subJson.keys?.auth || '';
-
-      if (!endpoint || !p256dh || !auth) {
         return {
           success: false,
           status: 'registration_failed',
-          error: 'Failed to extract push encryption credentials from browser.',
+          error: 'Failed to create Web Push subscription in browser.',
         };
       }
 
-      // 7. Store / sync subscription in Supabase Cloud database
-      if (supabase) {
-        const minimalSub = {
-          user_id: user.id,
-          endpoint,
-          p256dh,
-          auth,
-          user_agent: navigator.userAgent.slice(0, 300),
+      // 6. Store / sync subscription in Supabase Cloud database
+      const persisted = await this.persistSubscriptionToCloud(user, sub);
+      if (!persisted.success) {
+        return {
+          success: false,
+          status: 'database_error',
+          error: persisted.error || 'Database rejected subscription.',
         };
-
-        // Try with full metadata first
-        let { error: dbErr } = await supabase.from('push_subscriptions').upsert(
-          {
-            ...minimalSub,
-            device_name: this.getDeviceName(),
-            platform: this.getPlatform(),
-            updated_at: new Date().toISOString(),
-          },
-          { onConflict: 'user_id,endpoint' }
-        );
-
-        // Fallback: If any extra column is not in schema cache, upsert minimal working schema
-        if (dbErr) {
-          console.warn('[BJC Push] Retrying upsert with minimal schema:', dbErr.message);
-          const fallback = await supabase.from('push_subscriptions').upsert(
-            minimalSub,
-            { onConflict: 'user_id,endpoint' }
-          );
-          dbErr = fallback.error;
-        }
-
-        if (dbErr) {
-          console.error('[BJC Push] Supabase push_subscriptions upsert error:', dbErr);
-          return {
-            success: false,
-            status: 'database_error',
-            error: `Database rejected subscription: ${dbErr.message}`,
-          };
-        }
       }
-
-      // 8. Ensure default preferences exist for user
-      await this.ensureDefaultPreferences(user.id);
 
       window.dispatchEvent(new CustomEvent('bjc_push_state_change', { detail: { subscribed: true } }));
 
@@ -479,6 +441,123 @@ export class PushNotificationService {
         status: 'registration_failed',
         error: err?.message || 'Failed to activate push notifications.',
       };
+    }
+  }
+
+  /**
+   * Ensures the browser holds an active PushSubscription bound to the current VAPID key.
+   * Recreates stale subscriptions if applicationServerKey rotated.
+   */
+  private static async ensureValidBrowserSubscription(
+    reg: ServiceWorkerRegistration
+  ): Promise<PushSubscription | null> {
+    const applicationServerKey = urlBase64ToUint8Array(VAPID_PUBLIC_KEY);
+    let sub = await reg.pushManager.getSubscription();
+
+    if (sub) {
+      const existingKeyRaw = sub.options?.applicationServerKey;
+      if (existingKeyRaw) {
+        const existingBytes = new Uint8Array(existingKeyRaw);
+        if (!uint8ArraysEqual(existingBytes, applicationServerKey)) {
+          try {
+            await sub.unsubscribe();
+          } catch {}
+          sub = null;
+        }
+      }
+    }
+
+    if (!sub) {
+      sub = await reg.pushManager.subscribe({
+        userVisibleOnly: true,
+        applicationServerKey: applicationServerKey as any,
+      });
+    }
+
+    return sub;
+  }
+
+  /**
+   * Persists a PushSubscription to Supabase and creates default preferences if missing.
+   */
+  private static async persistSubscriptionToCloud(
+    user: UserProfile,
+    sub: PushSubscription
+  ): Promise<{ success: boolean; error?: string }> {
+    const subJson = sub.toJSON();
+    const endpoint = sub.endpoint;
+    const p256dh = subJson.keys?.p256dh || '';
+    const auth = subJson.keys?.auth || '';
+
+    if (!endpoint || !p256dh || !auth) {
+      return {
+        success: false,
+        error: 'Failed to extract push encryption credentials from browser.',
+      };
+    }
+
+    if (supabase) {
+      const minimalSub = {
+        user_id: user.id,
+        endpoint,
+        p256dh,
+        auth,
+        user_agent: navigator.userAgent.slice(0, 300),
+      };
+
+      let { error: dbErr } = await supabase.from('push_subscriptions').upsert(
+        {
+          ...minimalSub,
+          device_name: this.getDeviceName(),
+          platform: this.getPlatform(),
+          updated_at: new Date().toISOString(),
+        },
+        { onConflict: 'user_id,endpoint' }
+      );
+
+      if (dbErr) {
+        console.warn('[BJC Push] Retrying upsert with minimal schema:', dbErr.message);
+        const fallback = await supabase.from('push_subscriptions').upsert(
+          minimalSub,
+          { onConflict: 'user_id,endpoint' }
+        );
+        dbErr = fallback.error;
+      }
+
+      if (dbErr) {
+        console.error('[BJC Push] Supabase push_subscriptions upsert error:', dbErr);
+        return {
+          success: false,
+          error: `Database rejected subscription: ${dbErr.message}`,
+        };
+      }
+    }
+
+    await this.ensureDefaultPreferences(user.id);
+    this.syncedUserSessions.add(user.id);
+    return { success: true };
+  }
+
+  /**
+   * Automatically repairs or syncs an already-granted browser subscription after login
+   * (no permission prompt is triggered).
+   */
+  static async syncSubscriptionWithCloud(user: UserProfile, force = false): Promise<void> {
+    if (!user?.id || user.id === 'guest-visitor') return;
+    if (!this.isPushSupported()) return;
+    if (typeof Notification === 'undefined' || Notification.permission !== 'granted') return;
+    if (this.isIos() && !this.isStandalone()) return;
+    if (!force && this.syncedUserSessions.has(user.id)) return;
+
+    this.syncedUserSessions.add(user.id);
+    try {
+      const reg = await this.getServiceWorkerRegistration();
+      if (!reg || !reg.pushManager) return;
+      const sub = await this.ensureValidBrowserSubscription(reg);
+      if (!sub) return;
+      await this.persistSubscriptionToCloud(user, sub);
+    } catch (err) {
+      console.warn('[BJC Push] Auto subscription sync warning:', err);
     }
   }
 
@@ -698,11 +777,22 @@ export class PushNotificationService {
   // -----------------------------------------------------------------------
 
   /**
-   * Dispatches a Web Push notification (Direct Recipient or Broadcast)
+   * Dispatches a Web Push notification (Direct Recipient, Batch Recipients, or Broadcast)
    */
   static async dispatchPush(payload: PushDispatchPayload): Promise<PushDispatchResult> {
+    const cleanUserIds = Array.isArray(payload.userIds)
+      ? Array.from(new Set(payload.userIds.filter((id) => Boolean(id && id !== payload.excludeUserId))))
+      : undefined;
+
+    if (cleanUserIds && cleanUserIds.length === 0 && !payload.userId && !payload.broadcast) {
+      return { success: true, sentCount: 0, failedCount: 0, status: 'skipped', reason: 'no_recipients' };
+    }
+
     const edgeFunctionPayload = {
-      user_id: payload.userId,
+      user_id: payload.userId || '',
+      user_ids: cleanUserIds,
+      exclude_user_id: payload.excludeUserId,
+      broadcast: payload.broadcast,
       notification_id: payload.notificationId,
       title: payload.title,
       body: payload.body,
@@ -711,11 +801,15 @@ export class PushNotificationService {
       tag: payload.tag || `bjc-${payload.category || 'notification'}`,
     };
 
-    // 1. Primary: /api/send-push endpoint on Vercel serverless (matches Worship Team app)
+    // 1. Primary: /api/send-push endpoint (Vercel Serverless in prod & Vite dev middleware locally)
     try {
-      const anonKey = 'sb_publishable_kHVMAKw9XSrvQ69xIH2gmw_9RcvlYO6';
+      const anonKey =
+        ((typeof import.meta !== 'undefined' && (import.meta as any).env?.VITE_SUPABASE_ANON_KEY) || '').trim() ||
+        'sb_publishable_kHVMAKw9XSrvQ69xIH2gmw_9RcvlYO6';
+
       const res = await fetch('/api/send-push', {
         method: 'POST',
+        keepalive: true,
         headers: {
           'Content-Type': 'application/json',
           Authorization: `Bearer ${anonKey}`,
@@ -724,17 +818,19 @@ export class PushNotificationService {
         body: JSON.stringify(edgeFunctionPayload),
       });
 
-      if (res.ok) {
+      const contentType = res.headers.get('content-type') || '';
+      if (res.ok && contentType.includes('application/json')) {
         const data = await res.json();
+        const sent = data.sent_count ?? data.sentCount ?? 0;
         return {
-          success: (data.sent_count || data.sentCount || 0) > 0,
-          sentCount: data.sent_count || data.sentCount || 0,
-          failedCount: data.failed_count || data.failedCount || 0,
+          success: sent > 0 || data.status === 'skipped',
+          sentCount: sent,
+          failedCount: data.failed_count ?? data.failedCount ?? 0,
           status: data.status,
-          reason: data.reason,
+          reason: data.reason || data.message,
         };
       } else {
-        const errJson = await res.json().catch(() => ({}));
+        const errJson = contentType.includes('application/json') ? await res.json().catch(() => ({})) : {};
         console.warn('[BJC Push] /api/send-push returned HTTP', res.status, errJson);
       }
     } catch (fetchErr: any) {
@@ -742,7 +838,7 @@ export class PushNotificationService {
     }
 
     // 2. Secondary fallback: Supabase Edge Function invoke (if deployed)
-    if (supabase && supabase.functions) {
+    if (supabase && supabase.functions && payload.userId) {
       try {
         const { data, error } = await supabase.functions.invoke('push_sender', {
           body: edgeFunctionPayload,
@@ -765,7 +861,7 @@ export class PushNotificationService {
     return {
       success: false,
       sentCount: 0,
-      error: 'Unable to reach push dispatch function.',
+      error: 'Unable to reach push dispatch endpoint.',
     };
   }
 
@@ -779,9 +875,11 @@ export class PushNotificationService {
     url?: string;
     category?: 'feed' | 'chat' | 'events' | 'announcements' | 'ministries' | 'admin' | 'system' | 'test';
     notificationId?: string;
+    excludeUserId?: string;
   }): Promise<PushDispatchResult> {
     return this.dispatchPush({
-      userId: '', // Empty user_id triggers broadcast to all subscribers in api/send-push
+      broadcast: true,
+      excludeUserId: payload.excludeUserId,
       notificationId: payload.notificationId || `broadcast-${Date.now()}`,
       title: payload.title,
       body: payload.body,
@@ -919,16 +1017,16 @@ export class PushNotificationService {
     messageSnippet: string,
     roomId: string
   ): Promise<void> {
-    for (const rid of recipientIds) {
-      await this.dispatchPush({
-        userId: rid,
-        notificationId: `grp-${roomId}-${rid}-${Date.now()}`,
-        category: 'chat',
-        title: `💬 ${roomTitle} • ${senderName}`,
-        body: messageSnippet ? `"${messageSnippet.slice(0, 90)}"` : 'Sent an attachment',
-        url: `/?tab=fellowship&room=${roomId}`,
-      });
-    }
+    if (!recipientIds || recipientIds.length === 0) return;
+    await this.dispatchPush({
+      userIds: recipientIds,
+      notificationId: `grp-${roomId}-${Date.now()}`,
+      category: 'chat',
+      tag: `bjc-chat-${roomId}-${Date.now()}`,
+      title: `💬 ${roomTitle} • ${senderName}`,
+      body: messageSnippet ? `"${messageSnippet.slice(0, 90)}"` : 'Sent an attachment',
+      url: `/?tab=fellowship&room=${roomId}`,
+    });
   }
 
   /**
@@ -980,22 +1078,21 @@ export class PushNotificationService {
     eventId: string,
     actionType: 'new' | 'update' | 'reminder' | 'cancel'
   ): Promise<void> {
+    if (!recipientIds || recipientIds.length === 0) return;
     let title = `📅 Upcoming Church Event: ${eventTitle}`;
     if (actionType === 'new') title = `📅 New Church Event: ${eventTitle}`;
     if (actionType === 'update') title = `⚠️ Event Schedule Change: ${eventTitle}`;
     if (actionType === 'reminder') title = `⏰ Event Reminder: ${eventTitle}`;
     if (actionType === 'cancel') title = `❌ Event Cancelled: ${eventTitle}`;
 
-    for (const uid of recipientIds) {
-      await this.dispatchPush({
-        userId: uid,
-        notificationId: `event-${eventId}-${actionType}-${uid}-${Date.now()}`,
-        category: 'events',
-        title,
-        body: details.slice(0, 100),
-        url: `/?tab=events&eventId=${eventId}`,
-      });
-    }
+    await this.dispatchPush({
+      userIds: recipientIds,
+      notificationId: `event-${eventId}-${actionType}-${Date.now()}`,
+      category: 'events',
+      title,
+      body: details.slice(0, 100),
+      url: `/?tab=events&eventId=${eventId}`,
+    });
   }
 
   /**
@@ -1030,16 +1127,15 @@ export class PushNotificationService {
     details: string,
     ministryId: string
   ): Promise<void> {
-    for (const uid of ministryMemberIds) {
-      await this.dispatchPush({
-        userId: uid,
-        notificationId: `min-${ministryId}-${uid}-${Date.now()}`,
-        category: 'ministries',
-        title: `🏛️ ${ministryName}: ${title}`,
-        body: details.slice(0, 100),
-        url: `/?tab=ministries&ministryId=${ministryId}`,
-      });
-    }
+    if (!ministryMemberIds || ministryMemberIds.length === 0) return;
+    await this.dispatchPush({
+      userIds: ministryMemberIds,
+      notificationId: `min-${ministryId}-${Date.now()}`,
+      category: 'ministries',
+      title: `🏛️ ${ministryName}: ${title}`,
+      body: details.slice(0, 100),
+      url: `/?tab=ministries&ministryId=${ministryId}`,
+    });
   }
 
   /**
@@ -1090,16 +1186,15 @@ export class PushNotificationService {
     alertTitle: string,
     alertDetails: string
   ): Promise<void> {
-    for (const aid of adminIds) {
-      await this.dispatchPush({
-        userId: aid,
-        notificationId: `admin-alert-${aid}-${Date.now()}`,
-        category: 'admin',
-        title: `⚠️ Admin Alert: ${alertTitle}`,
-        body: alertDetails.slice(0, 100),
-        url: '/?tab=admin',
-      });
-    }
+    if (!adminIds || adminIds.length === 0) return;
+    await this.dispatchPush({
+      userIds: adminIds,
+      notificationId: `admin-alert-${Date.now()}`,
+      category: 'admin',
+      title: `⚠️ Admin Alert: ${alertTitle}`,
+      body: alertDetails.slice(0, 100),
+      url: '/?tab=admin',
+    });
   }
 
   /**
@@ -1114,6 +1209,9 @@ export class PushNotificationService {
       };
     }
 
+    // Guarantee current device subscription is persisted to cloud before sending
+    await this.syncSubscriptionWithCloud(user, true);
+
     const result = await this.dispatchPush({
       userId: user.id,
       notificationId: `test-${user.id}-${Date.now()}`,
@@ -1123,15 +1221,15 @@ export class PushNotificationService {
       url: '/?tab=profile',
     });
 
-    if (result.success) {
+    if (result.success && result.sentCount > 0) {
       return {
         success: true,
-        message: 'Test notification sent successfully! Check your device lock screen or banner.',
+        message: `Test notification dispatched to ${result.sentCount} registered device${result.sentCount > 1 ? 's' : ''}! Check your lock screen or notification tray.`,
       };
     } else {
       return {
         success: false,
-        message: result.error || result.reason || 'Failed to dispatch test notification.',
+        message: result.error || result.reason || 'Push endpoint could not deliver to any active device subscription.',
       };
     }
   }

@@ -165,7 +165,7 @@ export const FeedSidebarRight: React.FC<FeedSidebarRightProps> = ({
   };
 
   return (
-    <aside className="space-y-4 sticky top-20">
+    <aside className="space-y-4 sticky top-4">
       {/* Admin Moderation Shortcut if applicable */}
       {isAdmin && onOpenModeration && (
         <div className="bg-white dark:bg-[#16181F] rounded-2xl border border-stone-200 dark:border-white/[0.08] shadow-sm dark:shadow-lg dark:shadow-black/30 p-3.5 transition-colors">

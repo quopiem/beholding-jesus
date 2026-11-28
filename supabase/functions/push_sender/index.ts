@@ -222,46 +222,49 @@ export async function verifyAuth(
   }
 }
 
+const corsHeaders = {
+  "Access-Control-Allow-Origin": "*",
+  "Access-Control-Allow-Methods": "POST, OPTIONS",
+  "Access-Control-Allow-Headers": "Content-Type, Authorization, apikey, x-client-info, x-bjc-user-id",
+};
+
+function jsonResponse(payload: unknown, status = 200): Response {
+  return new Response(JSON.stringify(payload), {
+    status,
+    headers: { ...corsHeaders, "Content-Type": "application/json" },
+  });
+}
+
 serve(async (req: Request) => {
   // CORS Preflight
   if (req.method === "OPTIONS") {
     return new Response(null, {
       status: 204,
-      headers: {
-        "Access-Control-Allow-Origin": "*",
-        "Access-Control-Allow-Methods": "POST, OPTIONS",
-        "Access-Control-Allow-Headers": "Content-Type, Authorization",
-      },
+      headers: corsHeaders,
     });
   }
 
   // 1. Restrict HTTP method
   if (req.method !== "POST") {
-    return new Response(JSON.stringify({ error: "Method Not Allowed. Use POST." }), {
-      status: 405,
-      headers: { "Content-Type": "application/json" },
-    });
+    return jsonResponse({ error: "Method Not Allowed. Use POST." }, 405);
   }
 
   // 2. Strict Cryptographic Authentication Check
   const authCheck = await verifyAuth(req);
   if (!authCheck.authorized) {
-    return new Response(JSON.stringify({ error: authCheck.error }), {
-      status: authCheck.statusCode,
-      headers: { "Content-Type": "application/json" },
-    });
+    return jsonResponse({ error: authCheck.error }, authCheck.statusCode);
   }
 
   // 3. VAPID Configuration Check (Fail fast if server secret is missing)
   if (!VAPID_PRIVATE_KEY) {
     console.error("[BJC Push] VAPID_PRIVATE_KEY environment secret is not configured.");
-    return new Response(
-      JSON.stringify({
+    return jsonResponse(
+      {
         error: "Server VAPID configuration error: private key missing",
         delivered: false,
         sent_count: 0,
-      }),
-      { status: 500, headers: { "Content-Type": "application/json" } }
+      },
+      500
     );
   }
 
@@ -471,7 +474,7 @@ serve(async (req: Request) => {
           VAPID_PRIVATE_KEY,
           { publicKey: VAPID_PUBLIC_KEY, subject: VAPID_SUBJECT },
           pushMessage,
-          { TTL: "86400", Urgency: "normal" }
+          { TTL: "86400", Urgency: "high" }
         );
 
         if (res && (res.status === 201 || res.status === 200)) {
@@ -496,20 +499,14 @@ serve(async (req: Request) => {
       await supabase.from("push_subscriptions").delete().in("id", expiredSubIds);
     }
 
-    return new Response(
-      JSON.stringify({
-        status: sentCount > 0 ? "success" : "partial_or_failed",
-        sent_count: sentCount,
-        failed_count: failedCount,
-        pruned_expired: expiredSubIds.length,
-      }),
-      { status: 200, headers: { "Content-Type": "application/json" } }
-    );
+    return jsonResponse({
+      status: sentCount > 0 ? "success" : "partial_or_failed",
+      sent_count: sentCount,
+      failed_count: failedCount,
+      pruned_expired: expiredSubIds.length,
+    });
   } catch (err: any) {
     console.error("[BJC Push] Unhandled Edge Function error:", err?.message || err);
-    return new Response(
-      JSON.stringify({ error: "Internal server error", sent_count: 0 }),
-      { status: 500, headers: { "Content-Type": "application/json" } }
-    );
+    return jsonResponse({ error: "Internal server error", sent_count: 0 }, 500);
   }
 });

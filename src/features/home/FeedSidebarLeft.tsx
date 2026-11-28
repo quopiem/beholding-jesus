@@ -30,7 +30,7 @@ export const FeedSidebarLeft: React.FC<FeedSidebarLeftProps> = ({
   ];
 
   return (
-    <aside className="space-y-4 sticky top-20">
+    <aside className="space-y-4 sticky top-4">
       
       {/* 1. Profile Summary Card */}
       <div className="rounded-3xl bg-white dark:bg-slate-900 border border-stone-200 dark:border-slate-800 p-4 shadow-card">

@@ -118,10 +118,18 @@ export const HomeView: React.FC<HomeViewProps> = ({
       }
     };
 
+    const handlePullRefresh = (e: Event) => {
+      const tab = (e as CustomEvent<{ tab?: string }>).detail?.tab;
+      if (!tab || tab === 'feed' || tab === 'home') {
+        refreshFeed();
+      }
+    };
+
     // 1. Local event & storage listeners
     window.addEventListener('bjc_feed_change', handleFeedChange);
     window.addEventListener('storage', handleFeedChange);
     window.addEventListener('focus', handleWindowFocus);
+    window.addEventListener('bjc_pull_refresh', handlePullRefresh);
     document.addEventListener('visibilitychange', handleVisibilityChange);
 
     // 2. Realtime WebSocket subscription to Supabase cloud
@@ -143,6 +151,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
       window.removeEventListener('bjc_feed_change', handleFeedChange);
       window.removeEventListener('storage', handleFeedChange);
       window.removeEventListener('focus', handleWindowFocus);
+      window.removeEventListener('bjc_pull_refresh', handlePullRefresh);
       document.removeEventListener('visibilitychange', handleVisibilityChange);
       unsubscribeRealtime();
       clearInterval(pollTimer);
