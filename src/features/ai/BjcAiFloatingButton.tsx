@@ -19,6 +19,7 @@ export const BjcAiFloatingButton: React.FC<BjcAiFloatingButtonProps> = ({
   const [mounted, setMounted] = useState(false);
   const [isOpen, setIsOpen] = useState(false);
   const [isChatActive, setIsChatActive] = useState(false);
+  const [isScrollVisible, setIsScrollVisible] = useState(true);
   const [messages, setMessages] = useState<BjcAiMessage[]>(() => BjcAiService.getHistory());
   const [inputText, setInputText] = useState('');
   const [isLoading, setIsLoading] = useState(false);
@@ -125,6 +126,20 @@ export const BjcAiFloatingButton: React.FC<BjcAiFloatingButtonProps> = ({
       window.removeEventListener('bjc_direct_chat_view', handleChat);
     };
   }, []);
+
+  useEffect(() => {
+    if (currentTab !== 'bible') {
+      setIsScrollVisible(true);
+    }
+    const handleScrollDir = (e: Event) => {
+      const visible = (e as CustomEvent<{ visible?: boolean }>).detail?.visible;
+      if (typeof visible === 'boolean' && currentTab === 'bible') {
+        setIsScrollVisible(visible);
+      }
+    };
+    window.addEventListener('bjc_scroll_direction', handleScrollDir);
+    return () => window.removeEventListener('bjc_scroll_direction', handleScrollDir);
+  }, [currentTab]);
 
   useEffect(() => {
     const handleBibleCtx = (e: any) => {
@@ -287,7 +302,9 @@ export const BjcAiFloatingButton: React.FC<BjcAiFloatingButtonProps> = ({
           } : {
             touchAction: 'none'
           }}
-          className={`${!customPos ? `fixed ${defaultPosClass}` : ''} z-[999] group flex items-center gap-2 pl-3 pr-3.5 py-2 rounded-full bg-gradient-to-r from-[#111c2e] to-[#1e293b] text-white shadow-[0_8px_25px_rgba(0,0,0,0.35)] border border-[#C5A46D]/60 hover:scale-105 transition-transform duration-150 cursor-grab active:cursor-grabbing select-none touch-none`}
+          className={`${!customPos ? `fixed ${defaultPosClass}` : ''} z-[999] group flex items-center gap-2 pl-3 pr-3.5 py-2 rounded-full bg-gradient-to-r from-[#111c2e] to-[#1e293b] text-white shadow-[0_8px_25px_rgba(0,0,0,0.35)] border border-[#C5A46D]/60 hover:scale-105 transition-all duration-300 cursor-grab active:cursor-grabbing select-none touch-none ${
+            currentTab === 'bible' && !isScrollVisible ? 'opacity-0 translate-y-12 pointer-events-none' : 'opacity-100 translate-y-0'
+          }`}
           title="Drag to move anywhere • Tap to chat with BJC AI"
           aria-label="BJC AI Assistant (Drag to move anywhere, tap to chat)"
         >

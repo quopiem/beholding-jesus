@@ -94,44 +94,44 @@ export const PublicNavbar: React.FC<PublicNavbarProps> = ({
       
       {/* Floating Glassmorphic Capsule Navbar matching Mockup */}
       <div 
-        className={`max-w-7xl mx-auto rounded-full pointer-events-auto transition-all duration-300 ${
+        className={`max-w-[1380px] mx-auto rounded-full pointer-events-auto transition-all duration-300 ${
           isScrolled
-            ? 'bg-[#12100E]/90 dark:bg-[#0B0907]/95 backdrop-blur-2xl border border-white/15 shadow-[0_12px_40px_rgba(0,0,0,0.7)] py-2 sm:py-2.5 px-3 sm:px-6'
-            : 'bg-[#12100E]/80 dark:bg-[#0E0C0A]/85 backdrop-blur-xl border border-white/10 shadow-[0_8px_32px_rgba(0,0,0,0.55)] py-2.5 sm:py-3 px-3 sm:px-6'
+            ? 'bg-[#12100E]/90 dark:bg-[#0B0907]/95 backdrop-blur-2xl border border-white/15 shadow-[0_12px_40px_rgba(0,0,0,0.7)] py-2 sm:py-2.5 px-3 sm:px-5'
+            : 'bg-[#12100E]/80 dark:bg-[#0E0C0A]/85 backdrop-blur-xl border border-white/10 shadow-[0_8px_32px_rgba(0,0,0,0.55)] py-2.5 sm:py-3 px-3 sm:px-5'
         }`}
       >
-        <div className="flex items-center justify-between gap-2 sm:gap-4">
+        <div className="flex items-center justify-between gap-2 xl:gap-3 min-w-0">
           
           {/* 1. Left Brand: Circular Church Seal + Name */}
           <button
             onClick={() => handlePageSelect('home')}
-            className="flex items-center gap-2.5 sm:gap-3 text-left cursor-pointer group shrink-0 select-none"
+            className="flex items-center gap-2 sm:gap-2.5 text-left cursor-pointer group shrink-0 select-none"
             aria-label="Beholding Jesus Church Home"
           >
-            <div className="w-9 h-9 sm:w-11 sm:h-11 rounded-full bg-white/15 border border-white/30 p-1 flex items-center justify-center shadow-[0_0_15px_rgba(255,255,255,0.15)] group-hover:scale-105 transition-transform shrink-0">
+            <div className="w-8 h-8 sm:w-10 sm:h-10 rounded-full bg-white/15 border border-white/30 p-1 flex items-center justify-center shadow-[0_0_15px_rgba(255,255,255,0.15)] group-hover:scale-105 transition-transform shrink-0">
               <img 
                 src="/icons/church-seal-gold.png" 
                 alt="Beholding Jesus Church" 
-                className="w-7 h-7 sm:w-8.5 sm:h-8.5 object-contain drop-shadow brightness-110" 
+                className="w-6 h-6 sm:w-8 sm:h-8 object-contain drop-shadow brightness-110" 
               />
             </div>
             <div className="flex flex-col justify-center">
-              <span className="font-serif font-black text-xs sm:text-[14px] text-white uppercase tracking-wider group-hover:text-amber-300 transition-colors leading-tight whitespace-nowrap">
+              <span className="font-serif font-black text-[11px] sm:text-[13px] xl:text-[14px] text-white uppercase tracking-wider group-hover:text-amber-300 transition-colors leading-tight whitespace-nowrap">
                 Beholding Jesus
               </span>
-              <span className="text-[8px] sm:text-[9.5px] text-[#DDA74F] font-bold tracking-[0.22em] uppercase leading-none mt-0.5 whitespace-nowrap">
+              <span className="text-[7.5px] sm:text-[9px] text-[#DDA74F] font-bold tracking-[0.2em] uppercase leading-none mt-0.5 whitespace-nowrap">
                 Church • Cavite
               </span>
             </div>
           </button>
 
-          {/* 2. Center Nav Links (Desktop) */}
-          <nav className="hidden lg:flex items-center gap-1.5 xl:gap-3 text-stone-200 shrink-0" aria-label="Public website navigation">
+          {/* 2. Center Nav Links (Desktop xl+) */}
+          <nav className="hidden xl:flex items-center gap-0.5 2xl:gap-2 text-stone-200 min-w-0" aria-label="Public website navigation">
             
             {/* Home with Golden Underline Indicator when active */}
             <button
               onClick={() => handlePageSelect('home')}
-              className="relative px-3 py-1.5 text-xs sm:text-[13px] font-semibold tracking-wide transition-colors cursor-pointer group whitespace-nowrap"
+              className="relative px-2 2xl:px-3 py-1.5 text-xs 2xl:text-[13px] font-semibold tracking-wide transition-colors cursor-pointer group whitespace-nowrap shrink-0"
             >
               <span className={currentPage === 'home' ? 'text-white font-bold' : 'text-stone-300 hover:text-white'}>
                 Home
@@ -143,13 +143,13 @@ export const PublicNavbar: React.FC<PublicNavbarProps> = ({
 
             {/* About Us Dropdown */}
             <div 
-              className="relative" 
+              className="relative shrink-0" 
               onMouseEnter={() => setIsAboutDropdownOpen(true)}
               onMouseLeave={() => setIsAboutDropdownOpen(false)}
             >
               <button
                 onClick={() => setIsAboutDropdownOpen(!isAboutDropdownOpen)}
-                className={`relative px-3 py-1.5 text-xs sm:text-[13px] font-semibold tracking-wide transition-colors flex items-center gap-1.5 cursor-pointer whitespace-nowrap ${
+                className={`relative px-2 2xl:px-3 py-1.5 text-xs 2xl:text-[13px] font-semibold tracking-wide transition-colors flex items-center gap-1 cursor-pointer whitespace-nowrap ${
                   ['about', 'vision-mission', 'beliefs'].includes(currentPage)
                     ? 'text-white font-bold'
                     : 'text-stone-300 hover:text-white'
@@ -200,13 +200,13 @@ export const PublicNavbar: React.FC<PublicNavbarProps> = ({
 
             {/* Ministries & Fellowship Dropdown */}
             <div 
-              className="relative" 
+              className="relative shrink-0" 
               onMouseEnter={() => setIsMinistriesDropdownOpen(true)}
               onMouseLeave={() => setIsMinistriesDropdownOpen(false)}
             >
               <button
                 onClick={() => setIsMinistriesDropdownOpen(!isMinistriesDropdownOpen)}
-                className={`relative px-3 py-1.5 text-xs sm:text-[13px] font-semibold tracking-wide transition-colors flex items-center gap-1.5 cursor-pointer whitespace-nowrap ${
+                className={`relative px-2 2xl:px-3 py-1.5 text-xs 2xl:text-[13px] font-semibold tracking-wide transition-colors flex items-center gap-1 cursor-pointer whitespace-nowrap ${
                   ['ministries', 'life-groups', 'prayer'].includes(currentPage)
                     ? 'text-white font-bold'
                     : 'text-stone-300 hover:text-white'
@@ -258,7 +258,7 @@ export const PublicNavbar: React.FC<PublicNavbarProps> = ({
             {/* Church Events */}
             <button
               onClick={() => handlePageSelect('events')}
-              className="relative px-3 py-1.5 text-xs sm:text-[13px] font-semibold tracking-wide transition-colors cursor-pointer whitespace-nowrap"
+              className="relative px-2 2xl:px-3 py-1.5 text-xs 2xl:text-[13px] font-semibold tracking-wide transition-colors cursor-pointer whitespace-nowrap shrink-0"
             >
               <span className={currentPage === 'events' ? 'text-white font-bold' : 'text-stone-300 hover:text-white'}>
                 Church Events
@@ -271,7 +271,7 @@ export const PublicNavbar: React.FC<PublicNavbarProps> = ({
             {/* First Time Visiting? */}
             <button
               onClick={() => handlePageSelect('first-time')}
-              className="relative px-3 py-1.5 text-xs sm:text-[13px] font-semibold tracking-wide transition-colors cursor-pointer whitespace-nowrap"
+              className="relative px-2 2xl:px-3 py-1.5 text-xs 2xl:text-[13px] font-semibold tracking-wide transition-colors cursor-pointer whitespace-nowrap shrink-0"
             >
               <span className={currentPage === 'first-time' ? 'text-white font-bold' : 'text-stone-300 hover:text-white'}>
                 First Time Visiting?
@@ -284,7 +284,7 @@ export const PublicNavbar: React.FC<PublicNavbarProps> = ({
             {/* Contact & Location */}
             <button
               onClick={() => handlePageSelect('contact')}
-              className="relative px-3 py-1.5 text-xs sm:text-[13px] font-semibold tracking-wide transition-colors cursor-pointer whitespace-nowrap"
+              className="relative px-2 2xl:px-3 py-1.5 text-xs 2xl:text-[13px] font-semibold tracking-wide transition-colors cursor-pointer whitespace-nowrap shrink-0"
             >
               <span className={currentPage === 'contact' ? 'text-white font-bold' : 'text-stone-300 hover:text-white'}>
                 Contact & Location
@@ -296,22 +296,22 @@ export const PublicNavbar: React.FC<PublicNavbarProps> = ({
           </nav>
 
           {/* 3. Right Action Controls: Search + Login Pill + Join Us Button */}
-          <div className="flex items-center gap-2 sm:gap-3 shrink-0">
+          <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
             
             {/* Search Button */}
             <button
               onClick={() => setIsSearchOpen(true)}
-              className="w-8 h-8 sm:w-9 sm:h-9 rounded-full border border-white/15 bg-white/5 hover:bg-white/15 text-stone-200 hover:text-white transition-all cursor-pointer flex items-center justify-center shrink-0"
+              className="w-8 h-8 rounded-full border border-white/15 bg-white/5 hover:bg-white/15 text-stone-200 hover:text-white transition-all cursor-pointer flex items-center justify-center shrink-0"
               title="Quick Search"
               aria-label="Search website"
             >
-              <Search className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
+              <Search className="w-3.5 h-3.5" />
             </button>
 
             {/* Theme Toggle (Subtle Dark/Light switch) */}
             <button
               onClick={onToggleTheme}
-              className="w-8 h-8 sm:w-9 sm:h-9 rounded-full border border-white/15 bg-white/5 hover:bg-white/15 text-stone-200 hover:text-amber-300 transition-all cursor-pointer flex items-center justify-center shrink-0"
+              className="hidden sm:flex w-8 h-8 rounded-full border border-white/15 bg-white/5 hover:bg-white/15 text-stone-200 hover:text-amber-300 transition-all cursor-pointer items-center justify-center shrink-0"
               title={isDarkMode ? 'Switch to Light Mode' : 'Switch to Dark Mode'}
               aria-label="Toggle theme"
             >
@@ -321,7 +321,7 @@ export const PublicNavbar: React.FC<PublicNavbarProps> = ({
             {isLoggedIn ? (
               <button
                 onClick={onGoToApp}
-                className="px-3.5 py-1.5 sm:px-4 sm:py-2 rounded-full bg-gradient-to-r from-[#DDA74F] via-[#F4C978] to-[#DDA74F] hover:from-[#F4C978] hover:to-[#DDA74F] text-stone-950 font-bold text-xs shadow-[0_4px_16px_rgba(221,167,79,0.35)] transition-all flex items-center gap-1.5 cursor-pointer hover:scale-105 active:scale-95 shrink-0"
+                className="px-3 py-1.5 sm:px-4 rounded-full bg-gradient-to-r from-[#DDA74F] via-[#F4C978] to-[#DDA74F] hover:from-[#F4C978] hover:to-[#DDA74F] text-stone-950 font-bold text-xs shadow-[0_4px_16px_rgba(221,167,79,0.35)] transition-all flex items-center gap-1.5 cursor-pointer hover:scale-105 active:scale-95 shrink-0 whitespace-nowrap"
               >
                 <span className="hidden sm:inline">Back to Member App</span>
                 <span className="sm:hidden">App</span>
@@ -332,7 +332,7 @@ export const PublicNavbar: React.FC<PublicNavbarProps> = ({
                 {/* Login Pill matching Mockup (User Icon + "Login") */}
                 <button
                   onClick={onOpenLogin}
-                  className="px-3 py-1.5 sm:px-4 sm:py-2 rounded-full border border-white/20 bg-white/5 hover:bg-white/12 text-white font-semibold text-xs sm:text-[13px] transition-all flex items-center gap-1.5 cursor-pointer hover:scale-105 active:scale-95 shadow-xs shrink-0"
+                  className="hidden sm:flex px-3 py-1.5 2xl:px-3.5 rounded-full border border-white/20 bg-white/5 hover:bg-white/12 text-white font-semibold text-xs 2xl:text-[13px] transition-all items-center gap-1.5 cursor-pointer hover:scale-105 active:scale-95 shadow-xs shrink-0 whitespace-nowrap"
                 >
                   <User className="w-3.5 h-3.5 text-stone-200 shrink-0" />
                   <span>Login</span>
@@ -341,7 +341,7 @@ export const PublicNavbar: React.FC<PublicNavbarProps> = ({
                 {/* Join Us → Warm Golden Gradient Pill matching Mockup */}
                 <button
                   onClick={onOpenRegister}
-                  className="px-3.5 py-1.5 sm:px-5 sm:py-2 rounded-full bg-gradient-to-r from-[#DDA74F] via-[#F4C978] to-[#DDA74F] hover:from-[#F4C978] hover:to-[#DDA74F] text-stone-950 font-black text-xs sm:text-[13px] transition-all flex items-center gap-1 cursor-pointer hover:scale-105 active:scale-95 shadow-[0_4px_16px_rgba(221,167,79,0.35)] shrink-0"
+                  className="px-3 py-1.5 sm:px-4 2xl:px-5 rounded-full bg-gradient-to-r from-[#DDA74F] via-[#F4C978] to-[#DDA74F] hover:from-[#F4C978] hover:to-[#DDA74F] text-stone-950 font-black text-xs 2xl:text-[13px] transition-all flex items-center gap-1 cursor-pointer hover:scale-105 active:scale-95 shadow-[0_4px_16px_rgba(221,167,79,0.35)] shrink-0 whitespace-nowrap"
                 >
                   <span>Join Us</span>
                   <span className="text-xs">→</span>
@@ -349,10 +349,10 @@ export const PublicNavbar: React.FC<PublicNavbarProps> = ({
               </>
             )}
 
-            {/* Mobile Hamburger Menu Button */}
+            {/* Mobile & Tablet Hamburger Menu Button */}
             <button
               onClick={() => setIsMobileMenuOpen(!isMobileMenuOpen)}
-              className="lg:hidden w-8 h-8 sm:w-9 sm:h-9 rounded-full border border-white/20 bg-white/5 text-stone-200 hover:text-white transition-colors cursor-pointer flex items-center justify-center shrink-0"
+              className="xl:hidden w-8 h-8 rounded-full border border-white/20 bg-white/5 text-stone-200 hover:text-white transition-colors cursor-pointer flex items-center justify-center shrink-0"
               aria-label="Toggle navigation menu"
             >
               {isMobileMenuOpen ? <X className="w-4 h-4 text-[#DDA74F]" /> : <Menu className="w-4 h-4" />}
@@ -414,7 +414,7 @@ export const PublicNavbar: React.FC<PublicNavbarProps> = ({
 
       {/* Mobile Drawer Menu */}
       {isMobileMenuOpen && (
-        <div className="lg:hidden mt-3 pointer-events-auto rounded-3xl bg-[#12100E]/98 backdrop-blur-2xl border border-white/15 p-5 space-y-4 max-h-[82vh] overflow-y-auto shadow-2xl animate-in slide-in-from-top duration-200">
+        <div className="xl:hidden mt-3 pointer-events-auto rounded-3xl bg-[#12100E]/98 backdrop-blur-2xl border border-white/15 p-5 space-y-4 max-h-[82vh] overflow-y-auto shadow-2xl animate-in slide-in-from-top duration-200">
           
           {!isLoggedIn && (
             <div className="grid grid-cols-2 gap-2.5 pb-3 border-b border-white/10">
@@ -536,7 +536,17 @@ export const PublicNavbar: React.FC<PublicNavbarProps> = ({
             </button>
           </div>
 
-          <div className="pt-3 border-t border-white/10">
+          <div className="pt-3 border-t border-white/10 space-y-2.5">
+            <button
+              onClick={onToggleTheme}
+              className="sm:hidden w-full py-2.5 px-4 rounded-2xl border border-white/15 bg-white/5 hover:bg-white/10 text-stone-200 text-xs font-semibold flex items-center justify-between transition cursor-pointer"
+            >
+              <span>Appearance</span>
+              <span className="inline-flex items-center gap-1.5 text-[#DDA74F] font-bold">
+                {isDarkMode ? <Sun className="w-3.5 h-3.5" /> : <Moon className="w-3.5 h-3.5" />}
+                <span>{isDarkMode ? 'Light Mode' : 'Dark Mode'}</span>
+              </span>
+            </button>
             {isLoggedIn && (
               <button
                 onClick={() => {

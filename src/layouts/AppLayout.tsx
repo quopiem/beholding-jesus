@@ -295,7 +295,7 @@ export const AppLayout: React.FC<AppLayoutProps> = ({
     }
   }, [currentTab]);
 
-  const isBottomNavHidden = isInsideConversation || isFullscreenAi || (currentTab !== 'bible' && !isNavVisible);
+  const isBottomNavHidden = isInsideConversation || isFullscreenAi || !isNavVisible;
 
   // Instagram-style horizontal swipe navigation + isolated content pull-to-refresh
   const touchStartXRef = useRef<number | null>(null);

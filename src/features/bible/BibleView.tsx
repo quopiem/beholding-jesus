@@ -115,11 +115,30 @@ export const BibleView: React.FC<BibleViewProps> = ({
   const aiChatEndRef = useRef<HTMLDivElement>(null);
   const bibleScrollRef = useRef<HTMLDivElement>(null);
   const lastBibleScrollYRef = useRef<number>(0);
+  const [isControlsVisible, setIsControlsVisible] = useState<boolean>(true);
+
+  useEffect(() => {
+    if (!isActive) return;
+    setIsControlsVisible(true);
+    window.dispatchEvent(new CustomEvent('bjc_scroll_direction', { detail: { visible: true } }));
+  }, [isActive, selectedBook.id, currentChapter]);
 
   const handleBibleScroll = () => {
     const el = bibleScrollRef.current;
     if (!el) return;
-    lastBibleScrollYRef.current = el.scrollTop;
+    const currentY = el.scrollTop;
+    const diff = currentY - lastBibleScrollYRef.current;
+    if (currentY < 50) {
+      setIsControlsVisible(true);
+      window.dispatchEvent(new CustomEvent('bjc_scroll_direction', { detail: { visible: true } }));
+    } else if (diff > 10) {
+      setIsControlsVisible(false);
+      window.dispatchEvent(new CustomEvent('bjc_scroll_direction', { detail: { visible: false } }));
+    } else if (diff < -10) {
+      setIsControlsVisible(true);
+      window.dispatchEvent(new CustomEvent('bjc_scroll_direction', { detail: { visible: true } }));
+    }
+    lastBibleScrollYRef.current = currentY;
   };
 
   // -------------------------------------------------------------
@@ -1285,12 +1304,16 @@ Please answer pastorally and expositorily, grounded in Scripture.`;
       {/* 3. FLOATING BOTTOM CONTROLS (Exact YouVersion Control Cluster) */}
       {/* ============================================================== */}
       {isActive && typeof document !== 'undefined' && createPortal(
-        <div className="fixed bottom-[94px] sm:bottom-[104px] md:bottom-8 left-0 right-0 z-40 pointer-events-none flex items-center justify-center gap-3.5 px-4 select-none">
+        <div
+          className={`fixed bottom-[94px] sm:bottom-[104px] md:bottom-8 left-0 right-0 z-40 pointer-events-none flex items-center justify-center gap-3.5 px-4 select-none transition-all duration-300 ease-in-out ${
+            isControlsVisible ? 'translate-y-0 opacity-100' : 'translate-y-28 opacity-0'
+          }`}
+        >
           {/* Prev Chapter */}
           <button
             onClick={handlePrevChapter}
-            disabled={isAtFirstChapter}
-            className="pointer-events-auto w-10 h-10 rounded-full bg-[#2A2B2E] hover:bg-[#343538] active:scale-95 disabled:opacity-20 disabled:cursor-not-allowed text-white shadow-xl flex items-center justify-center transition cursor-pointer shrink-0 border border-white/5"
+            disabled={isAtFirstChapter || !isControlsVisible}
+            className={`${isControlsVisible ? 'pointer-events-auto' : 'pointer-events-none'} w-10 h-10 rounded-full bg-[#2A2B2E] hover:bg-[#343538] active:scale-95 disabled:opacity-20 disabled:cursor-not-allowed text-white shadow-xl flex items-center justify-center transition cursor-pointer shrink-0 border border-white/5`}
             title="Previous Chapter"
             aria-label="Previous Chapter"
           >
@@ -1300,7 +1323,8 @@ Please answer pastorally and expositorily, grounded in Scripture.`;
           {/* Play / Pause Audio */}
           <button
             onClick={toggleAudio}
-            className="pointer-events-auto w-[58px] h-[58px] rounded-full bg-[#38383B] hover:bg-[#444448] active:scale-95 text-white shadow-2xl flex items-center justify-center transition cursor-pointer shrink-0 border border-white/10"
+            disabled={!isControlsVisible}
+            className={`${isControlsVisible ? 'pointer-events-auto' : 'pointer-events-none'} w-[58px] h-[58px] rounded-full bg-[#38383B] hover:bg-[#444448] active:scale-95 text-white shadow-2xl flex items-center justify-center transition cursor-pointer shrink-0 border border-white/10`}
             title={isAudioPlaying ? 'Pause Audio' : 'Play Audio'}
             aria-label={isAudioPlaying ? 'Pause Audio' : 'Play Audio'}
           >
@@ -1314,8 +1338,8 @@ Please answer pastorally and expositorily, grounded in Scripture.`;
           {/* Next Chapter */}
           <button
             onClick={handleNextChapter}
-            disabled={isAtLastChapter}
-            className="pointer-events-auto w-10 h-10 rounded-full bg-[#2A2B2E] hover:bg-[#343538] active:scale-95 disabled:opacity-20 disabled:cursor-not-allowed text-white shadow-xl flex items-center justify-center transition cursor-pointer shrink-0 border border-white/5"
+            disabled={isAtLastChapter || !isControlsVisible}
+            className={`${isControlsVisible ? 'pointer-events-auto' : 'pointer-events-none'} w-10 h-10 rounded-full bg-[#2A2B2E] hover:bg-[#343538] active:scale-95 disabled:opacity-20 disabled:cursor-not-allowed text-white shadow-xl flex items-center justify-center transition cursor-pointer shrink-0 border border-white/5`}
             title="Next Chapter"
             aria-label="Next Chapter"
           >
