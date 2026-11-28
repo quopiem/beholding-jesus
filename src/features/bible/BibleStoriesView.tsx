@@ -60,7 +60,7 @@ export const BibleStoriesView: React.FC<BibleStoriesViewProps> = ({
       {/* ============================================================== */}
       {/* 1. FIXED STORIES HEADER (Directly below mobile status bar)     */}
       {/* ============================================================== */}
-      <header className="shrink-0 z-30 w-full bg-[#0E0F15]/95 backdrop-blur-md border-b border-stone-800/80 pt-[max(env(safe-area-inset-top),10px)] pb-3">
+      <header className="shrink-0 z-30 w-full bg-[#0E0F15] border-b border-stone-800/80 pt-[max(env(safe-area-inset-top),10px)] pb-3">
         <div className="max-w-6xl mx-auto px-4 sm:px-6 space-y-3">
           <div className="flex items-center justify-between gap-2">
             <div>

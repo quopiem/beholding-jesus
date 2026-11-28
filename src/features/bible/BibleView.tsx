@@ -733,10 +733,10 @@ Please answer pastorally and expositorily, grounded in Scripture.`;
   };
 
   const themeTopBar = {
-    dark: 'bg-[#121212] border-transparent text-white',
-    midnight: 'bg-[#111c38]/95 border-slate-800 text-white',
-    sepia: 'bg-[#f4e6cb]/95 border-[#e6d3af] text-[#433422]',
-    light: 'bg-white/95 border-slate-200 text-slate-800'
+    dark: 'bg-[#121212] border-b border-transparent text-white',
+    midnight: 'bg-[#0b1329] border-b border-slate-800 text-white',
+    sepia: 'bg-[#fbf0d9] border-b border-[#e6d3af] text-[#433422]',
+    light: 'bg-[#ffffff] border-b border-slate-200 text-slate-800'
   };
 
   const verseTextColors = {
@@ -810,9 +810,9 @@ Please answer pastorally and expositorily, grounded in Scripture.`;
     }`}>
 
       {/* ============================================================== */}
-      {/* 1. FIXED BIBLE HEADER BAR (Directly below mobile status bar)   */}
+      {/* 1. FIXED BIBLE HEADER BAR (Crisp Solid Toolbar, No Blur)       */}
       {/* ============================================================== */}
-      <header id="bjc-bible-header" className={`shrink-0 z-30 w-full backdrop-blur-md pt-[max(env(safe-area-inset-top),10px)] px-4 sm:px-6 pb-3 flex items-center justify-between ${themeTopBar[readingTheme]}`}>
+      <header id="bjc-bible-header" className={`shrink-0 z-30 w-full pt-[max(env(safe-area-inset-top),10px)] px-4 sm:px-6 pb-3 flex items-center justify-between ${themeTopBar[readingTheme]}`}>
         
         {/* Left: Two Separate Capsule Pills [ Joshua 10 ] [ NLT ] */}
         <div className="flex items-center gap-2">
