@@ -141,7 +141,10 @@ export class NotificationService {
     }
 
     let cleanText = content;
-    if (content.startsWith('[PHOTO:')) {
+    if (content.startsWith('[SHARED_POST:')) {
+      const match = content.match(/\[SHARED_POST:[^\]]+\]\s*(.*)/s);
+      cleanText = '📌 Shared a church post' + (match?.[1] ? `: ${match[1]}` : '');
+    } else if (content.startsWith('[PHOTO:')) {
       const match = content.match(/\[PHOTO:[^\]]+\]\s*(.*)/s);
       cleanText = '📷 Sent a photo' + (match?.[1] ? `: ${match[1]}` : '');
     } else if (content.startsWith('[VIDEO:')) {

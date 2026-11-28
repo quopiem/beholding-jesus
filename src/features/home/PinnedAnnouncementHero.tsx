@@ -336,12 +336,12 @@ export const PinnedAnnouncementHero: React.FC<PinnedAnnouncementHeroProps> = ({
               <div className="lg:col-span-5 relative group/img">
                 <div 
                   onClick={() => onOpenImageLightbox(coverImage)}
-                  className="relative rounded-2xl sm:rounded-3xl overflow-hidden cursor-pointer shadow-2xl border border-white/20 bg-stone-900/60 flex items-center justify-center p-2 min-h-[140px] sm:min-h-[220px] max-h-[200px] sm:max-h-[380px]"
+                  className="relative rounded-2xl sm:rounded-3xl overflow-hidden cursor-pointer shadow-2xl border border-white/20 bg-stone-900/60 flex items-center justify-center"
                 >
                   <img
                     src={coverImage}
                     alt={currentAnnouncement.announcementTitle || 'Announcement cover'}
-                    className="w-full max-h-[190px] sm:max-h-[360px] h-auto object-contain rounded-xl sm:rounded-2xl group-hover/img:scale-[1.02] transition-transform duration-500"
+                    className="w-full h-auto object-contain rounded-xl sm:rounded-2xl"
                   />
                   <div className="absolute inset-0 bg-gradient-to-t from-black/75 via-transparent to-black/30 opacity-0 group-hover/img:opacity-100 transition-opacity flex items-center justify-center gap-2 p-3">
                     <span className="px-3.5 py-1.5 rounded-full bg-black/75 backdrop-blur-md text-white text-xs font-semibold flex items-center gap-1.5 border border-white/30 hover:bg-black/90 transition shadow-lg">
@@ -369,14 +369,14 @@ export const PinnedAnnouncementHero: React.FC<PinnedAnnouncementHeroProps> = ({
             
             {/* Reaction counts breakdown (clickable to view who reacted) */}
             <div 
-              onClick={() => onOpenWhoReacted(currentAnnouncement)}
+              onClick={() => Object.values(currentAnnouncement.reactionCounts).reduce((a, b) => a + b, 0) > 0 && onOpenWhoReacted(currentAnnouncement)}
               className="flex items-center gap-2 cursor-pointer hover:text-white transition"
               title="View reactions breakdown"
             >
               <div className="flex -space-x-1 items-center">
-                <span className="text-sm">🙏</span>
+                <span className="text-sm">👍</span>
                 <span className="text-sm">❤️</span>
-                <span className="text-sm">🎉</span>
+                <span className="text-sm">🙏</span>
               </div>
               <span className="font-semibold text-white">
                 {Object.values(currentAnnouncement.reactionCounts).reduce((a, b) => a + b, 0)} reactions
@@ -385,8 +385,8 @@ export const PinnedAnnouncementHero: React.FC<PinnedAnnouncementHeroProps> = ({
 
             {/* Quick React Picker */}
             <div className="flex items-center gap-1 relative">
-              <div className="flex items-center gap-1 bg-white/10 backdrop-blur-md px-2 py-1 rounded-full border border-white/15">
-                {(['pray', 'love', 'celebrate', 'like', 'care'] as FeedReactionType[]).map(type => {
+              <div className="flex items-center gap-1 bg-white/10 backdrop-blur-md px-2 py-1 rounded-full border border-white/15 overflow-x-auto max-w-full no-scrollbar">
+                {(['like', 'love', 'amen', 'prayer', 'care'] as FeedReactionType[]).map(type => {
                   const meta = FEED_REACTIONS[type];
                   const hasReacted = currentAnnouncement.userReaction === type;
 
@@ -394,8 +394,8 @@ export const PinnedAnnouncementHero: React.FC<PinnedAnnouncementHeroProps> = ({
                     <button
                       key={type}
                       onClick={() => onReact(currentAnnouncement.id, type)}
-                      className={`px-2 py-1 rounded-full transition cursor-pointer flex items-center gap-1 text-xs hover:scale-110 active:scale-95 ${
-                        hasReacted ? 'bg-gold text-slate-950 font-bold shadow-xs' : 'text-stone-300 hover:text-white'
+                      className={`px-2 py-1 rounded-full transition cursor-pointer flex items-center gap-1 text-xs hover:scale-110 active:scale-95 shrink-0 ${
+                        hasReacted ? 'bg-[#2563EB] text-white font-bold shadow-xs' : 'text-stone-300 hover:text-white'
                       }`}
                       title={meta.label}
                     >

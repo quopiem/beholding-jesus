@@ -505,7 +505,16 @@ export interface NotificationItem {
 // -------------------------------------------------------------
 // FACEBOOK-STYLE COMMUNITY FEED & REACTION TYPES
 // -------------------------------------------------------------
-export type FeedReactionType = 'like' | 'love' | 'care' | 'celebrate' | 'pray';
+export type FeedReactionType =
+  | 'like'
+  | 'love'
+  | 'amen'
+  | 'prayer'
+  | 'care'
+  | 'haha'
+  | 'wow'
+  | 'sad'
+  | 'angry';
 
 export interface FeedReactionMeta {
   type: FeedReactionType;
@@ -514,13 +523,52 @@ export interface FeedReactionMeta {
   color: string;
 }
 
+export const FEED_REACTION_ORDER: FeedReactionType[] = [
+  'like',
+  'love',
+  'amen',
+  'prayer',
+  'care',
+  'haha',
+  'wow',
+  'sad',
+  'angry'
+];
+
 export const FEED_REACTIONS: Record<FeedReactionType, FeedReactionMeta> = {
   like: { type: 'like', emoji: '👍', label: 'Like', color: 'text-blue-500' },
   love: { type: 'love', emoji: '❤️', label: 'Love', color: 'text-rose-500' },
+  amen: { type: 'amen', emoji: '🙏', label: 'Amen', color: 'text-[#DDA74F]' },
+  prayer: { type: 'prayer', emoji: '🙌', label: 'Prayer', color: 'text-amber-400' },
   care: { type: 'care', emoji: '🤗', label: 'Care', color: 'text-amber-500' },
-  celebrate: { type: 'celebrate', emoji: '🎉', label: 'Celebrate', color: 'text-emerald-500' },
-  pray: { type: 'pray', emoji: '🙏', label: 'Pray', color: 'text-[#C5A46D]' }
+  haha: { type: 'haha', emoji: '😂', label: 'Haha', color: 'text-yellow-400' },
+  wow: { type: 'wow', emoji: '😮', label: 'Wow', color: 'text-yellow-400' },
+  sad: { type: 'sad', emoji: '😢', label: 'Sad', color: 'text-sky-400' },
+  angry: { type: 'angry', emoji: '😡', label: 'Angry', color: 'text-orange-500' }
 };
+
+export function createEmptyReactionCounts(): Record<FeedReactionType, number> {
+  return {
+    like: 0,
+    love: 0,
+    amen: 0,
+    prayer: 0,
+    care: 0,
+    haha: 0,
+    wow: 0,
+    sad: 0,
+    angry: 0
+  };
+}
+
+export function normalizeReactionType(raw?: string | null): FeedReactionType {
+  if (!raw) return 'like';
+  const key = raw.toLowerCase();
+  if (key === 'pray') return 'amen';
+  if (key === 'celebrate') return 'prayer';
+  if (key in FEED_REACTIONS) return key as FeedReactionType;
+  return 'like';
+}
 
 export interface PostReaction {
   id: string;
@@ -573,6 +621,25 @@ export interface ModerationAuditLog {
 
 export type FeedPostType = 'community' | 'announcement' | 'prayer_request';
 export type PrayerAudience = 'community' | 'group' | 'private';
+export type PostAudience = 'community' | 'ministry' | 'group' | 'private';
+
+export interface FeedFeeling {
+  emoji: string;
+  label: string;
+}
+
+export interface SharedPostSummary {
+  postId: string;
+  authorId: string;
+  authorName: string;
+  authorAvatar?: string;
+  content: string;
+  imageUrl?: string;
+  videoUrl?: string;
+  createdAt: string;
+  postType?: FeedPostType;
+  category?: string;
+}
 
 export interface FeedPost {
   id: string;
@@ -584,11 +651,16 @@ export interface FeedPost {
   content: string;
   postType: FeedPostType;
   category?: string;
+  feeling?: FeedFeeling;
+  audience?: PostAudience;
   imageUrls: string[];
+  videoUrl?: string;
   createdAt: string;
   updatedAt?: string;
   isHidden: boolean;
   commentsEnabled: boolean;
+  sharedPost?: SharedPostSummary;
+  isSaved?: boolean;
   
   // Announcement specific properties
   announcementTitle?: string;

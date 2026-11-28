@@ -1,35 +1,66 @@
 import React, { useState, useRef } from 'react';
 import { 
-  Image as ImageIcon, Sparkles, X, Plus, Send, Heart, BookOpen, 
-  MessageSquare, Bell, Calendar, MapPin, Pin, AlertCircle, ShieldAlert,
-  Users, Lock, Globe
+  Image as ImageIcon, X, Send, Bell, Users, Lock, Globe,
+  Smile, AlertCircle, Video, ChevronDown, Tag
 } from 'lucide-react';
-import { UserProfile, FeedPostType, PrayerAudience } from '../../types';
+import { UserProfile, FeedPostType, PrayerAudience, PostAudience, FeedFeeling } from '../../types';
 import { isChurchAdmin, ChurchFeedStore } from '../../services/churchFeedStore';
+import { ChurchDataStore } from '../../services/churchDataStore';
 
 interface CreatePostComposerProps {
   currentUser: UserProfile;
   isOpenAsModal?: boolean;
   initialPostType?: FeedPostType;
+  initialExpanded?: boolean;
   onCloseModal?: () => void;
   onPostCreated: () => void;
 }
+
+const FEELING_OPTIONS: FeedFeeling[] = [
+  { emoji: '🙏', label: 'Grateful' },
+  { emoji: '✨', label: 'Blessed' },
+  { emoji: '🙌', label: 'Thankful' },
+  { emoji: '🎵', label: 'Worshiping' },
+  { emoji: '💪', label: 'Encouraged' },
+  { emoji: '📖', label: 'Studying the Word' },
+  { emoji: '🤝', label: 'Serving in Ministry' },
+  { emoji: '❤️', label: 'Loved' },
+  { emoji: '🕊️', label: 'Peaceful' },
+  { emoji: '😢', label: 'Seeking Prayer' }
+];
+
+const POST_CATEGORIES = [
+  { label: 'Personal Update', emoji: '💬' },
+  { label: 'Testimony', emoji: '✨' },
+  { label: 'Scripture Reflection', emoji: '📖' },
+  { label: 'Prayer Encouragement', emoji: '🙏' },
+  { label: 'Worship Team', emoji: '🎵' },
+  { label: 'Jesus Gen Youth', emoji: '🔥' },
+  { label: 'Multi Media', emoji: '🎥' },
+  { label: 'Ministry Activity', emoji: '🤝' }
+];
 
 export const CreatePostComposer: React.FC<CreatePostComposerProps> = ({
   currentUser,
   isOpenAsModal = false,
   initialPostType = 'community',
+  initialExpanded = false,
   onCloseModal,
   onPostCreated
 }) => {
-  const [isExpanded, setIsExpanded] = useState(isOpenAsModal);
+  const [isExpanded, setIsExpanded] = useState(isOpenAsModal || initialExpanded);
   const [content, setContent] = useState('');
   const [category, setCategory] = useState<string>('Personal Update');
   const [postType, setPostType] = useState<FeedPostType>(initialPostType);
+  const [audience, setAudience] = useState<PostAudience>('community');
   const [prayerAudience, setPrayerAudience] = useState<PrayerAudience>('community');
   const [targetGroupId, setTargetGroupId] = useState<string>('');
   const [targetGroupName, setTargetGroupName] = useState<string>('');
+  const [selectedFeeling, setSelectedFeeling] = useState<FeedFeeling | undefined>(undefined);
+  const [showFeelingPicker, setShowFeelingPicker] = useState(false);
   const [imageUrls, setImageUrls] = useState<string[]>([]);
+  const [videoUrl, setVideoUrl] = useState<string | undefined>(undefined);
+  const [isProcessingMedia, setIsProcessingMedia] = useState(false);
   const [isUploading, setIsUploading] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
 
@@ -44,75 +75,49 @@ export const CreatePostComposer: React.FC<CreatePostComposerProps> = ({
 
   const fileInputRef = useRef<HTMLInputElement>(null);
   const isAdmin = isChurchAdmin(currentUser);
+  const ministries = ChurchDataStore.getMinistries();
 
-  const CATEGORIES = [
-    { label: 'Personal Update', emoji: '💬' },
-    { label: 'Scripture Reflection', emoji: '📖' },
-    { label: 'Testimony', emoji: '✝️' },
-    { label: 'Prayer Encouragement', emoji: '🙏' },
-    { label: 'Ministry Activity', emoji: '🎵' }
-  ];
-
-  const handleFileSelect = (e: React.ChangeEvent<HTMLInputElement>) => {
+  const handleFileSelect = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const files = e.target.files;
     if (!files || files.length === 0) return;
 
-    Array.from(files).forEach(file => {
-      // Basic size check (15MB)
-      if (file.size > 15 * 1024 * 1024) {
-        alert(`File ${file.name} is larger than 15MB. Please choose a smaller image.`);
-        return;
+    setIsProcessingMedia(true);
+    setErrorMessage(null);
+
+    try {
+      for (const file of Array.from(files)) {
+        const uploaded = await ChurchFeedStore.uploadFeedMedia(file);
+        if (uploaded.type === 'video') {
+          setVideoUrl(uploaded.url);
+        } else {
+          setImageUrls(prev => [...prev, uploaded.url]);
+        }
       }
-
-      const reader = new FileReader();
-      reader.onload = (event) => {
-        const raw = event.target?.result as string;
-        if (!raw) return;
-
-        const img = new Image();
-        img.onload = () => {
-          const maxDim = 650;
-          let w = img.width;
-          let h = img.height;
-          if (w > maxDim || h > maxDim) {
-            if (w > h) {
-              h = Math.round((h * maxDim) / w);
-              w = maxDim;
-            } else {
-              w = Math.round((w * maxDim) / h);
-              h = maxDim;
-            }
-          }
-          const canvas = document.createElement('canvas');
-          canvas.width = w;
-          canvas.height = h;
-          const ctx = canvas.getContext('2d');
-          if (ctx) {
-            ctx.drawImage(img, 0, 0, w, h);
-            setImageUrls(prev => [...prev, canvas.toDataURL('image/jpeg', 0.60)]);
-          } else {
-            setImageUrls(prev => [...prev, raw]);
-          }
-        };
-        img.onerror = () => {
-          console.warn('Failed to load image for compression');
-        };
-        img.src = raw;
-      };
-      reader.readAsDataURL(file);
-    });
-
-    if (fileInputRef.current) fileInputRef.current.value = '';
+    } catch (err: any) {
+      setErrorMessage(err?.message || 'Could not process attachment.');
+    } finally {
+      setIsProcessingMedia(false);
+      if (fileInputRef.current) fileInputRef.current.value = '';
+    }
   };
 
   const removeImage = (index: number) => {
     setImageUrls(prev => prev.filter((_, idx) => idx !== index));
   };
 
+  const handleClose = () => {
+    setIsExpanded(false);
+    setShowFeelingPicker(false);
+    setErrorMessage(null);
+    if (onCloseModal) onCloseModal();
+  };
+
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!content.trim() && imageUrls.length === 0) {
-      setErrorMessage('Please enter some text or add an image to share.');
+    if (isUploading || isProcessingMedia) return;
+
+    if (!content.trim() && imageUrls.length === 0 && !videoUrl) {
+      setErrorMessage('Please enter a message or attach a photo/video to share.');
       return;
     }
 
@@ -130,17 +135,34 @@ export const CreatePostComposer: React.FC<CreatePostComposerProps> = ({
     setErrorMessage(null);
 
     try {
-      const effectiveType: FeedPostType = postType === 'announcement' ? (isAdmin ? 'announcement' : 'community') : postType;
+      const effectiveType: FeedPostType = postType === 'announcement'
+        ? (isAdmin ? 'announcement' : 'community')
+        : postType;
+
+      const resolvedAudience: PostAudience =
+        effectiveType === 'prayer_request'
+          ? (prayerAudience === 'private' ? 'private' : prayerAudience === 'group' ? 'group' : 'community')
+          : audience;
 
       await ChurchFeedStore.createPost({
         author: currentUser,
         content,
         imageUrls,
+        videoUrl,
         category: effectiveType === 'prayer_request' ? 'Prayer Request' : category,
+        feeling: selectedFeeling,
+        audience: resolvedAudience,
+        ministryLabel: resolvedAudience === 'ministry' || resolvedAudience === 'group'
+          ? (targetGroupName || category)
+          : undefined,
         postType: effectiveType,
         prayerAudience: effectiveType === 'prayer_request' ? prayerAudience : undefined,
-        targetGroupId: effectiveType === 'prayer_request' && prayerAudience === 'group' ? (targetGroupId || currentUser.groupRooms?.[0]) : undefined,
-        targetGroupName: effectiveType === 'prayer_request' && prayerAudience === 'group' ? (targetGroupName || 'My Fellowship Group') : undefined,
+        targetGroupId: (resolvedAudience === 'group' || resolvedAudience === 'ministry')
+          ? (targetGroupId || currentUser.groupRooms?.[0] || currentUser.ministryIds?.[0])
+          : undefined,
+        targetGroupName: (resolvedAudience === 'group' || resolvedAudience === 'ministry')
+          ? (targetGroupName || 'Fellowship Group')
+          : undefined,
         announcementTitle: isAdmin && effectiveType === 'announcement' ? announcementTitle : undefined,
         announcementPriority: isAdmin && effectiveType === 'announcement' ? announcementPriority : undefined,
         eventDate: eventDate.trim() || undefined,
@@ -150,9 +172,12 @@ export const CreatePostComposer: React.FC<CreatePostComposerProps> = ({
         actionButtonUrl: actionButtonUrl.trim() || undefined
       });
 
-      // Reset
+      // Reset composer cleanly
       setContent('');
       setImageUrls([]);
+      setVideoUrl(undefined);
+      setSelectedFeeling(undefined);
+      setShowFeelingPicker(false);
       setAnnouncementTitle('');
       setEventDate('');
       setEventTime('');
@@ -165,7 +190,7 @@ export const CreatePostComposer: React.FC<CreatePostComposerProps> = ({
       onPostCreated();
     } catch (err: any) {
       console.error('Failed to create post:', err);
-      setErrorMessage(err.message || 'An error occurred while publishing your post.');
+      setErrorMessage(err?.message || 'An error occurred while publishing your post.');
     } finally {
       setIsUploading(false);
     }
@@ -176,90 +201,87 @@ export const CreatePostComposer: React.FC<CreatePostComposerProps> = ({
   return (
     <div className={
       isOpenAsModal
-        ? "w-full max-w-lg bg-white dark:bg-slate-900 rounded-3xl shadow-2xl border border-stone-200 dark:border-slate-800 flex flex-col max-h-[calc(100dvh-2.5rem)] sm:max-h-[88vh] overflow-hidden transition-colors"
-        : "rounded-none sm:rounded-3xl bg-white dark:bg-slate-900 border-y sm:border border-stone-200/80 dark:border-slate-800/80 shadow-none sm:shadow-xs p-3.5 sm:p-5 transition-colors"
+        ? "w-full max-w-xl bg-white dark:bg-[#181A22] text-slate-900 dark:text-stone-100 rounded-t-3xl sm:rounded-3xl shadow-2xl border border-stone-200 dark:border-white/12 flex flex-col max-h-[92dvh] overflow-hidden"
+        : "rounded-none sm:rounded-3xl bg-white dark:bg-[#16181F] text-slate-900 dark:text-stone-100 border-y sm:border border-stone-200/90 dark:border-white/10 shadow-xs sm:shadow-sm dark:sm:shadow-[0_8px_30px_rgba(0,0,0,0.4)] p-3.5 sm:p-4 transition-colors"
     }>
+      <input
+        ref={fileInputRef}
+        type="file"
+        accept="image/*,video/*"
+        multiple
+        className="hidden"
+        onChange={handleFileSelect}
+      />
       
-      {/* Top collapsed row & Quick Action Buttons */}
+      {/* Top collapsed Facebook-inspired composer card */}
       {!isExpanded ? (
         <div className="space-y-3">
           <div className="flex items-center gap-3">
-            <div className="w-11 h-11 rounded-full p-0.5 bg-gradient-to-tr from-gold to-amber-200 shrink-0 shadow-xs">
+            <div className="w-10 h-10 sm:w-11 sm:h-11 rounded-full p-0.5 bg-gradient-to-tr from-[#DDA74F] to-amber-200 shrink-0 shadow-xs">
               <img 
                 src={currentUser.avatar || '/icons/church-logo.png'} 
                 alt={currentUser.name} 
-                className="w-full h-full rounded-full object-cover bg-stone-900"
+                className="w-full h-full rounded-full object-cover bg-stone-100 dark:bg-stone-900"
               />
             </div>
 
             <button
+              type="button"
               onClick={() => setIsExpanded(true)}
-              className="flex-1 bg-stone-100/90 hover:bg-stone-200/80 dark:bg-slate-800/90 dark:hover:bg-slate-750 text-left px-4 py-2.5 sm:px-4.5 sm:py-3 rounded-full text-xs sm:text-sm text-stone-500 dark:text-stone-300 border border-stone-200/60 dark:border-slate-700/60 hover:border-gold/40 transition cursor-pointer shadow-2xs"
+              className="flex-1 bg-stone-100 hover:bg-stone-200/80 dark:bg-[#22252F] dark:hover:bg-[#292D3A] text-left px-4 py-2.5 sm:py-3 rounded-full text-xs sm:text-sm text-slate-500 dark:text-stone-400 border border-stone-200/80 dark:border-white/8 hover:border-stone-300 dark:hover:border-white/15 transition cursor-pointer truncate"
             >
-              What would you like to share with the church, {firstName}?
-            </button>
-
-            <button
-              onClick={() => {
-                setIsExpanded(true);
-                setTimeout(() => fileInputRef.current?.click(), 100);
-              }}
-              className="p-2.5 sm:p-3 rounded-full bg-emerald-500/10 hover:bg-emerald-500/20 text-emerald-600 dark:text-emerald-400 border border-emerald-500/25 transition cursor-pointer shrink-0 active:scale-95"
-              title="Attach Photo"
-            >
-              <ImageIcon className="w-4 h-4" />
+              Share something with your church family, {firstName}...
             </button>
           </div>
 
-          {/* Quick Action Badges */}
-          <div className="flex items-center justify-between pt-1 border-t border-stone-100 dark:border-slate-800/80 gap-1.5 overflow-x-auto no-scrollbar">
-            <button
-              type="button"
-              onClick={() => {
-                setCategory('Scripture Reflection');
-                setIsExpanded(true);
-              }}
-              className="px-3 py-1.5 rounded-full hover:bg-stone-100 dark:hover:bg-slate-800 text-stone-600 dark:text-stone-300 text-xs font-semibold flex items-center gap-1.5 transition cursor-pointer shrink-0 active:scale-95"
-            >
-              <span className="text-amber-500 text-sm">📖</span>
-              <span>Scripture</span>
-            </button>
+          {/* Quick Action Bar matching Reference Mockup */}
+          <div className="flex items-center justify-between pt-2.5 border-t border-stone-200/80 dark:border-white/8 gap-1.5">
+            <div className="flex items-center gap-1 sm:gap-2 overflow-x-auto no-scrollbar">
+              <button
+                type="button"
+                onClick={() => {
+                  setIsExpanded(true);
+                  fileInputRef.current?.click();
+                }}
+                className="px-2.5 sm:px-3 py-1.5 rounded-xl hover:bg-stone-100 dark:hover:bg-white/8 text-slate-700 dark:text-stone-300 hover:text-slate-950 dark:hover:text-white text-xs font-semibold flex items-center gap-1.5 transition cursor-pointer shrink-0 active:scale-95"
+              >
+                <ImageIcon className="w-4 h-4 text-emerald-500 dark:text-emerald-400 shrink-0" />
+                <span>Photo / Video</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => {
+                  setIsExpanded(true);
+                  setShowFeelingPicker(true);
+                }}
+                className="px-2.5 sm:px-3 py-1.5 rounded-xl hover:bg-stone-100 dark:hover:bg-white/8 text-slate-700 dark:text-stone-300 hover:text-slate-950 dark:hover:text-white text-xs font-semibold flex items-center gap-1.5 transition cursor-pointer shrink-0 active:scale-95"
+              >
+                <Smile className="w-4 h-4 text-amber-500 dark:text-amber-400 shrink-0" />
+                <span>Feeling / Activity</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => {
+                  setPostType('community');
+                  setAudience('group');
+                  setIsExpanded(true);
+                }}
+                className="px-2.5 sm:px-3 py-1.5 rounded-xl hover:bg-stone-100 dark:hover:bg-white/8 text-slate-700 dark:text-stone-300 hover:text-slate-950 dark:hover:text-white text-xs font-semibold flex items-center gap-1.5 transition cursor-pointer shrink-0 active:scale-95"
+              >
+                <Users className="w-4 h-4 text-purple-500 dark:text-purple-400 shrink-0" />
+                <span>In Fellowship</span>
+              </button>
+            </div>
 
             <button
               type="button"
-              onClick={() => {
-                setCategory('Testimony');
-                setIsExpanded(true);
-              }}
-              className="px-3 py-1.5 rounded-full hover:bg-stone-100 dark:hover:bg-slate-800 text-stone-600 dark:text-stone-300 text-xs font-semibold flex items-center gap-1.5 transition cursor-pointer shrink-0 active:scale-95"
+              onClick={() => setIsExpanded(true)}
+              className="px-3.5 sm:px-4 py-1.5 sm:py-2 rounded-xl bg-[#2563EB] hover:bg-[#1D4ED8] text-white text-xs font-bold flex items-center gap-1.5 transition cursor-pointer shrink-0 shadow-md active:scale-95"
             >
-              <span className="text-gold text-sm">✝️</span>
-              <span>Testimony</span>
-            </button>
-
-            <button
-              type="button"
-              onClick={() => {
-                setPostType('prayer_request');
-                setCategory('Prayer Request');
-                setIsExpanded(true);
-              }}
-              className="px-3 py-1.5 rounded-full hover:bg-stone-100 dark:hover:bg-slate-800 text-stone-600 dark:text-stone-300 text-xs font-semibold flex items-center gap-1.5 transition cursor-pointer shrink-0 active:scale-95"
-            >
-              <span className="text-rose-500 text-sm">🙏</span>
-              <span>Prayer Request</span>
-            </button>
-
-            <button
-              type="button"
-              onClick={() => {
-                setIsExpanded(true);
-                setTimeout(() => fileInputRef.current?.click(), 100);
-              }}
-              className="px-3 py-1.5 rounded-full hover:bg-stone-100 dark:hover:bg-slate-800 text-stone-600 dark:text-stone-300 text-xs font-semibold flex items-center gap-1.5 transition cursor-pointer shrink-0 active:scale-95"
-            >
-              <span className="text-emerald-500 text-sm">📸</span>
-              <span>Photo</span>
+              <Send className="w-3.5 h-3.5" />
+              <span>Post</span>
             </button>
           </div>
         </div>
@@ -267,395 +289,425 @@ export const CreatePostComposer: React.FC<CreatePostComposerProps> = ({
         /* Expanded Composer Form */
         <form 
           onSubmit={handleSubmit} 
-          className={isOpenAsModal ? "flex-1 flex flex-col min-h-0 overflow-hidden" : "space-y-4 animate-in fade-in duration-200"}
+          className={isOpenAsModal ? "flex-1 flex flex-col min-h-0 overflow-hidden" : "space-y-4 animate-in fade-in duration-150"}
         >
-          
           {/* Header */}
           <div className={
             isOpenAsModal
-              ? "shrink-0 px-4 py-3.5 border-b border-stone-100 dark:border-slate-800 bg-white dark:bg-slate-900 flex items-center justify-between z-10"
-              : "flex items-center justify-between pb-3 border-b border-stone-100 dark:border-slate-800"
+              ? "shrink-0 px-4 py-3.5 border-b border-stone-200 dark:border-white/10 bg-white dark:bg-[#181A22] flex items-center justify-between z-10"
+              : "flex items-center justify-between pb-3 border-b border-stone-200 dark:border-white/10"
           }>
-            <div className="flex items-center gap-3">
-              <div className="w-10 h-10 rounded-full overflow-hidden shrink-0 border border-gold/40">
-                <img 
-                  src={currentUser.avatar || '/icons/church-logo.png'} 
-                  alt={currentUser.name} 
-                  className="w-full h-full object-cover"
-                />
-              </div>
-              <div>
-                <div className="font-bold text-sm text-stone-900 dark:text-white">
-                  {currentUser.name}
+            <div className="flex items-center gap-3 min-w-0">
+              <img 
+                src={currentUser.avatar || '/icons/church-logo.png'} 
+                alt={currentUser.name} 
+                className="w-10 h-10 rounded-full object-cover border border-[#DDA74F]/40 shrink-0"
+              />
+              <div className="min-w-0">
+                <div className="flex items-center gap-1.5 flex-wrap">
+                  <span className="font-bold text-sm text-slate-900 dark:text-white truncate">{currentUser.name}</span>
+                  {selectedFeeling && (
+                    <span className="text-xs text-slate-500 dark:text-stone-400">
+                      is feeling <strong className="text-[#99793D] dark:text-[#DDA74F]">{selectedFeeling.emoji} {selectedFeeling.label}</strong>
+                    </span>
+                  )}
                 </div>
-                <div className="text-[11px] text-stone-500 dark:text-stone-400">
-                  {currentUser.roleTitle || 'Church Member'}
+
+                {/* Audience / Privacy selector */}
+                <div className="flex items-center gap-1.5 mt-1 flex-wrap">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const nextOrder: PostAudience[] = ['community', 'ministry', 'group', 'private'];
+                      const idx = nextOrder.indexOf(audience);
+                      const next = nextOrder[(idx + 1) % nextOrder.length];
+                      setAudience(next);
+                      if (postType === 'prayer_request') {
+                        setPrayerAudience(next === 'private' ? 'private' : next === 'group' || next === 'ministry' ? 'group' : 'community');
+                      }
+                    }}
+                    className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-lg bg-stone-100 hover:bg-stone-200 dark:bg-[#242731] dark:hover:bg-[#2C303D] border border-stone-200 dark:border-white/10 text-[11px] font-semibold text-slate-700 dark:text-stone-200 transition cursor-pointer"
+                    title="Change post audience / privacy"
+                  >
+                    {audience === 'private' ? (
+                      <><Lock className="w-3 h-3 text-amber-500 dark:text-amber-400" /><span>Only Me / Pastoral Care</span></>
+                    ) : audience === 'group' ? (
+                      <><Users className="w-3 h-3 text-purple-500 dark:text-purple-400" /><span>Fellowship Group</span></>
+                    ) : audience === 'ministry' ? (
+                      <><Users className="w-3 h-3 text-blue-500 dark:text-blue-400" /><span>Ministry Team</span></>
+                    ) : (
+                      <><Globe className="w-3 h-3 text-emerald-500 dark:text-emerald-400" /><span>Church Community</span></>
+                    )}
+                    <ChevronDown className="w-3 h-3 text-slate-400 dark:text-stone-400" />
+                  </button>
                 </div>
               </div>
             </div>
 
             <button
               type="button"
-              onClick={() => {
-                setIsExpanded(false);
-                if (onCloseModal) onCloseModal();
-              }}
-              className="min-w-[36px] min-h-[36px] w-9 h-9 rounded-full hover:bg-stone-100 dark:hover:bg-slate-800 text-stone-400 hover:text-stone-700 dark:hover:text-stone-200 flex items-center justify-center transition cursor-pointer"
+              onClick={handleClose}
+              className="w-9 h-9 rounded-full bg-stone-100 hover:bg-stone-200 dark:bg-white/8 dark:hover:bg-white/15 text-slate-500 dark:text-stone-300 hover:text-slate-900 dark:hover:text-white flex items-center justify-center transition cursor-pointer shrink-0"
               title="Close"
-              aria-label="Close"
+              aria-label="Close composer"
             >
               <X className="w-5 h-5" />
             </button>
           </div>
 
-          {/* Form scrollable body */}
-          <div className={isOpenAsModal ? "flex-1 overflow-y-auto p-4 space-y-4 overscroll-contain" : "space-y-4"}>
-
-          {/* Post Type Selector: Community Post vs Prayer Request vs Official Announcement */}
-          <div className="flex items-center gap-1.5 p-1 rounded-2xl bg-stone-100 dark:bg-slate-800 text-xs">
-            <button
-              type="button"
-              onClick={() => {
-                setPostType('community');
-                setCategory('Personal Update');
-              }}
-              className={`flex-1 py-1.5 px-2 rounded-xl font-bold transition text-center cursor-pointer ${
-                postType === 'community' 
-                  ? 'bg-white dark:bg-slate-700 text-stone-900 dark:text-white shadow-xs' 
-                  : 'text-stone-500 hover:text-stone-900 dark:hover:text-white'
-              }`}
-            >
-              💬 Community
-            </button>
-            <button
-              type="button"
-              onClick={() => {
-                setPostType('prayer_request');
-                setCategory('Prayer Request');
-              }}
-              className={`flex-1 py-1.5 px-2 rounded-xl font-bold transition text-center cursor-pointer flex items-center justify-center gap-1 ${
-                postType === 'prayer_request' 
-                  ? 'bg-rose-500 text-white shadow-xs' 
-                  : 'text-stone-500 hover:text-stone-900 dark:hover:text-white'
-              }`}
-            >
-              <span>🙏 Prayer Request</span>
-            </button>
-            {isAdmin && (
+          {/* Scrollable Body */}
+          <div className={isOpenAsModal ? "flex-1 overflow-y-auto p-4 space-y-3.5 overscroll-contain" : "space-y-3.5"}>
+            {/* Post Type Switcher */}
+            <div className="flex items-center gap-1.5 p-1 rounded-2xl bg-stone-100 dark:bg-[#111318] border border-stone-200/80 dark:border-white/8 text-xs">
               <button
                 type="button"
                 onClick={() => {
-                  setPostType('announcement');
-                  setCategory('Official Announcement');
+                  setPostType('community');
+                  if (category === 'Prayer Request' || category === 'Official Announcement') {
+                    setCategory('Personal Update');
+                  }
                 }}
-                className={`flex-1 py-1.5 px-2 rounded-xl font-bold transition text-center cursor-pointer flex items-center justify-center gap-1 ${
-                  postType === 'announcement' 
-                    ? 'bg-gradient-to-r from-gold to-amber-200 text-slate-950 shadow-xs' 
-                    : 'text-stone-500 hover:text-stone-900 dark:hover:text-white'
+                className={`flex-1 py-1.5 px-2 rounded-xl font-bold transition text-center cursor-pointer ${
+                  postType === 'community' 
+                    ? 'bg-[#2563EB] text-white shadow-xs' 
+                    : 'text-slate-600 dark:text-stone-400 hover:text-slate-900 dark:hover:text-white'
                 }`}
               >
-                <Bell className="w-3.5 h-3.5" />
-                <span>Announcement</span>
+                💬 Community Post
               </button>
-            )}
-          </div>
-
-          {/* Prayer Request Privacy & Audience Options */}
-          {postType === 'prayer_request' && (
-            <div className="p-3.5 rounded-2xl bg-rose-500/10 border border-rose-500/20 space-y-2.5">
-              <div className="flex items-center justify-between">
-                <span className="text-[11px] font-bold text-rose-700 dark:text-rose-300 flex items-center gap-1.5 uppercase tracking-wide">
-                  <span>🙏</span>
-                  <span>Prayer Audience & Privacy</span>
-                </span>
-                <span className="text-[10px] text-rose-600/80 dark:text-rose-400">
-                  {prayerAudience === 'private' ? 'Confidential' : prayerAudience === 'group' ? 'Group Only' : 'Church Wide'}
-                </span>
-              </div>
-
-              <div className="grid grid-cols-3 gap-1.5">
+              <button
+                type="button"
+                onClick={() => {
+                  setPostType('prayer_request');
+                  setCategory('Prayer Request');
+                }}
+                className={`flex-1 py-1.5 px-2 rounded-xl font-bold transition text-center cursor-pointer ${
+                  postType === 'prayer_request' 
+                    ? 'bg-rose-600 text-white shadow-xs' 
+                    : 'text-slate-600 dark:text-stone-400 hover:text-slate-900 dark:hover:text-white'
+                }`}
+              >
+                🙌 Prayer Request
+              </button>
+              {isAdmin && (
                 <button
                   type="button"
-                  onClick={() => setPrayerAudience('community')}
-                  className={`p-2 rounded-xl border text-left transition cursor-pointer flex flex-col items-center justify-center gap-1 ${
-                    prayerAudience === 'community'
-                      ? 'bg-white dark:bg-slate-900 border-rose-400 text-rose-700 dark:text-rose-300 shadow-xs'
-                      : 'bg-white/50 dark:bg-slate-900/40 border-stone-200 dark:border-slate-700 text-stone-600 dark:text-stone-400 hover:border-rose-300'
+                  onClick={() => {
+                    setPostType('announcement');
+                    setCategory('Official Announcement');
+                  }}
+                  className={`flex-1 py-1.5 px-2 rounded-xl font-bold transition text-center cursor-pointer flex items-center justify-center gap-1 ${
+                    postType === 'announcement' 
+                      ? 'bg-gradient-to-r from-[#DDA74F] to-amber-300 text-slate-950 shadow-xs' 
+                      : 'text-slate-600 dark:text-stone-400 hover:text-slate-900 dark:hover:text-white'
                   }`}
                 >
-                  <Globe className="w-4 h-4 text-emerald-500" />
-                  <span className="text-[11px] font-bold text-center leading-tight">Church Family</span>
-                  <span className="text-[9px] text-stone-500 text-center leading-tight">All Members</span>
+                  <Bell className="w-3.5 h-3.5" />
+                  <span>Announcement</span>
                 </button>
-
-                <button
-                  type="button"
-                  onClick={() => setPrayerAudience('group')}
-                  className={`p-2 rounded-xl border text-left transition cursor-pointer flex flex-col items-center justify-center gap-1 ${
-                    prayerAudience === 'group'
-                      ? 'bg-white dark:bg-slate-900 border-rose-400 text-rose-700 dark:text-rose-300 shadow-xs'
-                      : 'bg-white/50 dark:bg-slate-900/40 border-stone-200 dark:border-slate-700 text-stone-600 dark:text-stone-400 hover:border-rose-300'
-                  }`}
-                >
-                  <Users className="w-4 h-4 text-sky-500" />
-                  <span className="text-[11px] font-bold text-center leading-tight">Fellowship</span>
-                  <span className="text-[9px] text-stone-500 text-center leading-tight">Group Only</span>
-                </button>
-
-                <button
-                  type="button"
-                  onClick={() => setPrayerAudience('private')}
-                  className={`p-2 rounded-xl border text-left transition cursor-pointer flex flex-col items-center justify-center gap-1 ${
-                    prayerAudience === 'private'
-                      ? 'bg-white dark:bg-slate-900 border-rose-400 text-rose-700 dark:text-rose-300 shadow-xs'
-                      : 'bg-white/50 dark:bg-slate-900/40 border-stone-200 dark:border-slate-700 text-stone-600 dark:text-stone-400 hover:border-rose-300'
-                  }`}
-                >
-                  <Lock className="w-4 h-4 text-amber-500" />
-                  <span className="text-[11px] font-bold text-center leading-tight">Pastoral Care</span>
-                  <span className="text-[9px] text-stone-500 text-center leading-tight">Confidential</span>
-                </button>
-              </div>
-
-              <p className="text-[10px] text-stone-500 dark:text-stone-400 pt-0.5">
-                {prayerAudience === 'community' && '✨ Your prayer request will appear in the Community Feed so brothers and sisters can stand with you and pray.'}
-                {prayerAudience === 'group' && '👥 Visible only to members of your Fellowship group and church pastoral care.'}
-                {prayerAudience === 'private' && '🔒 Completely confidential — visible only to you and pastoral leadership for intercession.'}
-              </p>
+              )}
             </div>
-          )}
 
-          {/* If Announcement: Title & Priority Controls */}
-          {postType === 'announcement' && isAdmin && (
-            <div className="p-3.5 rounded-2xl bg-amber-500/10 border border-amber-500/20 space-y-3">
-              <div className="flex items-center gap-2 text-xs font-bold text-amber-700 dark:text-amber-400">
-                <Bell className="w-4 h-4" />
-                <span>OFFICIAL CHURCH ANNOUNCEMENT DETAILS</span>
+            {/* Ministry / Fellowship Group selector when audience is ministry or group */}
+            {(audience === 'ministry' || audience === 'group') && postType !== 'announcement' && (
+              <div className="flex items-center gap-2 p-2.5 rounded-2xl bg-stone-100 dark:bg-[#22252F] border border-stone-200 dark:border-white/10 text-xs">
+                <Users className="w-4 h-4 text-purple-500 dark:text-purple-400 shrink-0" />
+                <span className="text-slate-700 dark:text-stone-300 font-semibold shrink-0">Target:</span>
+                <select
+                  value={targetGroupId}
+                  onChange={(e) => {
+                    const val = e.target.value;
+                    setTargetGroupId(val);
+                    const minMatch = ministries.find(m => m.id === val);
+                    setTargetGroupName(minMatch ? minMatch.name : val === 'fellowship' ? 'Sanctuary Fellowship' : '');
+                  }}
+                  className="flex-1 bg-white dark:bg-[#16181F] border border-stone-200 dark:border-white/10 rounded-xl px-2.5 py-1.5 text-xs text-slate-900 dark:text-white focus:outline-none"
+                >
+                  <option value="fellowship">Sanctuary Fellowship</option>
+                  {ministries.map(m => (
+                    <option key={m.id} value={m.id}>{m.name}</option>
+                  ))}
+                </select>
               </div>
+            )}
 
-              <div>
-                <label className="block text-[11px] font-semibold text-stone-700 dark:text-stone-300 mb-1">
-                  Announcement Title *
-                </label>
+            {/* Prayer Request Privacy & Audience Options */}
+            {postType === 'prayer_request' && (
+              <div className="p-3 rounded-2xl bg-rose-50 dark:bg-rose-500/10 border border-rose-200 dark:border-rose-500/25 space-y-2">
+                <div className="flex items-center justify-between text-[11px] font-bold text-rose-700 dark:text-rose-300 uppercase tracking-wide">
+                  <span>🙌 Prayer Privacy</span>
+                  <span>{prayerAudience === 'private' ? 'Confidential' : prayerAudience === 'group' ? 'Fellowship Group' : 'Church Wide'}</span>
+                </div>
+                <div className="grid grid-cols-3 gap-1.5">
+                  {[
+                    { id: 'community', label: 'Church Family', icon: Globe, color: 'text-emerald-500 dark:text-emerald-400' },
+                    { id: 'group', label: 'Fellowship', icon: Users, color: 'text-sky-500 dark:text-sky-400' },
+                    { id: 'private', label: 'Pastoral Care', icon: Lock, color: 'text-amber-500 dark:text-amber-400' }
+                  ].map(opt => {
+                    const Icon = opt.icon;
+                    const active = prayerAudience === opt.id;
+                    return (
+                      <button
+                        key={opt.id}
+                        type="button"
+                        onClick={() => {
+                          setPrayerAudience(opt.id as PrayerAudience);
+                          setAudience(opt.id as PostAudience);
+                        }}
+                        className={`p-2 rounded-xl border text-center transition cursor-pointer flex flex-col items-center gap-1 ${
+                          active
+                            ? 'bg-white dark:bg-[#181A22] border-rose-500 dark:border-rose-400 text-slate-900 dark:text-white shadow-xs'
+                            : 'bg-white/60 dark:bg-[#111318]/60 border-stone-200 dark:border-white/8 text-slate-500 dark:text-stone-400 hover:border-stone-300 dark:hover:border-white/20'
+                        }`}
+                      >
+                        <Icon className={`w-4 h-4 ${opt.color}`} />
+                        <span className="text-[11px] font-bold leading-tight">{opt.label}</span>
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
+
+            {/* Admin Announcement Fields */}
+            {postType === 'announcement' && isAdmin && (
+              <div className="p-3.5 rounded-2xl bg-amber-50 dark:bg-[#DDA74F]/10 border border-amber-200 dark:border-[#DDA74F]/25 space-y-2.5">
+                <div className="text-xs font-bold text-[#99793D] dark:text-[#DDA74F] flex items-center gap-1.5">
+                  <Bell className="w-4 h-4" />
+                  <span>OFFICIAL ANNOUNCEMENT DETAILS</span>
+                </div>
                 <input
                   type="text"
-                  placeholder="e.g., Upcoming Sunday Expository Series, Church Fasting, etc."
+                  placeholder="Announcement Title *"
                   value={announcementTitle}
                   onChange={(e) => setAnnouncementTitle(e.target.value)}
-                  className="w-full px-3 py-2 rounded-xl bg-white dark:bg-slate-900 border border-stone-200 dark:border-slate-700 text-xs text-stone-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-gold"
+                  className="w-full px-3 py-2 rounded-xl bg-white dark:bg-[#111318] border border-stone-200 dark:border-white/15 text-xs sm:text-sm text-slate-900 dark:text-white placeholder:text-slate-400 dark:placeholder:text-stone-500 focus:outline-none focus:ring-2 focus:ring-[#DDA74F]"
                   required
                 />
-              </div>
-
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-xs">
-                <div>
-                  <label className="block text-[11px] font-semibold text-stone-700 dark:text-stone-300 mb-1">
-                    Priority & Pin Status
-                  </label>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-xs">
                   <select
                     value={announcementPriority}
                     onChange={(e: any) => setAnnouncementPriority(e.target.value)}
-                    className="w-full px-3 py-2 rounded-xl bg-white dark:bg-slate-900 border border-stone-200 dark:border-slate-700 text-xs text-stone-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-gold"
+                    className="w-full px-3 py-2 rounded-xl bg-white dark:bg-[#111318] border border-stone-200 dark:border-white/15 text-xs text-slate-900 dark:text-white focus:outline-none"
                   >
-                    <option value="pinned">📌 Pinned Hero (Top of Home)</option>
+                    <option value="pinned">📌 Pin to Top of Feed</option>
                     <option value="high">High Priority</option>
                     <option value="normal">Normal Announcement</option>
                   </select>
-                </div>
-
-                <div>
-                  <label className="block text-[11px] font-semibold text-stone-700 dark:text-stone-300 mb-1">
-                    Event Date (Optional)
-                  </label>
                   <input
                     type="text"
-                    placeholder="e.g. This Sunday, Nov 10"
+                    placeholder="Event Date (Optional)"
                     value={eventDate}
                     onChange={(e) => setEventDate(e.target.value)}
-                    className="w-full px-3 py-2 rounded-xl bg-white dark:bg-slate-900 border border-stone-200 dark:border-slate-700 text-xs text-stone-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-gold"
+                    className="w-full px-3 py-2 rounded-xl bg-white dark:bg-[#111318] border border-stone-200 dark:border-white/15 text-xs text-slate-900 dark:text-white placeholder:text-slate-400 dark:placeholder:text-stone-500 focus:outline-none"
                   />
                 </div>
-              </div>
-
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-xs">
-                <div>
-                  <label className="block text-[11px] font-semibold text-stone-700 dark:text-stone-300 mb-1">
-                    Event Time (Optional)
-                  </label>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-xs">
                   <input
                     type="text"
-                    placeholder="e.g. 9:00 AM – 11:30 AM"
+                    placeholder="Event Time (Optional)"
                     value={eventTime}
                     onChange={(e) => setEventTime(e.target.value)}
-                    className="w-full px-3 py-2 rounded-xl bg-white dark:bg-slate-900 border border-stone-200 dark:border-slate-700 text-xs text-stone-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-gold"
+                    className="w-full px-3 py-2 rounded-xl bg-white dark:bg-[#111318] border border-stone-200 dark:border-white/15 text-xs text-slate-900 dark:text-white placeholder:text-slate-400 dark:placeholder:text-stone-500 focus:outline-none"
                   />
-                </div>
-                <div>
-                  <label className="block text-[11px] font-semibold text-stone-700 dark:text-stone-300 mb-1">
-                    Location (Optional)
-                  </label>
                   <input
                     type="text"
-                    placeholder="e.g. BJC Main Sanctuary, Molino 3"
+                    placeholder="Location (Optional)"
                     value={eventLocation}
                     onChange={(e) => setEventLocation(e.target.value)}
-                    className="w-full px-3 py-2 rounded-xl bg-white dark:bg-slate-900 border border-stone-200 dark:border-slate-700 text-xs text-stone-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-gold"
+                    className="w-full px-3 py-2 rounded-xl bg-white dark:bg-[#111318] border border-stone-200 dark:border-white/15 text-xs text-slate-900 dark:text-white placeholder:text-slate-400 dark:placeholder:text-stone-500 focus:outline-none"
                   />
                 </div>
               </div>
+            )}
 
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-xs">
-                <div>
-                  <label className="block text-[11px] font-semibold text-stone-700 dark:text-stone-300 mb-1">
-                    Button Label (Optional)
-                  </label>
-                  <input
-                    type="text"
-                    placeholder="e.g. View Details, Register"
-                    value={actionButtonLabel}
-                    onChange={(e) => setActionButtonLabel(e.target.value)}
-                    className="w-full px-3 py-2 rounded-xl bg-white dark:bg-slate-900 border border-stone-200 dark:border-slate-700 text-xs text-stone-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-gold"
-                  />
+            {/* Ministry / Community Category Chips */}
+            {postType === 'community' && (
+              <div className="space-y-1.5">
+                <div className="text-[11px] font-semibold text-slate-500 dark:text-stone-400 flex items-center gap-1">
+                  <Tag className="w-3 h-3 text-[#B8860B] dark:text-[#DDA74F]" />
+                  <span>Category / Ministry:</span>
                 </div>
-                <div>
-                  <label className="block text-[11px] font-semibold text-stone-700 dark:text-stone-300 mb-1">
-                    Button URL (Optional)
-                  </label>
-                  <input
-                    type="text"
-                    placeholder="e.g. #worship, https://..."
-                    value={actionButtonUrl}
-                    onChange={(e) => setActionButtonUrl(e.target.value)}
-                    className="w-full px-3 py-2 rounded-xl bg-white dark:bg-slate-900 border border-stone-200 dark:border-slate-700 text-xs text-stone-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-gold"
-                  />
+                <div className="flex flex-wrap gap-1.5">
+                  {POST_CATEGORIES.map(cat => (
+                    <button
+                      key={cat.label}
+                      type="button"
+                      onClick={() => setCategory(cat.label)}
+                      className={`px-2.5 py-1 rounded-full text-[11px] font-semibold transition cursor-pointer flex items-center gap-1 ${
+                        category === cat.label
+                          ? 'bg-[#DDA74F] text-slate-950 font-bold shadow-xs'
+                          : 'bg-stone-100 dark:bg-[#22252F] text-slate-700 dark:text-stone-300 hover:bg-stone-200 dark:hover:bg-[#2C303D] border border-stone-200/80 dark:border-white/5'
+                      }`}
+                    >
+                      <span>{cat.emoji}</span>
+                      <span>{cat.label}</span>
+                    </button>
+                  ))}
                 </div>
               </div>
-            </div>
-          )}
+            )}
 
-          {/* Category Pills (Community Post) */}
-          {postType === 'community' && (
-            <div className="space-y-1.5">
-              <span className="text-[11px] font-semibold text-stone-500 dark:text-stone-400">
-                Post Category:
-              </span>
-              <div className="flex flex-wrap gap-1.5">
-                {CATEGORIES.map(cat => (
-                  <button
-                    key={cat.label}
-                    type="button"
-                    onClick={() => setCategory(cat.label)}
-                    className={`px-2.5 py-1 rounded-full text-xs font-medium transition cursor-pointer flex items-center gap-1.5 ${
-                      category === cat.label
-                        ? 'bg-gold text-slate-950 font-bold shadow-xs'
-                        : 'bg-stone-100 dark:bg-slate-800 text-stone-600 dark:text-stone-400 hover:bg-stone-200 dark:hover:bg-slate-700'
-                    }`}
-                  >
-                    <span>{cat.emoji}</span>
-                    <span>{cat.label}</span>
-                  </button>
+            {/* Feeling / Activity Picker */}
+            {showFeelingPicker && (
+              <div className="p-3 rounded-2xl bg-stone-50 dark:bg-[#111318] border border-stone-200 dark:border-white/10 space-y-2 animate-in fade-in duration-150">
+                <div className="flex items-center justify-between text-xs">
+                  <span className="font-bold text-slate-800 dark:text-stone-200">How are you feeling or what are you doing?</span>
+                  {selectedFeeling && (
+                    <button
+                      type="button"
+                      onClick={() => setSelectedFeeling(undefined)}
+                      className="text-[11px] text-rose-500 dark:text-rose-400 hover:underline cursor-pointer"
+                    >
+                      Clear
+                    </button>
+                  )}
+                </div>
+                <div className="flex flex-wrap gap-1.5">
+                  {FEELING_OPTIONS.map((f) => {
+                    const active = selectedFeeling?.label === f.label;
+                    return (
+                      <button
+                        key={f.label}
+                        type="button"
+                        onClick={() => {
+                          setSelectedFeeling(active ? undefined : f);
+                          setShowFeelingPicker(false);
+                        }}
+                        className={`px-2.5 py-1 rounded-full text-xs flex items-center gap-1.5 transition cursor-pointer ${
+                          active
+                            ? 'bg-[#2563EB] text-white font-bold'
+                            : 'bg-white dark:bg-[#22252F] hover:bg-stone-100 dark:hover:bg-[#2C303D] text-slate-700 dark:text-stone-300 border border-stone-200 dark:border-transparent'
+                        }`}
+                      >
+                        <span>{f.emoji}</span>
+                        <span>{f.label}</span>
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
+
+            {/* Textarea */}
+            <textarea
+              rows={4}
+              placeholder={
+                postType === 'prayer_request'
+                  ? `Share your prayer request or praise with your church family, ${firstName}...`
+                  : postType === 'announcement'
+                  ? 'Write the official church announcement...'
+                  : `What would you like to share with the church family, ${firstName}?`
+              }
+              value={content}
+              onChange={(e) => setContent(e.target.value)}
+              className="w-full p-3.5 rounded-2xl bg-stone-50 dark:bg-[#111318] border border-stone-200 dark:border-white/10 text-slate-900 dark:text-white placeholder:text-slate-400 dark:placeholder:text-stone-500 text-sm focus:outline-none focus:ring-2 focus:ring-[#2563EB] resize-none leading-relaxed"
+              autoFocus
+            />
+
+            {/* Video Preview */}
+            {videoUrl && (
+              <div className="relative rounded-2xl overflow-hidden bg-black border border-white/15">
+                <video src={videoUrl} controls playsInline className="w-full max-h-60 object-contain" />
+                <button
+                  type="button"
+                  onClick={() => setVideoUrl(undefined)}
+                  className="absolute top-2 right-2 p-1.5 rounded-full bg-black/75 hover:bg-black text-white transition cursor-pointer"
+                  title="Remove Video"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
+            )}
+
+            {/* Attached Images Preview Grid */}
+            {imageUrls.length > 0 && (
+              <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
+                {imageUrls.map((url, index) => (
+                  <div key={index} className="relative rounded-2xl overflow-hidden aspect-video sm:aspect-square bg-black border border-white/10">
+                    <img src={url} alt={`Upload ${index + 1}`} className="w-full h-full object-cover" />
+                    <button
+                      type="button"
+                      onClick={() => removeImage(index)}
+                      className="absolute top-1.5 right-1.5 p-1 rounded-full bg-black/75 hover:bg-black text-white transition cursor-pointer"
+                      title="Remove Image"
+                    >
+                      <X className="w-3.5 h-3.5" />
+                    </button>
+                  </div>
                 ))}
               </div>
-            </div>
-          )}
+            )}
 
-          {/* Textarea */}
-          <textarea
-            rows={4}
-            placeholder={
-              postType === 'prayer_request'
-                ? `Share your prayer request, burdens, or praises with your church family, ${firstName}... We are standing with you in faith.`
-                : postType === 'announcement'
-                ? "Write the official announcement details, scriptures, call to action..."
-                : `What would you like to share with the church, ${firstName}? (Bible verse reflection, testimony, prayer encouragement...)`
-            }
-            value={content}
-            onChange={(e) => setContent(e.target.value)}
-            className="w-full p-3.5 rounded-2xl bg-stone-50 dark:bg-slate-800/60 border border-stone-200 dark:border-slate-700 text-stone-900 dark:text-white text-sm focus:outline-none focus:ring-2 focus:ring-gold resize-none leading-relaxed"
-            autoFocus
-          />
+            {isProcessingMedia && (
+              <div className="text-xs text-[#3B82F6] font-semibold animate-pulse">
+                Optimizing photo/video attachment...
+              </div>
+            )}
 
-          {/* Attached Images Preview Grid */}
-          {imageUrls.length > 0 && (
-            <div className="grid grid-cols-2 sm:grid-cols-3 gap-2.5 pt-1">
-              {imageUrls.map((url, index) => (
-                <div key={index} className="relative rounded-2xl overflow-hidden aspect-video sm:aspect-square bg-black/10 border border-stone-200 dark:border-slate-700 group">
-                  <img src={url} alt={`Upload ${index + 1}`} className="w-full h-full object-cover" />
-                  <button
-                    type="button"
-                    onClick={() => removeImage(index)}
-                    className="absolute top-2 right-2 p-1 rounded-full bg-black/70 hover:bg-black/90 text-white transition cursor-pointer"
-                    title="Remove Image"
-                  >
-                    <X className="w-3.5 h-3.5" />
-                  </button>
-                </div>
-              ))}
-            </div>
-          )}
-
-          {/* Error notice */}
-          {errorMessage && (
-            <div className="flex items-center gap-2 p-3 rounded-xl bg-rose-500/10 border border-rose-500/20 text-rose-600 dark:text-rose-400 text-xs">
-              <AlertCircle className="w-4 h-4 shrink-0" />
-              <span>{errorMessage}</span>
-            </div>
-          )}
-
+            {errorMessage && (
+              <div className="flex items-center gap-2 p-3 rounded-xl bg-rose-500/15 border border-rose-500/30 text-rose-300 text-xs">
+                <AlertCircle className="w-4 h-4 shrink-0" />
+                <span>{errorMessage}</span>
+              </div>
+            )}
           </div>
 
-          {/* Footer controls: Attachments + Cancel + Post Button */}
+          {/* Footer controls */}
           <div className={
             isOpenAsModal
-              ? "shrink-0 p-3.5 border-t border-stone-200 dark:border-slate-800 bg-white/95 dark:bg-slate-900/95 backdrop-blur-md flex items-center justify-between z-10"
-              : "flex items-center justify-between pt-2 border-t border-stone-100 dark:border-slate-800"
+              ? "shrink-0 p-3.5 border-t border-stone-200 dark:border-white/10 bg-white dark:bg-[#181A22] flex items-center justify-between gap-2 z-10 pb-[max(env(safe-area-inset-bottom),14px)]"
+              : "flex flex-wrap items-center justify-between gap-2 pt-2.5 border-t border-stone-200 dark:border-white/10"
           }>
-            <div className="flex items-center gap-2">
+            <div className="flex items-center gap-1.5">
               <button
                 type="button"
                 onClick={() => fileInputRef.current?.click()}
-                className="px-3.5 py-2 rounded-xl bg-stone-100 hover:bg-stone-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-stone-700 dark:text-stone-300 text-xs font-semibold flex items-center gap-1.5 transition cursor-pointer"
+                disabled={isProcessingMedia}
+                className="px-3 py-2 rounded-xl bg-stone-100 hover:bg-stone-200 dark:bg-[#22252F] dark:hover:bg-[#2B2F3C] text-slate-700 dark:text-stone-200 text-xs font-semibold flex items-center gap-1.5 transition cursor-pointer"
+                title="Add Photo or Video"
               >
-                <ImageIcon className="w-4 h-4 text-emerald-500" />
-                <span>Add Photos</span>
+                <ImageIcon className="w-4 h-4 text-emerald-500 dark:text-emerald-400" />
+                <Video className="w-4 h-4 text-sky-500 dark:text-sky-400 hidden xs:inline" />
+                <span>Photo / Video</span>
               </button>
 
-              <input
-                ref={fileInputRef}
-                type="file"
-                accept="image/*"
-                multiple
-                className="hidden"
-                onChange={handleFileSelect}
-              />
-            </div>
-
-            <div className="flex items-center gap-2">
               <button
                 type="button"
-                onClick={() => {
-                  setIsExpanded(false);
-                  if (onCloseModal) onCloseModal();
-                }}
-                className="px-4 py-2 rounded-xl text-stone-500 hover:text-stone-800 dark:text-stone-400 dark:hover:text-white text-xs font-medium transition cursor-pointer"
+                onClick={() => setShowFeelingPicker(!showFeelingPicker)}
+                className={`px-3 py-2 rounded-xl text-xs font-semibold flex items-center gap-1.5 transition cursor-pointer ${
+                  showFeelingPicker || selectedFeeling
+                    ? 'bg-amber-500/15 dark:bg-amber-500/20 text-amber-700 dark:text-amber-300 border border-amber-500/30'
+                    : 'bg-stone-100 hover:bg-stone-200 dark:bg-[#22252F] dark:hover:bg-[#2B2F3C] text-slate-700 dark:text-stone-200'
+                }`}
+                title="Add Feeling or Activity"
+              >
+                <Smile className="w-4 h-4 text-amber-500 dark:text-amber-400" />
+                <span className="hidden sm:inline">Feeling</span>
+              </button>
+            </div>
+
+            <div className="flex items-center gap-2 ml-auto">
+              <button
+                type="button"
+                onClick={handleClose}
+                className="px-3.5 py-2 rounded-xl text-slate-500 dark:text-stone-400 hover:text-slate-900 dark:hover:text-white text-xs font-semibold transition cursor-pointer"
               >
                 Cancel
               </button>
 
               <button
                 type="submit"
-                disabled={isUploading || (!content.trim() && imageUrls.length === 0)}
-                className="px-5 py-2.5 rounded-xl bg-gradient-to-r from-gold to-[#b09058] hover:brightness-105 disabled:opacity-50 text-slate-950 font-bold text-xs shadow-gold flex items-center gap-2 transition cursor-pointer"
+                disabled={isUploading || isProcessingMedia || (!content.trim() && imageUrls.length === 0 && !videoUrl)}
+                className="px-5 py-2 rounded-xl bg-[#2563EB] hover:bg-[#1D4ED8] disabled:opacity-45 text-white font-bold text-xs shadow-lg flex items-center gap-1.5 transition cursor-pointer active:scale-95"
               >
                 <Send className="w-3.5 h-3.5" />
-                <span>{isUploading ? 'Publishing...' : postType === 'prayer_request' ? 'Share Prayer Request' : 'Post to Church'}</span>
+                <span>{isUploading ? 'Publishing...' : postType === 'prayer_request' ? 'Share Prayer' : 'Post'}</span>
               </button>
             </div>
           </div>
-
         </form>
       )}
-
     </div>
   );
 };

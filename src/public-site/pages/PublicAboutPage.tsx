@@ -28,7 +28,7 @@ export const PublicAboutPage: React.FC<PublicAboutPageProps> = ({
       <PublicPageHero
         badge={about.heroTag}
         title="About Beholding Jesus Church"
-        subtitle="A Christ-exalting, grace-filled spiritual family in Bacoor City, Cavite."
+        subtitle="Love God, Love People, Make Christ-like Disciples"
         onNavigateHome={() => onNavigate('home')}
         scriptureText="And we all, with unveiled face, beholding the glory of the Lord, are being transformed into the same image..."
         scriptureRef="2 Corinthians 3:18"

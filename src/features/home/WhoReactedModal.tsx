@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import { createPortal } from 'react-dom';
-import { X, Heart, Sparkles } from 'lucide-react';
-import { FeedPost, FeedReactionType, FEED_REACTIONS } from '../../types';
+import { X } from 'lucide-react';
+import { FeedPost, FeedReactionType, FEED_REACTIONS, FEED_REACTION_ORDER, normalizeReactionType } from '../../types';
 
 interface WhoReactedModalProps {
   post: FeedPost | null;
@@ -13,48 +13,53 @@ export const WhoReactedModal: React.FC<WhoReactedModalProps> = ({ post, onClose 
 
   if (!post || typeof document === 'undefined') return null;
 
-  const reactions = post.reactions || [];
+  const reactions = (post.reactions || []).map(r => ({
+    ...r,
+    reactionType: normalizeReactionType(r.reactionType)
+  }));
+
   const filteredReactions = selectedFilter === 'all'
     ? reactions
     : reactions.filter(r => r.reactionType === selectedFilter);
 
   return createPortal(
     <div 
-      className="fixed inset-0 z-[100] bg-black/60 backdrop-blur-sm flex items-center justify-center p-3 sm:p-4 pt-[max(env(safe-area-inset-top),16px)] pb-[max(env(safe-area-inset-bottom),16px)] animate-in fade-in duration-200"
+      className="fixed inset-0 z-[1100] bg-black/75 backdrop-blur-sm flex items-center justify-center p-3 sm:p-4 pt-[max(env(safe-area-inset-top),16px)] pb-[max(env(safe-area-inset-bottom),16px)] animate-in fade-in duration-150"
       onClick={onClose}
     >
       <div 
-        className="w-full max-w-md bg-white dark:bg-slate-900 border border-stone-200 dark:border-slate-800 rounded-3xl shadow-2xl overflow-hidden animate-in fade-in zoom-in-95 duration-200 max-h-[calc(100dvh-2.5rem)] sm:max-h-[85vh] flex flex-col"
+        className="w-full max-w-md bg-white dark:bg-[#181A22] text-slate-900 dark:text-stone-100 border border-stone-200 dark:border-white/12 rounded-3xl shadow-2xl overflow-hidden animate-in fade-in zoom-in-95 duration-200 max-h-[calc(100dvh-2.5rem)] sm:max-h-[85vh] flex flex-col"
         onClick={(e) => e.stopPropagation()}
       >
         {/* Header */}
-        <div className="p-4 border-b border-stone-100 dark:border-slate-800 flex items-center justify-between">
-          <h3 className="font-serif font-bold text-base text-stone-900 dark:text-white flex items-center gap-2">
-            <span>People who reacted</span>
-            <span className="text-xs text-stone-400 font-sans">({reactions.length})</span>
+        <div className="p-4 border-b border-stone-200 dark:border-white/10 flex items-center justify-between">
+          <h3 className="font-bold text-base text-slate-900 dark:text-white flex items-center gap-2">
+            <span>Reactions</span>
+            <span className="text-xs text-slate-500 dark:text-stone-400 font-normal">({reactions.length})</span>
           </h3>
           <button 
             onClick={onClose}
-            className="p-1.5 rounded-full hover:bg-stone-100 dark:hover:bg-slate-800 text-stone-400 hover:text-stone-700 dark:hover:text-stone-200 transition cursor-pointer"
+            className="w-8 h-8 rounded-full bg-stone-100 hover:bg-stone-200 dark:bg-white/8 dark:hover:bg-white/15 text-slate-500 dark:text-stone-300 hover:text-slate-900 dark:hover:text-white flex items-center justify-center transition cursor-pointer"
+            aria-label="Close"
           >
             <X className="w-4 h-4" />
           </button>
         </div>
 
         {/* Reaction Filter Tabs */}
-        <div className="px-3 py-2 flex items-center gap-1.5 overflow-x-auto border-b border-stone-100 dark:border-slate-800 text-xs no-scrollbar">
+        <div className="px-3 py-2.5 flex items-center gap-1.5 overflow-x-auto border-b border-stone-200 dark:border-white/10 text-xs no-scrollbar">
           <button
             onClick={() => setSelectedFilter('all')}
-            className={`px-3 py-1 rounded-full font-bold transition cursor-pointer ${
+            className={`px-3 py-1 rounded-full font-bold transition cursor-pointer shrink-0 ${
               selectedFilter === 'all'
-                ? 'bg-stone-900 dark:bg-gold text-white dark:text-slate-950 shadow-xs'
-                : 'text-stone-500 hover:bg-stone-100 dark:hover:bg-slate-800'
+                ? 'bg-[#2563EB] text-white shadow-xs'
+                : 'text-slate-600 dark:text-stone-400 hover:bg-stone-100 dark:hover:bg-white/8 hover:text-slate-900 dark:hover:text-white'
             }`}
           >
             All ({reactions.length})
           </button>
 
-          {(['pray', 'love', 'celebrate', 'like', 'care'] as FeedReactionType[]).map(type => {
+          {FEED_REACTION_ORDER.map(type => {
             const count = post.reactionCounts[type] || 0;
             if (count === 0 && !reactions.some(r => r.reactionType === type)) return null;
 
@@ -63,10 +68,10 @@ export const WhoReactedModal: React.FC<WhoReactedModalProps> = ({ post, onClose 
               <button
                 key={type}
                 onClick={() => setSelectedFilter(type)}
-                className={`px-2.5 py-1 rounded-full font-semibold transition cursor-pointer flex items-center gap-1 ${
+                className={`px-2.5 py-1 rounded-full font-semibold transition cursor-pointer flex items-center gap-1 shrink-0 ${
                   selectedFilter === type
-                    ? 'bg-stone-900 dark:bg-gold text-white dark:text-slate-950 shadow-xs'
-                    : 'text-stone-500 hover:bg-stone-100 dark:hover:bg-slate-800'
+                    ? 'bg-[#2563EB] text-white shadow-xs'
+                    : 'text-slate-600 dark:text-stone-400 hover:bg-stone-100 dark:hover:bg-white/8 hover:text-slate-900 dark:hover:text-white'
                 }`}
               >
                 <span>{meta.emoji}</span>
@@ -77,40 +82,40 @@ export const WhoReactedModal: React.FC<WhoReactedModalProps> = ({ post, onClose 
         </div>
 
         {/* User Reaction List */}
-        <div className="p-3 max-h-80 overflow-y-auto space-y-2">
+        <div className="p-3 max-h-80 overflow-y-auto space-y-1.5">
           {filteredReactions.length > 0 ? (
             filteredReactions.map(rx => {
-              const meta = FEED_REACTIONS[rx.reactionType];
+              const meta = FEED_REACTIONS[rx.reactionType] || FEED_REACTIONS.like;
               return (
-                <div key={rx.id} className="p-2 rounded-2xl hover:bg-stone-50 dark:hover:bg-slate-800/60 flex items-center justify-between gap-3">
+                <div key={rx.id} className="p-2 rounded-2xl hover:bg-stone-100 dark:hover:bg-white/6 flex items-center justify-between gap-3">
                   <div className="flex items-center gap-3 min-w-0">
                     <div className="relative shrink-0">
-                      <div className="w-10 h-10 rounded-full overflow-hidden border border-stone-200 dark:border-slate-700">
+                      <div className="w-10 h-10 rounded-full overflow-hidden border border-stone-200 dark:border-white/15">
                         <img src={rx.userAvatar || '/icons/church-logo.png'} alt={rx.userName} className="w-full h-full object-cover" />
                       </div>
-                      <span className="absolute -bottom-1 -right-1 text-sm bg-white dark:bg-slate-800 rounded-full shadow-xs">
+                      <span className="absolute -bottom-1 -right-1 text-sm bg-white dark:bg-[#181A22] rounded-full p-0.5 shadow-xs">
                         {meta.emoji}
                       </span>
                     </div>
 
                     <div className="min-w-0">
-                      <div className="font-bold text-xs sm:text-sm text-stone-900 dark:text-white truncate">
+                      <div className="font-bold text-xs sm:text-sm text-slate-900 dark:text-white truncate">
                         {rx.userName}
                       </div>
-                      <div className="text-[11px] text-stone-500 dark:text-stone-400">
+                      <div className="text-[11px] text-slate-500 dark:text-stone-400">
                         Reacted with {meta.label}
                       </div>
                     </div>
                   </div>
 
-                  <span className="text-[10px] text-stone-400 shrink-0">
+                  <span className="text-[10px] text-slate-400 dark:text-stone-500 shrink-0">
                     {new Date(rx.createdAt).toLocaleDateString(undefined, { month: 'short', day: 'numeric' })}
                   </span>
                 </div>
               );
             })
           ) : (
-            <div className="py-8 text-center text-xs text-stone-400">
+            <div className="py-8 text-center text-xs text-slate-500 dark:text-stone-400">
               No reactions in this category.
             </div>
           )}

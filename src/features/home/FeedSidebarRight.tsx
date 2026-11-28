@@ -1,192 +1,383 @@
-import React from 'react';
-import { 
-  Calendar, Clock, MapPin, BookOpen, Heart, ArrowRight, 
-  Sparkles, ExternalLink, PhoneCall, ChevronRight
+import React, { useEffect, useMemo, useState } from 'react';
+import {
+  Calendar,
+  MapPin,
+  Search,
+  ShieldAlert,
+  Sparkles,
+  User as UserIcon,
+  Users,
+  X,
 } from 'lucide-react';
+import { ChurchEvent, UserProfile } from '../../types';
 import { ChurchDataStore } from '../../services/churchDataStore';
-import { CHURCH_INFO } from '../../services/churchInfo';
+import { PresenceService } from '../../services/presenceService';
 
 interface FeedSidebarRightProps {
+  currentUser?: UserProfile | null;
   onNavigate: (tab: string) => void;
-  onOpenBanner?: (imageUrl: string) => void;
+  isAdmin?: boolean;
+  pendingModerationCount?: number;
+  onOpenModeration?: () => void;
 }
 
+const MONTH_NAMES = ['JAN', 'FEB', 'MAR', 'APR', 'MAY', 'JUN', 'JUL', 'AUG', 'SEP', 'OCT', 'NOV', 'DEC'];
+
+const formatEventBadge = (dateStr?: string): { month: string; day: string } => {
+  if (!dateStr) return { month: 'TBD', day: '--' };
+  const parsed = new Date(dateStr);
+  if (!Number.isNaN(parsed.getTime())) {
+    return {
+      month: MONTH_NAMES[parsed.getMonth()] || 'EVT',
+      day: String(parsed.getDate()).padStart(2, '0'),
+    };
+  }
+  const isoMatch = dateStr.match(/(\d{4})-(\d{1,2})-(\d{1,2})/);
+  if (isoMatch) {
+    const m = Math.max(0, Math.min(11, parseInt(isoMatch[2], 10) - 1));
+    return { month: MONTH_NAMES[m] || 'EVT', day: isoMatch[3].padStart(2, '0') };
+  }
+  return { month: 'EVT', day: '•' };
+};
+
 export const FeedSidebarRight: React.FC<FeedSidebarRightProps> = ({
+  currentUser,
   onNavigate,
-  onOpenBanner
+  isAdmin = false,
+  pendingModerationCount = 0,
+  onOpenModeration,
 }) => {
-  const events = ChurchDataStore.getEvents().slice(0, 3);
+  const [events, setEvents] = useState<ChurchEvent[]>(() => ChurchDataStore.getEvents());
+  const [users, setUsers] = useState<UserProfile[]>(() => ChurchDataStore.getUsers());
+  const [presenceTick, setPresenceTick] = useState(0);
+  const [isSearchingContacts, setIsSearchingContacts] = useState(false);
+  const [contactSearch, setContactSearch] = useState('');
+  const [openingDmUserId, setOpeningDmUserId] = useState<string | null>(null);
+
+  useEffect(() => {
+    let mounted = true;
+
+    const loadCloudData = async () => {
+      try {
+        const [cloudEvents, cloudUsers] = await Promise.all([
+          ChurchDataStore.fetchEventsFromCloud(),
+          ChurchDataStore.fetchUsersFromCloud(),
+        ]);
+        if (!mounted) return;
+        if (Array.isArray(cloudEvents)) setEvents(cloudEvents);
+        if (Array.isArray(cloudUsers)) setUsers(cloudUsers);
+      } catch {
+        // Fallback already populated from cache
+      }
+    };
+
+    loadCloudData();
+
+    const onUsersChange = () => {
+      if (mounted) setUsers(ChurchDataStore.getUsers());
+    };
+    const onPresenceChange = () => {
+      if (mounted) setPresenceTick((t) => t + 1);
+    };
+
+    window.addEventListener('bjc_users_change', onUsersChange);
+    window.addEventListener('bjc_presence_change', onPresenceChange);
+    return () => {
+      mounted = false;
+      window.removeEventListener('bjc_users_change', onUsersChange);
+      window.removeEventListener('bjc_presence_change', onPresenceChange);
+    };
+  }, []);
+
+  const upcomingEvents = useMemo(() => {
+    const today = new Date();
+    today.setHours(0, 0, 0, 0);
+    const list = [...events];
+    list.sort((a, b) => {
+      const ta = new Date(a.date).getTime();
+      const tb = new Date(b.date).getTime();
+      if (Number.isNaN(ta) && Number.isNaN(tb)) return 0;
+      if (Number.isNaN(ta)) return 1;
+      if (Number.isNaN(tb)) return -1;
+      return ta - tb;
+    });
+    const future = list.filter((ev) => {
+      const d = new Date(ev.date);
+      return Number.isNaN(d.getTime()) || d.getTime() >= today.getTime();
+    });
+    return (future.length > 0 ? future : list).slice(0, 3);
+  }, [events]);
+
+  const contacts = useMemo(() => {
+    const query = contactSearch.trim().toLowerCase();
+    const list = users.filter((u) => {
+      if (!u.id || u.id === 'guest-visitor') return false;
+      if (currentUser?.id && u.id === currentUser.id) return false;
+      if (query) {
+        return (
+          u.name.toLowerCase().includes(query) ||
+          (u.ministryLabel && u.ministryLabel.toLowerCase().includes(query)) ||
+          (u.roleTitle && u.roleTitle.toLowerCase().includes(query))
+        );
+      }
+      return true;
+    });
+
+    return list
+      .sort((a, b) => {
+        const aOn = PresenceService.isUserOnline(a.id) ? 1 : 0;
+        const bOn = PresenceService.isUserOnline(b.id) ? 1 : 0;
+        if (aOn !== bOn) return bOn - aOn;
+        return a.name.localeCompare(b.name);
+      })
+      .slice(0, 14);
+  }, [users, currentUser?.id, contactSearch, presenceTick]);
+
+  const handleOpenContactChat = async (target: UserProfile) => {
+    if (!currentUser?.id || currentUser.id === 'guest-visitor') {
+      onNavigate('fellowship');
+      return;
+    }
+    setOpeningDmUserId(target.id);
+    try {
+      const pair = [currentUser.id, target.id].sort().join('_');
+      const dmRoomId = `dm_${pair}`;
+      localStorage.setItem('bjc_last_active_room_id', dmRoomId);
+      window.dispatchEvent(new CustomEvent('bjc_open_chat_room', { detail: { roomId: dmRoomId } }));
+
+      const existingRooms = await ChurchDataStore.fetchChatRoomsFromCloud(true);
+      const exists = existingRooms.some((r) => r.id === dmRoomId);
+      if (!exists) {
+        await ChurchDataStore.createChatRoomInCloud({
+          id: dmRoomId,
+          title: target.name,
+          type: 'direct',
+          avatar: target.avatar || '/icons/church-logo.png',
+          createdBy: currentUser.id,
+        });
+      }
+      onNavigate('fellowship');
+    } catch {
+      onNavigate('fellowship');
+    } finally {
+      setOpeningDmUserId(null);
+    }
+  };
 
   return (
     <aside className="space-y-4 sticky top-20">
-      
-      {/* 1. Weekly Gathering Times & Church Sanctuary */}
-      <div className="rounded-3xl bg-white dark:bg-slate-900 border border-stone-200 dark:border-slate-800 p-4 sm:p-5 shadow-card space-y-3.5">
-        <div className="flex items-center justify-between">
-          <div className="flex items-center gap-2">
-            <div className="w-8 h-8 rounded-xl bg-gold/15 text-gold flex items-center justify-center shrink-0">
-              <Calendar className="w-4 h-4" />
-            </div>
-            <div>
-              <h3 className="font-serif font-bold text-sm text-stone-900 dark:text-white">
-                Gathering Times
-              </h3>
-              <p className="text-[10px] text-gold font-medium">Beholding Jesus Church</p>
-            </div>
-          </div>
-          <button
-            onClick={() => onNavigate('events')}
-            className="text-[11px] font-semibold text-stone-500 hover:text-gold transition cursor-pointer flex items-center gap-0.5"
-          >
-            <span>All</span>
-            <ChevronRight className="w-3 h-3" />
-          </button>
-        </div>
-
-        <div className="space-y-2.5 text-xs">
-          <div className="p-2.5 rounded-2xl bg-stone-50 dark:bg-slate-800/60 border border-stone-100 dark:border-slate-700/60">
-            <div className="font-bold text-stone-900 dark:text-white flex items-center justify-between">
-              <span>Sunday Worship Service</span>
-              <span className="text-[10px] px-1.5 py-0.2 rounded-md bg-gold/20 text-gold-dark dark:text-gold font-mono font-bold">Main</span>
-            </div>
-            <div className="text-stone-500 dark:text-stone-400 mt-0.5 flex items-center gap-1.5 text-[11px]">
-              <Clock className="w-3 h-3 text-gold" />
-              <span>Sundays • 9:00 AM – 11:30 AM</span>
-            </div>
-          </div>
-
-          <div className="p-2.5 rounded-2xl bg-stone-50 dark:bg-slate-800/60 border border-stone-100 dark:border-slate-700/60">
-            <div className="font-bold text-stone-900 dark:text-white flex items-center justify-between">
-              <span>NextGen Youth Fellowship</span>
-              <span className="text-[10px] px-1.5 py-0.2 rounded-md bg-purple-500/15 text-purple-600 dark:text-purple-400 font-mono font-bold">Youth</span>
-            </div>
-            <div className="text-stone-500 dark:text-stone-400 mt-0.5 flex items-center gap-1.5 text-[11px]">
-              <Clock className="w-3 h-3 text-gold" />
-              <span>Saturdays • 4:00 PM – 6:30 PM</span>
-            </div>
-          </div>
-
-          <div className="p-2.5 rounded-2xl bg-stone-50 dark:bg-slate-800/60 border border-stone-100 dark:border-slate-700/60">
-            <div className="font-bold text-stone-900 dark:text-white flex items-center justify-between">
-              <span>Midweek Prayer & Study</span>
-              <span className="text-[10px] px-1.5 py-0.2 rounded-md bg-rose-500/15 text-rose-600 dark:text-rose-400 font-mono font-bold">Prayer</span>
-            </div>
-            <div className="text-stone-500 dark:text-stone-400 mt-0.5 flex items-center gap-1.5 text-[11px]">
-              <Clock className="w-3 h-3 text-gold" />
-              <span>Wednesdays • 7:00 PM</span>
-            </div>
-          </div>
-        </div>
-
-        {/* Location & Map Link */}
-        <div className="pt-2 border-t border-stone-100 dark:border-slate-800">
-          <div className="flex items-start gap-2 text-[11px] text-stone-600 dark:text-stone-300">
-            <MapPin className="w-3.5 h-3.5 text-gold shrink-0 mt-0.5" />
-            <span className="leading-tight">
-              2nd Flr. MV Villar Ave. Ph2 Central Camella Springville Molino 3, Bacoor, Cavite
-            </span>
-          </div>
-          <a
-            href="https://maps.google.com/?q=Beholding+Jesus+Church+Camella+Springville+Molino+3+Bacoor+Cavite"
-            target="_blank"
-            rel="noreferrer"
-            className="mt-2 text-[11px] font-bold text-gold hover:underline flex items-center gap-1 cursor-pointer"
-          >
-            <span>Open in Google Maps</span>
-            <ExternalLink className="w-3 h-3" />
-          </a>
-        </div>
-      </div>
-
-      {/* 2. Verse of the Day Card */}
-      <div className="rounded-3xl bg-gradient-to-br from-[#1C1616] via-[#2A1F1F] to-[#120F0F] text-white p-4 sm:p-5 border border-gold/30 shadow-card space-y-3">
-        <div className="flex items-center justify-between">
-          <div className="flex items-center gap-2">
-            <BookOpen className="w-4 h-4 text-gold" />
-            <span className="text-[11px] font-bold uppercase tracking-wider text-gold">
-              Daily Scripture
-            </span>
-          </div>
-          <span className="text-[10px] text-stone-400 font-mono">Today</span>
-        </div>
-
-        <p className="font-serif italic text-sm text-stone-200 leading-relaxed">
-          &ldquo;And we all, with unveiled face, beholding the glory of the Lord, are being transformed into the same image from one degree of glory to another.&rdquo;
-        </p>
-
-        <div className="flex items-center justify-between text-xs pt-1 border-t border-white/10">
-          <span className="font-bold text-gold">2 Corinthians 3:18</span>
-          <button
-            onClick={() => onNavigate('bible')}
-            className="text-[11px] text-stone-300 hover:text-white font-medium flex items-center gap-1 cursor-pointer"
-          >
-            <span>Read Chapter</span>
-            <ChevronRight className="w-3 h-3" />
-          </button>
-        </div>
-      </div>
-
-      {/* 3. Upcoming Church Events */}
-      {events.length > 0 && (
-        <div className="rounded-3xl bg-white dark:bg-slate-900 border border-stone-200 dark:border-slate-800 p-4 shadow-card space-y-3">
-          <div className="flex items-center justify-between">
-            <h4 className="font-serif font-bold text-xs uppercase tracking-wider text-stone-900 dark:text-white">
-              Upcoming Events
-            </h4>
-            <button
-              onClick={() => onNavigate('events')}
-              className="text-[11px] font-semibold text-gold hover:underline cursor-pointer"
-            >
-              See All
-            </button>
-          </div>
-
-          <div className="space-y-2.5">
-            {events.map(ev => (
-              <div 
-                key={ev.id}
-                onClick={() => onNavigate('events')}
-                className="p-2.5 rounded-2xl hover:bg-stone-50 dark:hover:bg-slate-800/60 transition cursor-pointer flex items-center gap-3 border border-transparent hover:border-stone-200 dark:hover:border-slate-700"
-              >
-                <div className="w-10 h-10 rounded-xl bg-gold/15 text-gold flex flex-col items-center justify-center shrink-0 leading-none">
-                  <span className="text-[10px] font-black uppercase tracking-tighter">
-                    {ev.date ? new Date(ev.date).toLocaleDateString(undefined, { month: 'short' }) : 'NOV'}
-                  </span>
-                  <span className="text-sm font-black mt-0.5">
-                    {ev.date ? new Date(ev.date).getDate() : '17'}
-                  </span>
-                </div>
-                <div className="min-w-0">
-                  <div className="font-bold text-xs text-stone-900 dark:text-white truncate">
-                    {ev.title}
-                  </div>
-                  <div className="text-[11px] text-stone-500 dark:text-stone-400 truncate">
-                    {ev.time} • {ev.location}
-                  </div>
-                </div>
+      {/* Admin Moderation Shortcut if applicable */}
+      {isAdmin && onOpenModeration && (
+        <div className="bg-white dark:bg-[#16181F] rounded-2xl border border-stone-200 dark:border-white/[0.08] shadow-sm dark:shadow-lg dark:shadow-black/30 p-3.5 transition-colors">
+          <div className="flex items-center justify-between gap-3">
+            <div className="flex items-center gap-2.5 min-w-0">
+              <div className="w-9 h-9 rounded-xl bg-amber-500/15 border border-amber-500/25 flex items-center justify-center shrink-0">
+                <ShieldAlert className="w-4 h-4 text-[#B8860B] dark:text-[#DDA74F]" />
               </div>
-            ))}
+              <div className="min-w-0">
+                <p className="text-[12.5px] font-bold text-slate-900 dark:text-slate-100 truncate">Moderation Queue</p>
+                <p className="text-[11px] text-slate-500 dark:text-slate-400">
+                  {pendingModerationCount > 0
+                    ? `${pendingModerationCount} item${pendingModerationCount > 1 ? 's' : ''} awaiting review`
+                    : 'Feed is up to date'}
+                </p>
+              </div>
+            </div>
+            <button
+              type="button"
+              onClick={onOpenModeration}
+              className="px-3 py-1.5 rounded-lg bg-[#2563EB] hover:bg-[#1D4ED8] text-white text-[11.5px] font-semibold transition-colors shrink-0 cursor-pointer"
+            >
+              Review
+            </button>
           </div>
         </div>
       )}
 
-      {/* 4. Pastoral Care & Prayer Request Prompt */}
-      <div className="rounded-3xl bg-white dark:bg-slate-900 border border-stone-200 dark:border-slate-800 p-4 shadow-card space-y-2">
-        <div className="flex items-center gap-2 text-rose-500 text-xs font-bold">
-          <Heart className="w-4 h-4 fill-current" />
-          <span>Need Prayer or Counseling?</span>
+      {/* Upcoming Events Card */}
+      <div className="bg-white dark:bg-[#16181F] rounded-2xl border border-stone-200 dark:border-white/[0.08] shadow-sm dark:shadow-lg dark:shadow-black/30 p-4 transition-colors">
+        <div className="flex items-center justify-between mb-3.5">
+          <h3 className="text-[14.5px] font-bold text-slate-900 dark:text-slate-100 flex items-center gap-2">
+            <Calendar className="w-4 h-4 text-[#B8860B] dark:text-[#DDA74F]" />
+            Upcoming Events
+          </h3>
+          <button
+            type="button"
+            onClick={() => onNavigate('events')}
+            className="text-[12px] font-semibold text-[#2563EB] dark:text-[#3B82F6] hover:text-[#1D4ED8] dark:hover:text-[#60A5FA] transition-colors cursor-pointer"
+          >
+            See all
+          </button>
         </div>
-        <p className="text-[11px] text-stone-600 dark:text-stone-300 leading-relaxed">
-          Our pastoral team and intercessors are standing by to pray with you and your family.
-        </p>
-        <button
-          onClick={() => onNavigate('prayer')}
-          className="w-full py-2 rounded-xl bg-stone-100 hover:bg-stone-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-stone-800 dark:text-stone-200 font-bold text-xs transition cursor-pointer"
-        >
-          Submit a Prayer Request
-        </button>
+
+        {upcomingEvents.length === 0 ? (
+          <div className="rounded-xl bg-stone-50 dark:bg-white/[0.03] border border-stone-200/80 dark:border-white/[0.06] px-3.5 py-5 text-center">
+            <p className="text-[12.5px] text-slate-500 dark:text-slate-400">No upcoming events scheduled.</p>
+          </div>
+        ) : (
+          <div className="space-y-2.5">
+            {upcomingEvents.map((ev) => {
+              const badge = formatEventBadge(ev.date);
+              return (
+                <button
+                  key={ev.id}
+                  type="button"
+                  onClick={() => onNavigate('events')}
+                  className="w-full text-left flex items-center gap-3 p-2 rounded-xl bg-stone-50 hover:bg-stone-100 dark:bg-white/[0.03] dark:hover:bg-white/[0.06] border border-stone-200/80 dark:border-white/[0.05] hover:border-stone-300 dark:hover:border-white/[0.12] transition-all group cursor-pointer"
+                >
+                  <div className="w-11 h-12 rounded-xl bg-white dark:bg-[#1E222D] border border-stone-200 dark:border-white/[0.08] flex flex-col items-center justify-center shrink-0 shadow-2xs">
+                    <span className="text-[9.5px] font-bold tracking-wider uppercase text-rose-500 dark:text-rose-400 leading-none">
+                      {badge.month}
+                    </span>
+                    <span className="text-[16px] font-extrabold text-slate-900 dark:text-slate-100 leading-tight mt-0.5">
+                      {badge.day}
+                    </span>
+                  </div>
+
+                  <div className="min-w-0 flex-1">
+                    <p className="text-[13px] font-semibold text-slate-900 dark:text-slate-100 group-hover:text-[#2563EB] dark:group-hover:text-[#60A5FA] transition-colors truncate">
+                      {ev.title}
+                    </p>
+                    <p className="text-[11px] text-slate-500 dark:text-slate-400 truncate mt-0.5">
+                      {ev.startTime ? `${ev.startTime}${ev.endTime ? ` – ${ev.endTime}` : ''}` : ev.date}
+                    </p>
+                    {ev.location && (
+                      <p className="text-[10.5px] text-slate-500 flex items-center gap-1 truncate mt-0.5">
+                        <MapPin className="w-2.5 h-2.5 text-[#B8860B] dark:text-[#DDA74F] shrink-0" />
+                        <span className="truncate">{ev.location}</span>
+                      </p>
+                    )}
+                  </div>
+
+                  {(ev.coverImage || ev.image) && (
+                    <img
+                      src={ev.coverImage || ev.image}
+                      alt={ev.title}
+                      className="w-11 h-11 rounded-lg object-cover border border-stone-200 dark:border-white/[0.08] shrink-0"
+                    />
+                  )}
+                </button>
+              );
+            })}
+          </div>
+        )}
       </div>
 
+      {/* Contacts / Church Family Card */}
+      <div className="bg-white dark:bg-[#16181F] rounded-2xl border border-stone-200 dark:border-white/[0.08] shadow-sm dark:shadow-lg dark:shadow-black/30 p-4 transition-colors">
+        <div className="flex items-center justify-between gap-2 mb-3">
+          <h3 className="text-[14.5px] font-bold text-slate-900 dark:text-slate-100 flex items-center gap-2">
+            <Users className="w-4 h-4 text-[#2563EB] dark:text-[#3B82F6]" />
+            Contacts
+          </h3>
+          <button
+            type="button"
+            onClick={() => {
+              setIsSearchingContacts((prev) => !prev);
+              if (isSearchingContacts) setContactSearch('');
+            }}
+            aria-label="Search church contacts"
+            className="w-7 h-7 rounded-full hover:bg-stone-100 dark:hover:bg-white/[0.08] flex items-center justify-center text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100 transition-colors cursor-pointer"
+          >
+            {isSearchingContacts ? <X className="w-3.5 h-3.5" /> : <Search className="w-3.5 h-3.5" />}
+          </button>
+        </div>
+
+        {isSearchingContacts && (
+          <div className="mb-3">
+            <div className="relative">
+              <Search className="w-3.5 h-3.5 text-slate-400 dark:text-slate-500 absolute left-3 top-1/2 -translate-y-1/2" />
+              <input
+                type="text"
+                value={contactSearch}
+                onChange={(e) => setContactSearch(e.target.value)}
+                placeholder="Find a church member..."
+                className="w-full bg-stone-50 dark:bg-[#0F1117] border border-stone-200 dark:border-white/[0.08] rounded-xl pl-8 pr-3 py-1.5 text-[12px] text-slate-900 dark:text-slate-100 placeholder:text-slate-400 dark:placeholder:text-slate-500 focus:outline-none focus:border-[#3B82F6]/60"
+              />
+            </div>
+          </div>
+        )}
+
+        {contacts.length === 0 ? (
+          <div className="rounded-xl bg-stone-50 dark:bg-white/[0.03] border border-stone-200/80 dark:border-white/[0.06] px-3.5 py-5 text-center">
+            <p className="text-[12.5px] text-slate-500 dark:text-slate-400">
+              {contactSearch ? 'No members match your search.' : 'No church members available yet.'}
+            </p>
+          </div>
+        ) : (
+          <div className="space-y-1 max-h-[340px] overflow-y-auto pr-0.5">
+            {contacts.map((member) => {
+              const isOnline = PresenceService.isUserOnline(member.id);
+              const isOpening = openingDmUserId === member.id;
+              return (
+                <button
+                  key={member.id}
+                  type="button"
+                  disabled={isOpening}
+                  onClick={() => handleOpenContactChat(member)}
+                  className="w-full flex items-center gap-2.5 px-2 py-2 rounded-xl hover:bg-stone-100 dark:hover:bg-white/[0.06] transition-colors text-left group disabled:opacity-60 cursor-pointer"
+                >
+                  <div className="relative shrink-0">
+                    {member.avatar ? (
+                      <img
+                        src={member.avatar}
+                        alt={member.name}
+                        onError={(e) => {
+                          const img = e.currentTarget;
+                          if (img.src !== window.location.origin + '/icons/church-logo.png') {
+                            img.src = '/icons/church-logo.png';
+                          }
+                        }}
+                        className="w-8 h-8 rounded-full object-cover border border-stone-200 dark:border-white/10"
+                      />
+                    ) : (
+                      <div className="w-8 h-8 rounded-full bg-stone-200 dark:bg-[#202430] border border-stone-300 dark:border-white/10 flex items-center justify-center text-slate-700 dark:text-slate-300 text-xs font-bold">
+                        {member.name.charAt(0).toUpperCase() || <UserIcon className="w-3.5 h-3.5" />}
+                      </div>
+                    )}
+                    {isOnline && (
+                      <span
+                        title="Online"
+                        className="absolute -bottom-0.5 -right-0.5 w-2.5 h-2.5 rounded-full bg-emerald-500 ring-2 ring-white dark:ring-[#16181F]"
+                      />
+                    )}
+                  </div>
+
+                  <div className="min-w-0 flex-1">
+                    <p className="text-[13px] font-medium text-slate-800 dark:text-slate-200 group-hover:text-slate-950 dark:group-hover:text-white truncate">
+                      {member.name}
+                    </p>
+                    {(member.ministryLabel || member.roleTitle) && (
+                      <p className="text-[10.5px] text-slate-500 truncate">
+                        {member.ministryLabel || member.roleTitle}
+                      </p>
+                    )}
+                  </div>
+
+                  {isOpening && (
+                    <span className="text-[10px] text-[#2563EB] dark:text-[#60A5FA] font-medium shrink-0">Opening...</span>
+                  )}
+                </button>
+              );
+            })}
+          </div>
+        )}
+      </div>
+
+      {/* Pastoral Care / Scripture Companion */}
+      <button
+        type="button"
+        onClick={() => onNavigate('bjc-ai')}
+        className="w-full text-left rounded-2xl bg-gradient-to-br from-[#FAF6EE] to-[#F3EAD8] dark:from-[#1B1E28] dark:to-[#13151C] border border-[#C5A46D]/40 dark:border-[#DDA74F]/25 hover:border-[#C5A46D] dark:hover:border-[#DDA74F]/45 p-3.5 transition-all group shadow-sm dark:shadow-lg dark:shadow-black/25 cursor-pointer"
+      >
+        <div className="flex items-center gap-2 text-[#99793D] dark:text-[#DDA74F] text-[11px] font-bold uppercase tracking-wider mb-1">
+          <Sparkles className="w-3.5 h-3.5" />
+          BJC Spiritual Companion
+        </div>
+        <p className="text-[12.5px] text-slate-700 dark:text-slate-300 leading-snug">
+          Ask Scripture questions, prepare devotionals, or request prayer anytime.
+        </p>
+      </button>
     </aside>
   );
 };

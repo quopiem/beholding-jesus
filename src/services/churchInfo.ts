@@ -16,7 +16,8 @@ export const CHURCH_INFO = {
   googleMapsUrl: 'https://maps.google.com/?q=2nd+Flr+B15+L39+MVillar+Avenue+Ph2+central+Camella+Springville+Molino+3+Bacoor+City+Cavite',
   socialLinks: {
     facebook: 'https://www.facebook.com/beholdingjesuschurch',
-    youtube: 'https://www.youtube.com/@beholdingjesuschurch'
+    youtube: 'https://www.youtube.com/@beholdingjesuschurch',
+    instagram: 'https://www.instagram.com/beholdingjesuschurch'
   },
   banners: {
     serviceBanner: '/images/church-service-banner.png',

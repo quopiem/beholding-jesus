@@ -707,8 +707,8 @@ Please answer pastorally and expositorily, grounded in Scripture.`;
   const themeStyles = {
     dark: 'bg-[#121212] text-[#EDEDED]',
     midnight: 'bg-[#0b1329] text-[#e2e8f0]',
-    sepia: 'bg-[#fbf0d9] text-[#433422]',
-    light: 'bg-[#ffffff] text-[#1e293b]'
+    sepia: 'bg-[#fbf0d9] text-[#382613]',
+    light: 'bg-[#ffffff] text-[#0f172a]'
   };
 
   const themeTopBar = {
@@ -716,6 +716,27 @@ Please answer pastorally and expositorily, grounded in Scripture.`;
     midnight: 'bg-[#111c38]/95 border-slate-800 text-white',
     sepia: 'bg-[#f4e6cb]/95 border-[#e6d3af] text-[#433422]',
     light: 'bg-white/95 border-slate-200 text-slate-800'
+  };
+
+  const verseTextColors = {
+    dark: 'text-[#EDEDED]',
+    midnight: 'text-[#E2E8F0]',
+    sepia: 'text-[#382613]',
+    light: 'text-[#0F172A]'
+  };
+
+  const sectionTitleColors = {
+    dark: 'text-white',
+    midnight: 'text-white',
+    sepia: 'text-[#2D1B0A]',
+    light: 'text-slate-900'
+  };
+
+  const verseNumColors = {
+    dark: 'text-neutral-400',
+    midnight: 'text-slate-400',
+    sepia: 'text-[#8A6D4B]',
+    light: 'text-slate-500'
   };
 
   // Partition verses into authentic paragraphs based on CHAPTER_PARAGRAPHS or sectionTitles
@@ -781,7 +802,13 @@ Please answer pastorally and expositorily, grounded in Scripture.`;
               setPickerMode('books');
               setIsBookPickerOpen(true);
             }}
-            className="px-3.5 py-1.5 rounded-full bg-[#242426] hover:bg-[#2e2e32] active:bg-[#35353a] text-white text-[14px] font-semibold tracking-tight transition active:scale-95 cursor-pointer shadow-xs flex items-center justify-center border border-white/5"
+            className={`px-3.5 py-1.5 rounded-full text-[14px] font-semibold tracking-tight transition active:scale-95 cursor-pointer shadow-xs flex items-center justify-center ${
+              readingTheme === 'sepia'
+                ? 'bg-[#ebd9b9] text-[#433422] hover:bg-[#decab0] border border-[#d8c29e]'
+                : readingTheme === 'light'
+                ? 'bg-slate-100 text-slate-800 hover:bg-slate-200 border border-slate-200'
+                : 'bg-[#242426] text-white hover:bg-[#2e2e32] border border-white/5'
+            }`}
             title="Choose Scripture Book & Chapter"
           >
             <span>{selectedBook.name} {currentChapter}</span>
@@ -789,7 +816,13 @@ Please answer pastorally and expositorily, grounded in Scripture.`;
 
           <button
             onClick={() => setIsTranslationPickerOpen(true)}
-            className="px-3 py-1.5 rounded-full bg-[#242426] hover:bg-[#2e2e32] active:bg-[#35353a] text-white text-[14px] font-semibold tracking-tight transition active:scale-95 cursor-pointer shadow-xs flex items-center justify-center border border-white/5"
+            className={`px-3 py-1.5 rounded-full text-[14px] font-semibold tracking-tight transition active:scale-95 cursor-pointer shadow-xs flex items-center justify-center ${
+              readingTheme === 'sepia'
+                ? 'bg-[#ebd9b9] text-[#433422] hover:bg-[#decab0] border border-[#d8c29e]'
+                : readingTheme === 'light'
+                ? 'bg-slate-100 text-slate-800 hover:bg-slate-200 border border-slate-200'
+                : 'bg-[#242426] text-white hover:bg-[#2e2e32] border border-white/5'
+            }`}
             title="Choose Bible Translation"
           >
             <span>{selectedTranslation}</span>
@@ -797,12 +830,14 @@ Please answer pastorally and expositorily, grounded in Scripture.`;
         </div>
 
         {/* Right: Audio Speaker, Search, Circle More (...) */}
-        <div className="flex items-center gap-3.5 sm:gap-4 text-white">
+        <div className={`flex items-center gap-3.5 sm:gap-4 ${
+          readingTheme === 'sepia' || readingTheme === 'light' ? 'text-slate-800' : 'text-white'
+        }`}>
           {/* Audio Speaker */}
           <button
             onClick={toggleAudio}
-            className={`p-1.5 rounded-full hover:bg-white/10 transition active:scale-95 cursor-pointer relative ${
-              isAudioPlaying ? 'text-gold' : 'text-white hover:text-neutral-200'
+            className={`p-1.5 rounded-full hover:bg-black/10 transition active:scale-95 cursor-pointer relative ${
+              isAudioPlaying ? 'text-gold' : 'hover:opacity-80'
             }`}
             title={isAudioPlaying ? 'Pause Audio Reading' : 'Listen to Scripture Audio'}
             aria-label="Audio Bible"
@@ -816,7 +851,7 @@ Please answer pastorally and expositorily, grounded in Scripture.`;
           {/* Search */}
           <button
             onClick={() => setIsSearchOpen(true)}
-            className="p-1.5 rounded-full hover:bg-white/10 text-white hover:text-neutral-200 transition active:scale-95 cursor-pointer"
+            className="p-1.5 rounded-full hover:bg-black/10 hover:opacity-80 transition active:scale-95 cursor-pointer"
             title="Search Bible"
             aria-label="Search Bible"
           >
@@ -827,7 +862,7 @@ Please answer pastorally and expositorily, grounded in Scripture.`;
           <div className="relative">
             <button
               onClick={() => setIsDisplayMenuOpen(!isDisplayMenuOpen)}
-              className="p-1 rounded-full hover:bg-white/10 text-white hover:text-neutral-200 transition active:scale-95 cursor-pointer"
+              className="p-1 rounded-full hover:bg-black/10 hover:opacity-80 transition active:scale-95 cursor-pointer"
               title="Reading Settings & Display (Font, Size, Theme)"
               aria-label="Display Settings"
             >
@@ -1023,7 +1058,7 @@ Please answer pastorally and expositorily, grounded in Scripture.`;
                       {/* Section Title Heading (e.g. "Israel Defeats the Southern Armies") */}
                       {firstVerseWithSection?.sectionTitle && (
                         <h2 
-                          className="font-bold text-[21px] sm:text-[23px] text-white tracking-tight leading-snug mb-3.5 pt-3"
+                          className={`font-bold text-[21px] sm:text-[23px] tracking-tight leading-snug mb-3.5 pt-3 ${sectionTitleColors[readingTheme]}`}
                           style={{ fontFamily: "-apple-system-ui-serif, Charter, 'Sitka Text', Cambria, Georgia, serif" }}
                         >
                           {firstVerseWithSection.sectionTitle}
@@ -1032,7 +1067,7 @@ Please answer pastorally and expositorily, grounded in Scripture.`;
 
                       {/* Paragraph Text with Inline Flow & Superscript Verse Numbers */}
                       <p 
-                        className="leading-[1.78] text-[18px] text-[#EDEDED] font-serif"
+                        className={`leading-[1.78] text-[18px] font-serif ${verseTextColors[readingTheme]}`}
                         style={{ 
                           fontSize: `${fontSizePx}px`,
                           fontFamily: fontFamily === 'serif' ? "-apple-system-ui-serif, Charter, 'Sitka Text', Cambria, Georgia, serif" : 'inherit'
@@ -1051,8 +1086,8 @@ Please answer pastorally and expositorily, grounded in Scripture.`;
                               onClick={() => handleSelectVerse(v)}
                               className={`inline cursor-pointer rounded transition-colors relative ${
                                 isSelected 
-                                  ? 'border-b-2 border-dotted border-white/80 bg-white/10 pb-0.5' 
-                                  : 'hover:bg-white/5'
+                                  ? (readingTheme === 'sepia' || readingTheme === 'light' ? 'border-b-2 border-dotted border-stone-800 bg-stone-300/30 pb-0.5' : 'border-b-2 border-dotted border-white/80 bg-white/10 pb-0.5')
+                                  : (readingTheme === 'sepia' || readingTheme === 'light' ? 'hover:bg-black/5' : 'hover:bg-white/5')
                               } ${hl ? `${hl.color === 'yellow' ? 'bg-yellow-400/25 text-yellow-100' : hl.color === 'green' ? 'bg-emerald-400/25 text-emerald-100' : hl.color === 'cyan' ? 'bg-cyan-400/25 text-cyan-100' : hl.color === 'peach' ? 'bg-orange-400/25 text-orange-100' : 'bg-fuchsia-400/25 text-fuchsia-100'} px-1 py-0.5 rounded` : ''} ${
                                 isSpoken ? 'bg-gold/30 text-gold-200' : ''
                               }`}
@@ -1061,12 +1096,12 @@ Please answer pastorally and expositorily, grounded in Scripture.`;
                               {v.verse > 1 && ' '}
 
                               {/* Superscript Verse Number */}
-                              <sup className="text-[0.64em] font-sans font-bold text-neutral-400 select-none mr-1 -top-1 inline-block">
+                              <sup className={`text-[0.64em] font-sans font-bold select-none mr-1 -top-1 inline-block ${verseNumColors[readingTheme]}`}>
                                 {v.verse}
                               </sup>
 
                               {/* Verse Text: Red Letter Rendering when Jesus speaks */}
-                              <span className={isRed ? 'text-red-400 font-medium' : ''}>
+                              <span className={isRed ? (readingTheme === 'sepia' || readingTheme === 'light' ? 'text-red-700 font-semibold' : 'text-red-400 font-medium') : ''}>
                                 {v.text}
                               </span>
 
@@ -1077,11 +1112,15 @@ Please answer pastorally and expositorily, grounded in Scripture.`;
                                     e.stopPropagation();
                                     setActiveFootnote(activeFootnote?.verse === v.verse ? null : { verse: v.verse, note: v.footnote || '' });
                                   }}
-                                  className="inline-flex items-center text-neutral-400 hover:text-white mx-1 align-baseline transition cursor-pointer"
+                                  className={`inline-flex items-center mx-1 align-baseline transition cursor-pointer ${
+                                    readingTheme === 'sepia' || readingTheme === 'light'
+                                      ? 'text-stone-500 hover:text-stone-900'
+                                      : 'text-neutral-400 hover:text-white'
+                                  }`}
                                   title="Footnote / Study Note"
                                   aria-label="View Footnote"
                                 >
-                                  <svg className="w-[13.5px] h-[13.5px] inline text-neutral-400 hover:text-white -mb-0.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                                  <svg className="w-[13.5px] h-[13.5px] inline -mb-0.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
                                     <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z" />
                                   </svg>
                                 </button>
@@ -1101,35 +1140,43 @@ Please answer pastorally and expositorily, grounded in Scripture.`;
               key={`parallel-${selectedBook.id}-${currentChapter}-${selectedTranslation}-${comparisonTranslation}`}
               className="grid grid-cols-1 md:grid-cols-2 gap-6 pt-4 font-serif text-sm animate-in fade-in duration-200"
             >
-              <div className="space-y-4 border-r border-neutral-800 pr-4">
-                <div className="sticky top-20 bg-neutral-900/80 px-3 py-1 rounded-lg text-xs font-bold text-gold inline-block">
+              <div className="space-y-4 border-r border-neutral-800/40 pr-4">
+                <div className={`sticky top-20 px-3 py-1 rounded-lg text-xs font-bold inline-block ${
+                  readingTheme === 'sepia' || readingTheme === 'light'
+                    ? 'bg-black/10 text-stone-800'
+                    : 'bg-neutral-900/80 text-gold'
+                }`}>
                   {selectedTranslation}
                 </div>
                 {verses.map(v => (
                   <div 
                     key={`p1-${v.verse}`} 
                     onClick={() => handleSelectVerse(v)}
-                    className="space-y-1 p-1.5 rounded-xl hover:bg-white/5 cursor-pointer transition"
+                    className={`space-y-1 p-1.5 rounded-xl cursor-pointer transition ${verseTextColors[readingTheme]} ${readingTheme === 'sepia' || readingTheme === 'light' ? 'hover:bg-black/5' : 'hover:bg-white/5'}`}
                     title="Click to ask BJC AI about this verse"
                   >
-                    <span className="text-xs text-neutral-500 font-bold mr-1">{v.verse}</span>
+                    <span className={`text-xs font-bold mr-1 ${verseNumColors[readingTheme]}`}>{v.verse}</span>
                     <span>{v.text}</span>
                   </div>
                 ))}
               </div>
 
               <div className="space-y-4 pl-2">
-                <div className="sticky top-20 bg-neutral-900/80 px-3 py-1 rounded-lg text-xs font-bold text-neutral-300 inline-block">
+                <div className={`sticky top-20 px-3 py-1 rounded-lg text-xs font-bold inline-block ${
+                  readingTheme === 'sepia' || readingTheme === 'light'
+                    ? 'bg-black/10 text-stone-800'
+                    : 'bg-neutral-900/80 text-neutral-300'
+                }`}>
                   {comparisonTranslation}
                 </div>
                 {parallelVerses.map(pv => (
                   <div 
                     key={`p2-${pv.verse}`} 
                     onClick={() => handleSelectVerse(pv)}
-                    className="space-y-1 p-1.5 rounded-xl hover:bg-white/5 cursor-pointer transition"
+                    className={`space-y-1 p-1.5 rounded-xl cursor-pointer transition ${verseTextColors[readingTheme]} ${readingTheme === 'sepia' || readingTheme === 'light' ? 'hover:bg-black/5' : 'hover:bg-white/5'}`}
                     title="Click to ask BJC AI about this verse"
                   >
-                    <span className="text-xs text-neutral-500 font-bold mr-1">{pv.verse}</span>
+                    <span className={`text-xs font-bold mr-1 ${verseNumColors[readingTheme]}`}>{pv.verse}</span>
                     <span>{pv.text}</span>
                   </div>
                 ))}

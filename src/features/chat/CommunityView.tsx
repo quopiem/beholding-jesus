@@ -8,7 +8,7 @@ import {
   ThumbsUp, Mic, Forward, UserPlus, LogOut, EyeOff, BookOpen, Share2
 } from 'lucide-react';
 import { ChurchDataStore } from '../../services/churchDataStore';
-import { UserProfile, BibleNote } from '../../types';
+import { UserProfile, BibleNote, SharedPostSummary } from '../../types';
 import { supabase } from '../../lib/supabase';
 import { NotificationService } from '../../services/notificationService';
 import { PushNotificationService } from '../../services/pushNotificationService';
@@ -54,6 +54,7 @@ interface ParsedMessage {
     senderName: string;
     text: string;
   } | null;
+  sharedPost: SharedPostSummary | null;
   photoUrl: string | null;
   videoUrl: string | null;
   caption: string;
@@ -62,10 +63,12 @@ interface ParsedMessage {
 // Clean preview snippet from media/reply prefixes for lobby
 function cleanPreviewText(raw: string): string {
   if (!raw) return '';
+  if (raw.includes('[SHARED_POST:')) return '📌 Shared post';
   if (raw.includes('[PHOTO:')) return '📷 Photo';
   if (raw.includes('[VIDEO:')) return '🎥 Video';
   if (raw.startsWith('[REPLY:')) {
     const afterReply = raw.replace(/^\[REPLY:[^\]]+\]\s*/, '');
+    if (afterReply.includes('[SHARED_POST:')) return '📌 Shared post';
     if (afterReply.includes('[PHOTO:')) return '📷 Photo';
     if (afterReply.includes('[VIDEO:')) return '🎥 Video';
     return afterReply || 'Replied to a message';
@@ -281,6 +284,18 @@ export const CommunityView: React.FC<CommunityViewProps> = ({
     }
   }, [activeRoomId]);
   const [mobileActiveView, setMobileActiveView] = useState<'list' | 'chat'>('list');
+
+  useEffect(() => {
+    const handleOpenChatRoom = (e: Event) => {
+      const roomId = (e as CustomEvent<{ roomId?: string }>).detail?.roomId;
+      if (roomId) {
+        setActiveRoomId(roomId);
+        setMobileActiveView('chat');
+      }
+    };
+    window.addEventListener('bjc_open_chat_room', handleOpenChatRoom);
+    return () => window.removeEventListener('bjc_open_chat_room', handleOpenChatRoom);
+  }, []);
   const [inputText, setInputText] = useState('');
   const [isEmojiPickerOpen, setIsEmojiPickerOpen] = useState(false);
   const [isVideoModalOpen, setIsVideoModalOpen] = useState(false);
@@ -930,12 +945,13 @@ export const CommunityView: React.FC<CommunityViewProps> = ({
     }
   };
 
-  // Helper to parse message content for replies, photos, and videos
+  // Helper to parse message content for replies, shared posts, photos, and videos
   const parseMessageContent = (raw: string): ParsedMessage => {
-    if (!raw) return { reply: null, photoUrl: null, videoUrl: null, caption: '' };
+    if (!raw) return { reply: null, sharedPost: null, photoUrl: null, videoUrl: null, caption: '' };
 
     let content = raw;
     let reply: { id: string; senderName: string; text: string } | null = null;
+    let sharedPost: SharedPostSummary | null = null;
     let photoUrl: string | null = null;
     let videoUrl: string | null = null;
 
@@ -956,14 +972,26 @@ export const CommunityView: React.FC<CommunityViewProps> = ({
       content = replyMatch[4] || '';
     }
 
-    // 2. Check for [PHOTO:url]
+    // 2. Check for [SHARED_POST:<encodedJson>]
+    const sharedMatch = content.match(/^\[SHARED_POST:([^\]]+)\]\s*(.*)$/s);
+    if (sharedMatch) {
+      try {
+        const parsed = JSON.parse(decodeURIComponent(sharedMatch[1]));
+        if (parsed && parsed.postId) {
+          sharedPost = parsed as SharedPostSummary;
+        }
+      } catch {}
+      content = sharedMatch[2] || '';
+    }
+
+    // 3. Check for [PHOTO:url]
     const photoMatch = content.match(/^\[PHOTO:([^\]]+)\]\s*(.*)$/s);
     if (photoMatch) {
       photoUrl = photoMatch[1];
       content = photoMatch[2] || '';
     }
 
-    // 3. Check for [VIDEO:url]
+    // 4. Check for [VIDEO:url]
     const videoMatch = content.match(/^\[VIDEO:([^\]]+)\]\s*(.*)$/s);
     if (videoMatch) {
       videoUrl = videoMatch[1];
@@ -972,11 +1000,74 @@ export const CommunityView: React.FC<CommunityViewProps> = ({
 
     return {
       reply,
+      sharedPost,
       photoUrl,
       videoUrl,
       caption: content.trim()
     };
   };
+
+  // Helper to render rich shared-post attachment cards inside Fellowship chat bubbles
+  const renderSharedPostCard = (shared: SharedPostSummary, isOutgoing: boolean) => (
+    <div
+      className={`rounded-xl overflow-hidden border text-left transition ${
+        isOutgoing
+          ? 'bg-black/25 border-white/15 text-slate-100'
+          : 'bg-slate-50 dark:bg-[#0E131D] border-slate-200 dark:border-slate-700/80 text-slate-900 dark:text-slate-100'
+      }`}
+    >
+      <div className="p-2.5 space-y-2">
+        <div className="flex items-center gap-2">
+          <img
+            src={shared.authorAvatar || '/icons/church-logo.png'}
+            alt={shared.authorName}
+            className="w-6 h-6 rounded-full object-cover border border-[#C5A46D]/40 shrink-0"
+          />
+          <div className="min-w-0 flex-1">
+            <div className="text-[11px] font-bold truncate">{shared.authorName}</div>
+            <div className={`text-[9.5px] ${isOutgoing ? 'text-[#DDA74F]' : 'text-[#99793D] dark:text-[#DDA74F]'}`}>
+              Shared Community Post{shared.category ? ` • ${shared.category}` : ''}
+            </div>
+          </div>
+        </div>
+
+        {shared.content && (
+          <p className={`text-xs leading-snug line-clamp-3 ${isOutgoing ? 'text-slate-200' : 'text-slate-700 dark:text-slate-300'}`}>
+            {shared.content}
+          </p>
+        )}
+
+        {shared.imageUrl && (
+          <div className="rounded-lg overflow-hidden max-h-44 border border-black/15">
+            <img src={shared.imageUrl} alt="Shared post media" className="w-full max-h-44 object-cover" />
+          </div>
+        )}
+
+        {!shared.imageUrl && shared.videoUrl && (
+          <div className="rounded-lg overflow-hidden bg-black border border-black/20">
+            <video src={shared.videoUrl} controls playsInline preload="metadata" className="w-full max-h-44" />
+          </div>
+        )}
+      </div>
+
+      <button
+        type="button"
+        onClick={() => {
+          localStorage.setItem('bjc_highlight_post_id', shared.postId);
+          window.dispatchEvent(new CustomEvent('bjc_focus_post', { detail: { postId: shared.postId } }));
+          onNavigate?.('feed');
+        }}
+        className={`w-full px-3 py-2 text-[11px] font-semibold flex items-center justify-center gap-1.5 border-t transition cursor-pointer ${
+          isOutgoing
+            ? 'border-white/10 bg-white/5 hover:bg-white/10 text-[#60A5FA]'
+            : 'border-slate-200 dark:border-slate-700/80 bg-slate-100/80 dark:bg-slate-800/60 hover:bg-slate-200 dark:hover:bg-slate-800 text-[#2563EB] dark:text-[#60A5FA]'
+        }`}
+      >
+        <ExternalLink className="w-3 h-3" />
+        <span>Open Original Post</span>
+      </button>
+    </div>
+  );
 
   // Scroll smoothly to a referenced quoted message
   const scrollToMessage = (msgId: string) => {
@@ -3264,6 +3355,9 @@ export const CommunityView: React.FC<CommunityViewProps> = ({
                               </div>
                             )}
 
+                            {/* Shared Community Post Preview Card */}
+                            {parsed.sharedPost && renderSharedPostCard(parsed.sharedPost, true)}
+
                             {/* Attached Video Player */}
                             {parsed.videoUrl && (
                               <div className="rounded-xl overflow-hidden max-w-sm border border-slate-700 bg-black shadow-md">
@@ -3433,6 +3527,9 @@ export const CommunityView: React.FC<CommunityViewProps> = ({
                                 />
                               </div>
                             )}
+
+                            {/* Shared Community Post Preview Card */}
+                            {parsed.sharedPost && renderSharedPostCard(parsed.sharedPost, false)}
 
                             {/* Text Content */}
                             {parsed.caption && (

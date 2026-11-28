@@ -1,6 +1,7 @@
 import { 
   FeedPost, PostReaction, PostComment, PostReport, ModerationAuditLog,
-  FeedReactionType, UserProfile, FEED_REACTIONS, FeedPostType, PrayerAudience 
+  FeedReactionType, UserProfile, FeedPostType, PrayerAudience, PostAudience,
+  FeedFeeling, SharedPostSummary, createEmptyReactionCounts, normalizeReactionType
 } from '../types';
 import { supabase } from '../lib/supabase';
 import { ChurchDataStore } from './churchDataStore';
@@ -12,6 +13,7 @@ const KEY_COMMENTS = 'bjc_post_comments_v11';
 const KEY_REPORTS = 'bjc_post_reports_v11';
 const KEY_MODERATION_LOGS = 'bjc_moderation_logs_v11';
 const KEY_DELETED_POST_IDS = 'bjc_deleted_feed_ids_v11';
+const KEY_SAVED_POSTS_PREFIX = 'bjc_saved_posts_v1_';
 const DEFAULT_DELETED_IDS: string[] = [];
 
 // Helper to check if a user is an authorized Church Admin or Pastor
@@ -32,12 +34,178 @@ const INITIAL_FEED_POSTS: FeedPost[] = [];
 const INITIAL_COMMENTS: PostComment[] = [];
 const INITIAL_REACTIONS: PostReaction[] = [];
 
+interface EncodedFeedMeta {
+  feeling?: FeedFeeling;
+  category?: string;
+  audience?: PostAudience;
+  ministryLabel?: string;
+  targetGroupId?: string;
+  targetGroupName?: string;
+  videoUrl?: string;
+  extraImages?: string[];
+  sharedPost?: SharedPostSummary;
+  commentsEnabled?: boolean;
+  isHidden?: boolean;
+}
+
+function encodeFeedContent(post: Partial<FeedPost>): string {
+  let prefix = '';
+
+  const meta: EncodedFeedMeta = {};
+  if (post.feeling) meta.feeling = post.feeling;
+  if (post.category && post.category !== 'Personal Update') meta.category = post.category;
+  if (post.audience && post.audience !== 'community') meta.audience = post.audience;
+  if (post.ministryLabel && post.ministryLabel !== 'Church Community') meta.ministryLabel = post.ministryLabel;
+  if (post.targetGroupId) meta.targetGroupId = post.targetGroupId;
+  if (post.targetGroupName) meta.targetGroupName = post.targetGroupName;
+  if (post.videoUrl) meta.videoUrl = post.videoUrl;
+  if (post.imageUrls && post.imageUrls.length > 1) meta.extraImages = post.imageUrls.slice(1);
+  if (post.sharedPost) meta.sharedPost = post.sharedPost;
+  if (post.commentsEnabled === false) meta.commentsEnabled = false;
+  if (post.isHidden) meta.isHidden = true;
+
+  if (Object.keys(meta).length > 0) {
+    try {
+      const encoded = encodeURIComponent(JSON.stringify(meta));
+      prefix += `[BJC_META:${encoded}] `;
+    } catch {}
+  }
+
+  if (post.postType === 'prayer_request') {
+    prefix += `[PRAYER:${post.prayerAudience || 'community'}${post.targetGroupId ? `:${post.targetGroupId}` : ''}] `;
+    if (post.isAnswered) {
+      prefix += `[ANSWERED:${encodeURIComponent(post.praiseNote || '')}] `;
+    }
+  }
+
+  return `${prefix}${(post.content || '').trim()}`.trim();
+}
+
+function decodeFeedContent(rawContent: string, rawImageUrl?: string | null): {
+  content: string;
+  postType: FeedPostType;
+  category: string;
+  feeling?: FeedFeeling;
+  audience: PostAudience;
+  ministryLabel?: string;
+  prayerAudience?: PrayerAudience;
+  targetGroupId?: string;
+  targetGroupName?: string;
+  isAnswered: boolean;
+  praiseNote?: string;
+  imageUrls: string[];
+  videoUrl?: string;
+  sharedPost?: SharedPostSummary;
+  commentsEnabled: boolean;
+  isHidden: boolean;
+} {
+  let cleanContent = rawContent || '';
+  let meta: EncodedFeedMeta = {};
+
+  const metaMatch = cleanContent.match(/^\[BJC_META:([^\]]+)\]\s*(.*)$/s);
+  if (metaMatch) {
+    try {
+      meta = JSON.parse(decodeURIComponent(metaMatch[1]));
+    } catch {}
+    cleanContent = metaMatch[2] || '';
+  }
+
+  let isAnswered = false;
+  let praiseNote: string | undefined = undefined;
+  const ansMatch = cleanContent.match(/\[ANSWERED:([^\]]*)\]/);
+  if (ansMatch) {
+    isAnswered = true;
+    try {
+      praiseNote = decodeURIComponent(ansMatch[1]);
+    } catch {
+      praiseNote = ansMatch[1];
+    }
+    cleanContent = cleanContent.replace(/\[ANSWERED:([^\]]*)\]\s*/, '');
+  }
+
+  let postType: FeedPostType = 'community';
+  let category = meta.category || 'Personal Update';
+  let prayerAudience: PrayerAudience | undefined = undefined;
+  let targetGroupId = meta.targetGroupId;
+
+  const prayerMatch = cleanContent.match(/^\[PRAYER:([^:\]]+)(?::([^\]]+))?\]\s*(.*)$/s);
+  if (prayerMatch) {
+    postType = 'prayer_request';
+    category = 'Prayer Request';
+    prayerAudience = prayerMatch[1] as PrayerAudience;
+    targetGroupId = prayerMatch[2] || targetGroupId;
+    cleanContent = prayerMatch[3] || '';
+  }
+
+  // Also handle inline ansMatch after prayerMatch if ordered differently
+  const postAnsMatch = cleanContent.match(/^\[ANSWERED:([^\]]*)\]\s*(.*)$/s);
+  if (postAnsMatch) {
+    isAnswered = true;
+    try {
+      praiseNote = decodeURIComponent(postAnsMatch[1]);
+    } catch {
+      praiseNote = postAnsMatch[1];
+    }
+    cleanContent = postAnsMatch[2] || '';
+  }
+
+  const imageUrls: string[] = [];
+  if (rawImageUrl) {
+    if (rawImageUrl.startsWith('[')) {
+      try {
+        const arr = JSON.parse(rawImageUrl);
+        if (Array.isArray(arr)) imageUrls.push(...arr.filter(Boolean));
+      } catch {
+        imageUrls.push(rawImageUrl);
+      }
+    } else {
+      imageUrls.push(rawImageUrl);
+    }
+  }
+  if (Array.isArray(meta.extraImages)) {
+    meta.extraImages.forEach(img => {
+      if (img && !imageUrls.includes(img)) imageUrls.push(img);
+    });
+  }
+
+  const resolvedAudience: PostAudience =
+    meta.audience ||
+    (prayerAudience === 'private' ? 'private' : prayerAudience === 'group' ? 'group' : 'community');
+
+  return {
+    content: cleanContent,
+    postType,
+    category,
+    feeling: meta.feeling,
+    audience: resolvedAudience,
+    ministryLabel: meta.ministryLabel,
+    prayerAudience,
+    targetGroupId,
+    targetGroupName: meta.targetGroupName,
+    isAnswered,
+    praiseNote,
+    imageUrls,
+    videoUrl: meta.videoUrl,
+    sharedPost: meta.sharedPost,
+    commentsEnabled: meta.commentsEnabled !== false,
+    isHidden: Boolean(meta.isHidden)
+  };
+}
+
 export class ChurchFeedStore {
-  // In-memory cache holding full-fidelity cloud posts (including user-uploaded images)
+  // In-memory cache holding full-fidelity cloud posts
   private static memoryPosts: FeedPost[] | null = null;
   private static feedHubChannel: any = null;
   private static _lastFeedFetchTime = 0;
+  private static _lastSavedMutationAt = 0;
+  private static _recentRxMutations = new Map<string, { reaction: PostReaction | null; at: number }>();
+  private static _cachedForUserId: string | null = null;
   private static _cachedFeedResult: FeedPost[] = [];
+
+  static invalidateCache() {
+    this._lastFeedFetchTime = 0;
+    this._cachedFeedResult = [];
+  }
 
   static getFeedHub() {
     if (!supabase) return null;
@@ -74,16 +242,16 @@ export class ChurchFeedStore {
     }
   }
 
-  private static save<T>(key: string, data: T): void {
+  private static save<T>(key: string, data: T, silent: boolean = false): void {
     if (key === KEY_FEED_POSTS && Array.isArray(data)) {
       this.memoryPosts = data as FeedPost[];
     }
     try {
       localStorage.setItem(key, JSON.stringify(data));
-      window.dispatchEvent(new CustomEvent('bjc_feed_change'));
+      if (!silent) window.dispatchEvent(new CustomEvent('bjc_feed_change'));
     } catch (e) {
       console.warn(`Failed to save to localStorage (${key}), keeping live data in memory:`, e);
-      window.dispatchEvent(new CustomEvent('bjc_feed_change'));
+      if (!silent) window.dispatchEvent(new CustomEvent('bjc_feed_change'));
     }
   }
 
@@ -99,6 +267,45 @@ export class ChurchFeedStore {
     }
   }
 
+  // --- SAVED / BOOKMARKED POSTS ---
+  static getSavedPostIds(userId?: string): string[] {
+    const uid = userId || ChurchDataStore.getCurrentUser()?.id;
+    if (!uid) return [];
+    return this.load<string[]>(`${KEY_SAVED_POSTS_PREFIX}${uid}`, []);
+  }
+
+  static isPostSaved(postId: string, userId?: string): boolean {
+    return this.getSavedPostIds(userId).includes(postId);
+  }
+
+  static toggleSavePost(postId: string, user: UserProfile): boolean {
+    if (!user?.id) return false;
+    const key = `${KEY_SAVED_POSTS_PREFIX}${user.id}`;
+    const list = this.getSavedPostIds(user.id);
+    const exists = list.includes(postId);
+    const next = exists ? list.filter(id => id !== postId) : [postId, ...list];
+    this._lastSavedMutationAt = Date.now();
+    this.save(key, next);
+    this.invalidateCache();
+
+    // Sync bookmark list in cloud quietly
+    if (supabase) {
+      const roomId = `saved_posts_${user.id}`;
+      supabase.from('church_chat_messages').upsert({
+        id: `saved-${user.id}`,
+        room_id: roomId,
+        sender_id: user.id,
+        sender_name: user.name,
+        sender_avatar: '/icons/church-logo.png',
+        sender_role: user.roleTitle || 'Church Member',
+        content: JSON.stringify(next),
+        is_delivered: true
+      }).then(() => {});
+    }
+
+    return !exists;
+  }
+
   // --- RAW GETTERS ---
   private static getRawPosts(): FeedPost[] {
     const deleted = this.getDeletedIds();
@@ -106,17 +313,6 @@ export class ChurchFeedStore {
       return this.memoryPosts.filter(p => !deleted.includes(p.id));
     }
     const posts = this.load<FeedPost[]>(KEY_FEED_POSTS, INITIAL_FEED_POSTS);
-    const existingIds = new Set(posts.map(p => p.id));
-    let hasNew = false;
-    for (const initPost of INITIAL_FEED_POSTS) {
-      if (!existingIds.has(initPost.id) && !deleted.includes(initPost.id)) {
-        posts.push(initPost);
-        hasNew = true;
-      }
-    }
-    if (hasNew) {
-      this.save(KEY_FEED_POSTS, posts);
-    }
     return posts.filter(p => !deleted.includes(p.id));
   }
 
@@ -136,22 +332,119 @@ export class ChurchFeedStore {
     return this.load<ModerationAuditLog[]>(KEY_MODERATION_LOGS, []);
   }
 
+  // --- MEDIA UPLOAD HELPER (Photos & Videos) ---
+  static async uploadFeedMedia(file: File): Promise<{ url: string; type: 'image' | 'video' }> {
+    const isVideo = file.type.startsWith('video/') || /\.(mp4|mov|webm|m4v|3gp)$/i.test(file.name);
+
+    if (isVideo) {
+      if (file.size > 30 * 1024 * 1024) {
+        throw new Error('Video file is larger than 30MB. Please select a shorter clip.');
+      }
+      if (supabase) {
+        try {
+          const cleanName = `feed-vid-${Date.now()}-${file.name.replace(/[^a-zA-Z0-9.-]/g, '_')}`;
+          const { data, error } = await supabase.storage
+            .from('announcements')
+            .upload(cleanName, file, { cacheControl: '3600', upsert: true });
+          if (data && !error) {
+            const { data: urlData } = supabase.storage.from('announcements').getPublicUrl(cleanName);
+            if (urlData?.publicUrl) return { url: urlData.publicUrl, type: 'video' };
+          }
+        } catch (err) {
+          console.warn('Video storage upload fallback:', err);
+        }
+      }
+      if (file.size > 4 * 1024 * 1024) {
+        throw new Error('Cloud video bucket unavailable for large files. Please upload a clip under 4MB.');
+      }
+      return new Promise((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onload = (e) => resolve({ url: (e.target?.result as string) || '', type: 'video' });
+        reader.onerror = () => reject(new Error('Failed to read video file.'));
+        reader.readAsDataURL(file);
+      });
+    }
+
+    // Image handling: compress cleanly client-side first so egress & storage stay minimal
+    if (file.size > 15 * 1024 * 1024) {
+      throw new Error(`Image ${file.name} is larger than 15MB.`);
+    }
+
+    const compressedDataUrl = await new Promise<string>((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onload = (event) => {
+        const raw = event.target?.result as string;
+        if (!raw) return reject(new Error('Failed to read image.'));
+        const img = new Image();
+        img.onload = () => {
+          const maxDim = 1080;
+          let w = img.width;
+          let h = img.height;
+          if (w > maxDim || h > maxDim) {
+            if (w > h) {
+              h = Math.round((h * maxDim) / w);
+              w = maxDim;
+            } else {
+              w = Math.round((w * maxDim) / h);
+              h = maxDim;
+            }
+          }
+          const canvas = document.createElement('canvas');
+          canvas.width = w;
+          canvas.height = h;
+          const ctx = canvas.getContext('2d');
+          if (ctx) {
+            ctx.drawImage(img, 0, 0, w, h);
+            resolve(canvas.toDataURL('image/jpeg', 0.72));
+          } else {
+            resolve(raw);
+          }
+        };
+        img.onerror = () => reject(new Error('Invalid image file.'));
+        img.src = raw;
+      };
+      reader.onerror = () => reject(new Error('Failed to read image file.'));
+      reader.readAsDataURL(file);
+    });
+
+    if (supabase) {
+      try {
+        const res = await fetch(compressedDataUrl);
+        const blob = await res.blob();
+        const cleanName = `feed-img-${Date.now()}-${Math.random().toString(36).slice(2, 7)}.jpg`;
+        const { data, error } = await supabase.storage
+          .from('announcements')
+          .upload(cleanName, blob, { contentType: 'image/jpeg', cacheControl: '3600', upsert: true });
+        if (data && !error) {
+          const { data: urlData } = supabase.storage.from('announcements').getPublicUrl(cleanName);
+          if (urlData?.publicUrl) return { url: urlData.publicUrl, type: 'image' };
+        }
+      } catch (err) {
+        console.warn('Image storage upload fallback to compressed Data URL:', err);
+      }
+    }
+
+    return { url: compressedDataUrl, type: 'image' };
+  }
+
   // --- HIGH LEVEL FEED RETRIEVAL ---
-  /**
-   * Retrieves all feed posts, enriched with live reaction counts, user reaction status,
-   * and threaded comments, sorted strictly by Pinned Announcements first, then newest createdAt.
-   */
   static getFeedPosts(currentUser?: UserProfile | null): FeedPost[] {
     const rawPosts = this.getRawPosts();
     const allReactions = this.getRawReactions();
     const allComments = this.getRawComments();
-    const currentUserId = currentUser?.id || ChurchDataStore.getCurrentUser()?.id;
+    const user = currentUser || ChurchDataStore.getCurrentUser();
+    const currentUserId = user?.id;
+    const savedIds = new Set(this.getSavedPostIds(currentUserId));
 
-    // Group reactions by postId
+    // Group deduplicated reactions by postId (1 active reaction per user per post)
     const reactionsByPost = new Map<string, PostReaction[]>();
+    const seenUserPost = new Set<string>();
     for (const r of allReactions) {
+      const dedupeKey = `${r.postId}:${r.userId}`;
+      if (seenUserPost.has(dedupeKey)) continue;
+      seenUserPost.add(dedupeKey);
       const list = reactionsByPost.get(r.postId) || [];
-      list.push(r);
+      list.push({ ...r, reactionType: normalizeReactionType(r.reactionType) });
       reactionsByPost.set(r.postId, list);
     }
 
@@ -167,50 +460,33 @@ export class ChurchFeedStore {
       const postReactions = reactionsByPost.get(post.id) || [];
       const postComments = commentsByPost.get(post.id) || [];
 
-      // Calculate reaction breakdown counts
-      const counts: Record<FeedReactionType, number> = {
-        like: 0,
-        love: 0,
-        care: 0,
-        celebrate: 0,
-        pray: 0
-      };
-
+      const counts = createEmptyReactionCounts();
       let userReaction: FeedReactionType | null = null;
 
       for (const r of postReactions) {
-        if (counts[r.reactionType] !== undefined) {
-          counts[r.reactionType]++;
-        }
+        const normType = normalizeReactionType(r.reactionType);
+        counts[normType] = (counts[normType] || 0) + 1;
         if (currentUserId && r.userId === currentUserId) {
-          userReaction = r.reactionType;
+          userReaction = normType;
         }
-      }
-
-      // Add fallback counts if post has initial counts but empty reaction array
-      if (post.reactionCounts && postReactions.length === 0) {
-        Object.assign(counts, post.reactionCounts);
       }
 
       // Sort comments chronologically & enrich comment reactions
       postComments.sort((a, b) => new Date(a.createdAt).getTime() - new Date(b.createdAt).getTime());
       const enrichedComments = postComments.map(c => {
-        const cReactions = c.reactions || {};
-        const cCounts: Record<FeedReactionType, number> = {
-          like: 0,
-          love: 0,
-          care: 0,
-          celebrate: 0,
-          pray: 0
-        };
-        for (const rType of Object.values(cReactions)) {
-          if (cCounts[rType] !== undefined) cCounts[rType]++;
+        const rawReactions = c.reactions || {};
+        const normalizedReactions: Record<string, FeedReactionType> = {};
+        const cCounts = createEmptyReactionCounts();
+        for (const [uid, rType] of Object.entries(rawReactions)) {
+          const norm = normalizeReactionType(rType as string);
+          normalizedReactions[uid] = norm;
+          cCounts[norm] = (cCounts[norm] || 0) + 1;
         }
         return {
           ...c,
-          reactions: cReactions,
+          reactions: normalizedReactions,
           reactionCounts: cCounts,
-          userReaction: (currentUserId && cReactions[currentUserId]) ? cReactions[currentUserId] : null
+          userReaction: (currentUserId && normalizedReactions[currentUserId]) ? normalizedReactions[currentUserId] : null
         };
       });
 
@@ -220,36 +496,37 @@ export class ChurchFeedStore {
         reactionCounts: counts,
         userReaction,
         comments: enrichedComments,
-        commentsCount: Math.max(postComments.length, post.commentsCount || 0)
+        commentsCount: postComments.length,
+        isSaved: savedIds.has(post.id)
       };
     });
 
-    const user = currentUser || ChurchDataStore.getCurrentUser();
     const isAdmin = user ? isChurchAdmin(user) : false;
 
-    // Strict Privacy Filtering (Community, Group, Private)
+    // Strict Privacy Filtering (Community, Group, Ministry, Private)
     const visiblePosts = enrichedPosts.filter(post => {
-      if (post.postType === 'prayer_request') {
-        const audience = post.prayerAudience || 'community';
-        if (audience === 'private') {
-          // Visible only to author or church admin/pastor
-          return (user && post.authorId === user.id) || isAdmin;
+      const audience: PostAudience =
+        post.audience ||
+        (post.postType === 'prayer_request' && post.prayerAudience
+          ? (post.prayerAudience === 'private' ? 'private' : post.prayerAudience === 'group' ? 'group' : 'community')
+          : 'community');
+
+      if (audience === 'private') {
+        return (user && post.authorId === user.id) || isAdmin;
+      }
+      if (audience === 'group' || audience === 'ministry') {
+        if ((user && post.authorId === user.id) || isAdmin) return true;
+        if (post.targetGroupId && user) {
+          const inGroup = user.groupRooms?.includes(post.targetGroupId);
+          const inMinistry = user.ministryIds?.includes(post.targetGroupId);
+          return Boolean(inGroup || inMinistry);
         }
-        if (audience === 'group') {
-          // Visible to author, church admin, or group member
-          if ((user && post.authorId === user.id) || isAdmin) return true;
-          if (post.targetGroupId && user) {
-            return user.groupRooms?.includes(post.targetGroupId) || false;
-          }
-          return true;
-        }
+        return true;
       }
       return true;
     });
 
-    // Sort order:
-    // 1. Pinned announcements first (by pinnedAt or createdAt desc)
-    // 2. All other posts by createdAt desc
+    // Sort order: Pinned announcements first, then newest createdAt desc
     return visiblePosts.sort((a, b) => {
       const aIsPinned = !a.isHidden && a.postType === 'announcement' && a.isPinned === true && a.announcementPriority === 'pinned';
       const bIsPinned = !b.isHidden && b.postType === 'announcement' && b.isPinned === true && b.announcementPriority === 'pinned';
@@ -257,7 +534,6 @@ export class ChurchFeedStore {
       if (aIsPinned && !bIsPinned) return -1;
       if (!aIsPinned && bIsPinned) return 1;
 
-      // Both pinned or both regular: sort newest first
       const timeA = new Date(a.createdAt).getTime();
       const timeB = new Date(b.createdAt).getTime();
       return timeB - timeA;
@@ -266,19 +542,24 @@ export class ChurchFeedStore {
 
   // --- CLOUD SYNC WITH SUPABASE ---
   static async fetchFeedPostsFromCloud(currentUser?: UserProfile | null, force: boolean = false): Promise<FeedPost[]> {
-    if (!supabase) return this.getFeedPosts(currentUser);
+    const user = currentUser || ChurchDataStore.getCurrentUser();
+    const currentUserId = user?.id || null;
+
+    if (!supabase) return this.getFeedPosts(user);
 
     const now = Date.now();
-    // Cache guard: do not re-query cloud if queried within last 60 seconds unless forced
-    if (!force && this._cachedFeedResult.length > 0 && (now - this._lastFeedFetchTime < 60000)) {
+    if (
+      !force &&
+      this._cachedForUserId === currentUserId &&
+      this._cachedFeedResult.length > 0 &&
+      (now - this._lastFeedFetchTime < 30000)
+    ) {
       return this._cachedFeedResult;
     }
 
     try {
       const deletedIds = this.getDeletedIds();
-      const currentUserId = currentUser?.id || ChurchDataStore.getCurrentUser()?.id;
 
-      // 1. Fetch live announcements and community posts independently with fast resilience
       const fetchFast = async (queryPromise: any, ms: number = 6000) => {
         try {
           return await Promise.race([
@@ -290,7 +571,7 @@ export class ChurchFeedStore {
         }
       };
 
-      const [annRes, commRes, commMsgRes] = await Promise.all([
+      const [annRes, commRes, commMsgRes, annRxRes, savedRes] = await Promise.all([
         fetchFast(
           supabase
             .from('church_announcements')
@@ -306,30 +587,59 @@ export class ChurchFeedStore {
             .select('id, user_id, author_name, author_avatar, author_role, content, image_url, likes_count, liked_user_ids, comments_count, status, created_at')
             .neq('status', 'deleted')
             .order('created_at', { ascending: false })
-            .limit(25),
+            .limit(40),
           5000
         ),
         fetchFast(
           supabase
             .from('church_chat_messages')
-            .select('id, room_id, sender_id, sender_name, sender_role, content, created_at')
+            .select('id, room_id, sender_id, sender_name, sender_avatar, sender_role, content, reactions, created_at')
             .like('room_id', 'post_comments_%')
             .order('created_at', { ascending: true })
-            .limit(100),
+            .limit(250),
+          4000
+        ),
+        fetchFast(
+          supabase
+            .from('church_chat_messages')
+            .select('id, room_id, sender_id, sender_name, sender_avatar, content, created_at')
+            .like('room_id', 'post_reactions_%')
+            .order('created_at', { ascending: true })
+            .limit(200),
           3000
-        )
+        ),
+        currentUserId
+          ? fetchFast(
+              supabase
+                .from('church_chat_messages')
+                .select('content')
+                .eq('room_id', `saved_posts_${currentUserId}`)
+                .limit(1),
+              2500
+            )
+          : Promise.resolve({ data: null })
       ]);
+
+      // Sync saved posts if present in cloud (skip overwriting during recent local toggle)
+      if (currentUserId && savedRes?.data?.[0]?.content && (Date.now() - this._lastSavedMutationAt) > 10000) {
+        try {
+          const parsedSaved = JSON.parse(savedRes.data[0].content);
+          if (Array.isArray(parsedSaved)) {
+            this.save(`${KEY_SAVED_POSTS_PREFIX}${currentUserId}`, parsedSaved, true);
+          }
+        } catch {}
+      }
 
       const cloudAnnouncements = annRes?.data ?? null;
       const cloudCommPosts = commRes?.data ?? null;
       const cloudComments = commMsgRes?.data ?? null;
+      const cloudAnnReactions = annRxRes?.data ?? null;
 
-      // Map cloud comments into PostComment[]
+      // Sync cloud comments cleanly (authoritative sync so edits & deletes propagate)
       const commentsByPostId = new Map<string, PostComment[]>();
       if (cloudComments && Array.isArray(cloudComments)) {
-        const existingComments = this.getRawComments();
-        const existingCommentIds = new Set(existingComments.map(c => c.id));
-        let hasNewComments = false;
+        const syncedCloudComments: PostComment[] = [];
+        const syncedIds = new Set<string>();
 
         for (const m of cloudComments) {
           const postId = m.room_id.replace('post_comments_', '');
@@ -343,6 +653,24 @@ export class ChurchFeedStore {
             }
           }
 
+          // Parse reactions (supports Record<userId, reactionType> or Array)
+          const parsedReactions: Record<string, FeedReactionType> = {};
+          if (m.reactions) {
+            if (Array.isArray(m.reactions)) {
+              for (const item of m.reactions) {
+                if (item?.userId && item?.reactionType) {
+                  parsedReactions[item.userId] = normalizeReactionType(item.reactionType);
+                }
+              }
+            } else if (typeof m.reactions === 'object') {
+              for (const [uid, rType] of Object.entries(m.reactions)) {
+                if (typeof rType === 'string') {
+                  parsedReactions[uid] = normalizeReactionType(rType);
+                }
+              }
+            }
+          }
+
           const commentObj: PostComment = {
             id: m.id,
             postId,
@@ -352,50 +680,59 @@ export class ChurchFeedStore {
             userRole: m.sender_role || 'Church Member',
             parentCommentId: parentId,
             content: cleanContent,
+            reactions: parsedReactions,
             createdAt: m.created_at || new Date().toISOString()
           };
 
+          syncedCloudComments.push(commentObj);
+          syncedIds.add(commentObj.id);
           const list = commentsByPostId.get(postId) || [];
           list.push(commentObj);
           commentsByPostId.set(postId, list);
-
-          if (!existingCommentIds.has(commentObj.id)) {
-            existingComments.push(commentObj);
-            hasNewComments = true;
-          }
         }
 
-        if (hasNewComments) {
-          this.save(KEY_COMMENTS, existingComments);
+        // Keep only very recent optimistic comments from current user not yet confirmed in cloud
+        const existingLocal = this.getRawComments();
+        const recentOptimistic = existingLocal.filter(c => {
+          if (syncedIds.has(c.id)) return false;
+          const isSelf = currentUserId && c.userId === currentUserId;
+          const isRecent = (Date.now() - new Date(c.createdAt).getTime()) < 15000;
+          return Boolean(isSelf && isRecent);
+        });
+        for (const opt of recentOptimistic) {
+          const list = commentsByPostId.get(opt.postId) || [];
+          list.push(opt);
+          commentsByPostId.set(opt.postId, list);
         }
+
+        this.save(KEY_COMMENTS, [...syncedCloudComments, ...recentOptimistic], true);
       }
 
-      // Map cloud reactions from liked_user_ids
+      // Sync reactions from church_community_posts.liked_user_ids AND post_reactions_% (announcements)
       const reactionsByPostId = new Map<string, PostReaction[]>();
-      if (cloudCommPosts && Array.isArray(cloudCommPosts)) {
-        const existingReactions = this.getRawReactions();
-        const existingRxIds = new Set(existingReactions.map(r => r.id));
-        let hasNewRx = false;
+      const syncedReactions: PostReaction[] = [];
+      const seenRxKeys = new Set<string>();
 
+      if (cloudCommPosts && Array.isArray(cloudCommPosts)) {
         for (const p of cloudCommPosts) {
           if (Array.isArray(p.liked_user_ids)) {
             const rxList: PostReaction[] = [];
             for (const item of p.liked_user_ids) {
               if (item && item.userId && item.reactionType) {
+                const key = `${p.id}:${item.userId}`;
+                if (seenRxKeys.has(key)) continue;
+                seenRxKeys.add(key);
                 const rx: PostReaction = {
                   id: item.id || `rx-${p.id}-${item.userId}`,
                   postId: p.id,
                   userId: item.userId,
                   userName: item.userName || 'Church Believer',
                   userAvatar: item.userAvatar || '/icons/church-logo.png',
-                  reactionType: item.reactionType,
-                  createdAt: item.createdAt || p.created_at || new Date().toISOString()
+                  reactionType: normalizeReactionType(item.reactionType),
+                  createdAt: item.created_at || p.created_at || new Date().toISOString()
                 };
                 rxList.push(rx);
-                if (!existingRxIds.has(rx.id)) {
-                  existingReactions.push(rx);
-                  hasNewRx = true;
-                }
+                syncedReactions.push(rx);
               }
             }
             if (rxList.length > 0) {
@@ -403,10 +740,77 @@ export class ChurchFeedStore {
             }
           }
         }
+      }
 
-        if (hasNewRx) {
-          this.save(KEY_REACTIONS, existingReactions);
+      if (cloudAnnReactions && Array.isArray(cloudAnnReactions)) {
+        for (const r of cloudAnnReactions) {
+          const postId = r.room_id.replace('post_reactions_', '');
+          if (!r.content || r.content === 'removed') continue;
+          const key = `${postId}:${r.sender_id}`;
+          if (seenRxKeys.has(key)) continue;
+          seenRxKeys.add(key);
+          const rx: PostReaction = {
+            id: r.id,
+            postId,
+            userId: r.sender_id,
+            userName: r.sender_name || 'Church Believer',
+            userAvatar: r.sender_avatar || '/icons/church-logo.png',
+            reactionType: normalizeReactionType(r.content),
+            createdAt: r.created_at || new Date().toISOString()
+          };
+          const list = reactionsByPostId.get(postId) || [];
+          list.push(rx);
+          reactionsByPostId.set(postId, list);
+          syncedReactions.push(rx);
         }
+      }
+
+      if (cloudCommPosts || cloudAnnReactions) {
+        // Reconcile recent local reaction mutations (< 12s) so neither newly added nor removed
+        // reactions get overwritten while an async cloud update is in flight.
+        const nowTs = Date.now();
+        for (const [k, mut] of this._recentRxMutations.entries()) {
+          if (nowTs - mut.at > 12000) {
+            this._recentRxMutations.delete(k);
+            continue;
+          }
+          const colonIdx = k.indexOf(':');
+          if (colonIdx === -1) continue;
+          const postId = k.slice(0, colonIdx);
+          const userId = k.slice(colonIdx + 1);
+
+          // Remove stale cloud version for this post+user
+          const existingList = (reactionsByPostId.get(postId) || []).filter(r => r.userId !== userId);
+          for (let i = syncedReactions.length - 1; i >= 0; i--) {
+            if (syncedReactions[i].postId === postId && syncedReactions[i].userId === userId) {
+              syncedReactions.splice(i, 1);
+            }
+          }
+          if (mut.reaction) {
+            existingList.push(mut.reaction);
+            syncedReactions.push(mut.reaction);
+          }
+          reactionsByPostId.set(postId, existingList);
+          seenRxKeys.add(k);
+        }
+
+        // Also keep any other ultra-recent optimistic self reactions (< 10s)
+        const existingLocalRx = this.getRawReactions();
+        for (const lrx of existingLocalRx) {
+          const key = `${lrx.postId}:${lrx.userId}`;
+          if (!seenRxKeys.has(key) && !this._recentRxMutations.has(key)) {
+            const isSelf = currentUserId && lrx.userId === currentUserId;
+            const isRecent = (nowTs - new Date(lrx.createdAt).getTime()) < 10000;
+            if (isSelf && isRecent) {
+              seenRxKeys.add(key);
+              syncedReactions.push(lrx);
+              const list = reactionsByPostId.get(lrx.postId) || [];
+              list.push(lrx);
+              reactionsByPostId.set(lrx.postId, list);
+            }
+          }
+        }
+        this.save(KEY_REACTIONS, syncedReactions, true);
       }
 
       const mappedAnnouncements: FeedPost[] = [];
@@ -415,7 +819,6 @@ export class ChurchFeedStore {
           if (deletedIds.includes(a.id)) continue;
           if (a.status === 'draft' || a.priority === 'draft' || a.status === 'archived' || a.status === 'deleted' || a.priority === 'archived') continue;
 
-          // CRITICAL: An announcement is pinned ONLY if priority is explicitly 'pinned'
           const isPinned = a.priority === 'pinned';
           const authorAvatar = (a.author_name && a.author_name.toLowerCase().includes('miko'))
             ? '/images/avatar-john-miko.png'
@@ -431,6 +834,7 @@ export class ChurchFeedStore {
             content: a.description || a.content || '',
             postType: 'announcement',
             category: a.category || 'Sunday Services',
+            audience: 'community',
             imageUrls: a.cover_image ? [a.cover_image] : (a.image_url ? [a.image_url] : []),
             createdAt: a.created_at || new Date().toISOString(),
             updatedAt: a.updated_at || a.created_at || new Date().toISOString(),
@@ -441,10 +845,10 @@ export class ChurchFeedStore {
             isPinned,
             pinnedAt: isPinned ? (a.updated_at || a.created_at) : undefined,
             eventDate: a.date || a.event_date,
-            reactions: [],
-            reactionCounts: { like: 0, love: 0, care: 0, celebrate: 0, pray: 0 },
-            comments: [],
-            commentsCount: 0
+            reactions: reactionsByPostId.get(a.id) || [],
+            reactionCounts: createEmptyReactionCounts(),
+            comments: commentsByPostId.get(a.id) || [],
+            commentsCount: (commentsByPostId.get(a.id) || []).length
           });
         }
       }
@@ -453,63 +857,25 @@ export class ChurchFeedStore {
       if (cloudCommPosts && Array.isArray(cloudCommPosts)) {
         for (const p of cloudCommPosts) {
           if (deletedIds.includes(p.id)) continue;
-          if (p.content === '[deleted]' || p.status === 'deleted' || !p.content?.trim()) continue;
+          if (p.content === '[deleted]' || p.status === 'deleted') continue;
+
+          const parsed = decodeFeedContent(p.content || '', p.image_url);
+          if (!parsed.content?.trim() && parsed.imageUrls.length === 0 && !parsed.videoUrl && !parsed.sharedPost) continue;
 
           const postRx = reactionsByPostId.get(p.id) || [];
           const postComments = commentsByPostId.get(p.id) || [];
 
-          const counts: Record<FeedReactionType, number> = { like: 0, love: 0, care: 0, celebrate: 0, pray: 0 };
+          const counts = createEmptyReactionCounts();
           let userReaction: FeedReactionType | null = null;
           for (const r of postRx) {
-            if (counts[r.reactionType] !== undefined) counts[r.reactionType]++;
-            if (currentUserId && r.userId === currentUserId) userReaction = r.reactionType;
-          }
-          if (counts.like === 0 && p.likes_count) {
-            counts.like = p.likes_count;
+            const norm = normalizeReactionType(r.reactionType);
+            counts[norm] = (counts[norm] || 0) + 1;
+            if (currentUserId && r.userId === currentUserId) userReaction = norm;
           }
 
-          let postType: FeedPostType = 'community';
-          let category = 'Personal Update';
-          let prayerAudience: PrayerAudience | undefined = undefined;
-          let targetGroupId: string | undefined = undefined;
-          let isAnswered = false;
-          let praiseNote: string | undefined = undefined;
-          let cleanContent = p.content || '';
-
-          // Check answered tag
-          const ansMatch = cleanContent.match(/\[ANSWERED:([^\]]*)\]/);
-          if (ansMatch) {
-            isAnswered = true;
-            try {
-              praiseNote = decodeURIComponent(ansMatch[1]);
-            } catch {
-              praiseNote = ansMatch[1];
-            }
-            cleanContent = cleanContent.replace(/\[ANSWERED:([^\]]*)\]\s*/, '');
-          }
-
-          // Check prayer tag
-          const prayerMatch = cleanContent.match(/^\[PRAYER:([^:\]]+)(?::([^\]]+))?\]\s*(.*)$/s);
-          if (prayerMatch) {
-            postType = 'prayer_request';
-            category = 'Prayer Request';
-            prayerAudience = prayerMatch[1] as PrayerAudience;
-            targetGroupId = prayerMatch[2];
-            cleanContent = prayerMatch[3];
-          }
-
-          // Recover local cached prayer metadata
           const localMatch = this.getRawPosts().find(lp => lp.id === p.id);
-          if (localMatch?.postType === 'prayer_request') {
-            postType = 'prayer_request';
-            category = 'Prayer Request';
-            if (localMatch.prayerAudience) prayerAudience = localMatch.prayerAudience;
-            if (localMatch.targetGroupId) targetGroupId = localMatch.targetGroupId;
-          }
-          const prayerCount = localMatch?.prayerCount || p.likes_count || 0;
+          const prayerCount = localMatch?.prayerCount ?? counts.prayer ?? 0;
           const prayedUserIds = localMatch?.prayedUserIds || [];
-          if (localMatch?.isAnswered) isAnswered = true;
-          if (localMatch?.praiseNote) praiseNote = localMatch.praiseNote;
 
           mappedCommPosts.push({
             id: p.id,
@@ -517,44 +883,45 @@ export class ChurchFeedStore {
             authorName: p.author_name,
             authorAvatar: p.author_avatar || '/icons/church-logo.png',
             authorRole: p.author_role || 'Church Member',
-            ministryLabel: 'Church Community',
-            content: cleanContent,
-            postType,
-            category,
-            prayerAudience,
-            targetGroupId,
+            ministryLabel: parsed.ministryLabel || 'Church Community',
+            content: parsed.content,
+            postType: parsed.postType,
+            category: parsed.category,
+            feeling: parsed.feeling,
+            audience: parsed.audience,
+            prayerAudience: parsed.prayerAudience,
+            targetGroupId: parsed.targetGroupId,
+            targetGroupName: parsed.targetGroupName,
             prayerCount,
             prayedUserIds,
-            isAnswered,
-            praiseNote,
-            imageUrls: p.image_url ? [p.image_url] : [],
+            isAnswered: parsed.isAnswered || Boolean(localMatch?.isAnswered),
+            praiseNote: parsed.praiseNote || localMatch?.praiseNote,
+            imageUrls: parsed.imageUrls,
+            videoUrl: parsed.videoUrl,
+            sharedPost: parsed.sharedPost,
             createdAt: p.created_at || new Date().toISOString(),
             updatedAt: p.created_at || new Date().toISOString(),
-            isHidden: false,
-            commentsEnabled: true,
+            isHidden: parsed.isHidden,
+            commentsEnabled: parsed.commentsEnabled,
             reactions: postRx,
             reactionCounts: counts,
             userReaction,
             comments: postComments,
-            commentsCount: Math.max(postComments.length, p.comments_count || 0)
+            commentsCount: postComments.length
           });
         }
       }
 
-      // Merge cloud announcements and community posts with local pending posts
-      // Only keep local pending community posts if they are recent drafts from current user not yet in cloud.
-      // NEVER resurrect deleted posts from other users that are no longer in the cloud!
       const localCommunity = (cloudCommPosts && Array.isArray(cloudCommPosts))
         ? this.getRawPosts().filter(p => {
             if ((p.postType !== 'community' && p.postType !== 'prayer_request') || deletedIds.includes(p.id)) return false;
             if (mappedCommPosts.some(cp => cp.id === p.id)) return false;
-            const isSelf = currentUser && p.authorId === currentUser.id;
+            const isSelf = user && p.authorId === user.id;
             const isRecent = (Date.now() - new Date(p.createdAt).getTime()) < 2 * 60 * 1000;
             return Boolean(isSelf && isRecent);
           })
         : this.getRawPosts().filter(p => (p.postType === 'community' || p.postType === 'prayer_request') && !deletedIds.includes(p.id));
 
-      // Check local admin announcements cache for newly added or high-res cover photos
       const localAdminMap = new Map<string, any>();
       try {
         const rawLocalAnn = localStorage.getItem('bjc_admin_announcements_cache_v1');
@@ -568,7 +935,6 @@ export class ChurchFeedStore {
         }
       } catch {}
 
-      // If cloud announcement has no cover image or local has a specific image, apply local image
       for (const ann of mappedAnnouncements) {
         const local = localAdminMap.get(ann.id);
         if (local) {
@@ -578,7 +944,6 @@ export class ChurchFeedStore {
               ann.imageUrls = [localImg];
             }
           }
-          // If local admin cache was explicitly unpinned, ensure cloud sync respects it
           if (local.priority && local.priority !== 'pinned' && ann.isPinned) {
             ann.isPinned = false;
             ann.announcementPriority = local.priority === 'high' ? 'high' : 'normal';
@@ -596,16 +961,17 @@ export class ChurchFeedStore {
         }
       }
 
-      this.save(KEY_FEED_POSTS, combined);
+      this.save(KEY_FEED_POSTS, combined, true);
       this._lastFeedFetchTime = Date.now();
-      const finalResult = this.getFeedPosts(currentUser);
+      this._cachedForUserId = currentUserId;
+      const finalResult = this.getFeedPosts(user);
       this._cachedFeedResult = finalResult;
       return finalResult;
     } catch (e) {
       console.warn('fetchFeedPostsFromCloud error, falling back to local storage:', e);
     }
 
-    const fallbackResult = this.getFeedPosts(currentUser);
+    const fallbackResult = this.getFeedPosts(user);
     this._cachedFeedResult = fallbackResult;
     return fallbackResult;
   }
@@ -630,121 +996,164 @@ export class ChurchFeedStore {
 
       channel
         .on('broadcast', { event: 'new_feed_post' }, async ({ payload }: any) => {
-        if (payload?.post) {
-          const current = this.getRawPosts();
-          if (!current.some(p => p.id === payload.post.id)) {
-            current.unshift(payload.post);
-            this.save(KEY_FEED_POSTS, current);
+          if (payload?.post) {
+            const current = this.getRawPosts();
+            if (!current.some(p => p.id === payload.post.id)) {
+              current.unshift(payload.post);
+              this.save(KEY_FEED_POSTS, current);
+              this.invalidateCache();
+              onUpdate(this.getFeedPosts());
+            }
+          }
+        })
+        .on('broadcast', { event: 'feed_reaction' }, async ({ payload }: any) => {
+          if (payload?.postId && payload?.actorId) {
+            let allReactions = this.getRawReactions().filter(
+              r => !(r.postId === payload.postId && r.userId === payload.actorId)
+            );
+            if (payload.reaction) {
+              allReactions.push({
+                ...payload.reaction,
+                reactionType: normalizeReactionType(payload.reaction.reactionType)
+              });
+            }
+            this.save(KEY_REACTIONS, allReactions);
+            this.invalidateCache();
+            onUpdate(this.getFeedPosts());
+          } else if (payload?.postId && payload?.reactions) {
+            const allReactions = this.getRawReactions().filter(r => r.postId !== payload.postId);
+            allReactions.push(...payload.reactions);
+            this.save(KEY_REACTIONS, allReactions);
+            this.invalidateCache();
             onUpdate(this.getFeedPosts());
           }
-        }
-      })
-      .on('broadcast', { event: 'feed_reaction' }, async ({ payload }: any) => {
-        if (payload?.postId && payload?.reactions) {
-          const allReactions = this.getRawReactions().filter(r => r.postId !== payload.postId);
-          allReactions.push(...payload.reactions);
-          this.save(KEY_REACTIONS, allReactions);
-          onUpdate(this.getFeedPosts());
-        }
-      })
-      .on('broadcast', { event: 'new_feed_comment' }, async ({ payload }: any) => {
-        if (payload?.comment) {
-          const allComments = this.getRawComments();
-          if (!allComments.some(c => c.id === payload.comment.id)) {
-            allComments.push(payload.comment);
+        })
+        .on('broadcast', { event: 'new_feed_comment' }, async ({ payload }: any) => {
+          if (payload?.comment) {
+            const allComments = this.getRawComments();
+            if (!allComments.some(c => c.id === payload.comment.id)) {
+              allComments.push(payload.comment);
+              this.save(KEY_COMMENTS, allComments);
+              const posts = this.getRawPosts();
+              const target = posts.find(p => p.id === payload.postId);
+              if (target) {
+                target.commentsCount = (target.commentsCount || 0) + 1;
+                this.save(KEY_FEED_POSTS, posts);
+              }
+              this.invalidateCache();
+              onUpdate(this.getFeedPosts());
+            }
+          }
+        })
+        .on('broadcast', { event: 'feed_comment_edit' }, async ({ payload }: any) => {
+          if (payload?.commentId) {
+            const allComments = this.getRawComments();
+            const target = allComments.find(c => c.id === payload.commentId);
+            if (target) {
+              target.content = payload.content;
+              target.updatedAt = payload.updatedAt;
+              this.save(KEY_COMMENTS, allComments);
+              this.invalidateCache();
+              onUpdate(this.getFeedPosts());
+            }
+          }
+        })
+        .on('broadcast', { event: 'feed_comment_delete' }, async ({ payload }: any) => {
+          if (payload?.commentId) {
+            const allComments = this.getRawComments().filter(
+              c => c.id !== payload.commentId && c.parentCommentId !== payload.commentId
+            );
             this.save(KEY_COMMENTS, allComments);
             const posts = this.getRawPosts();
             const target = posts.find(p => p.id === payload.postId);
-            if (target) {
-              target.commentsCount = (target.commentsCount || 0) + 1;
+            if (target && target.commentsCount && target.commentsCount > 0) {
+              target.commentsCount -= 1;
               this.save(KEY_FEED_POSTS, posts);
             }
+            this.invalidateCache();
             onUpdate(this.getFeedPosts());
           }
-        }
-      })
-      .on('broadcast', { event: 'feed_comment_edit' }, async ({ payload }: any) => {
-        if (payload?.commentId) {
-          const allComments = this.getRawComments();
-          const target = allComments.find(c => c.id === payload.commentId);
-          if (target) {
-            target.content = payload.content;
-            target.updatedAt = payload.updatedAt;
-            this.save(KEY_COMMENTS, allComments);
-            onUpdate(this.getFeedPosts());
+        })
+        .on('broadcast', { event: 'feed_comment_reaction' }, async ({ payload }: any) => {
+          if (payload?.commentId && payload?.reactions) {
+            const allComments = this.getRawComments();
+            const target = allComments.find(c => c.id === payload.commentId);
+            if (target) {
+              target.reactions = payload.reactions;
+              this.save(KEY_COMMENTS, allComments);
+              this.invalidateCache();
+              onUpdate(this.getFeedPosts());
+            }
           }
-        }
-      })
-      .on('broadcast', { event: 'feed_comment_delete' }, async ({ payload }: any) => {
-        if (payload?.commentId) {
-          const allComments = this.getRawComments().filter(c => c.id !== payload.commentId && c.parentCommentId !== payload.commentId);
-          this.save(KEY_COMMENTS, allComments);
-          const posts = this.getRawPosts();
-          const target = posts.find(p => p.id === payload.postId);
-          if (target && target.commentsCount && target.commentsCount > 0) {
-            target.commentsCount -= 1;
-            this.save(KEY_FEED_POSTS, posts);
-          }
-          onUpdate(this.getFeedPosts());
-        }
-      })
-      .on('broadcast', { event: 'feed_delete_post' }, async ({ payload }: any) => {
-        if (payload?.postId) {
-          this.addDeletedId(payload.postId);
-          const current = this.getRawPosts().filter(p => p.id !== payload.postId);
-          this.save(KEY_FEED_POSTS, current);
-          onUpdate(this.getFeedPosts());
-        }
-      })
-      .on('broadcast', { event: 'feed_edit_post' }, async ({ payload }: any) => {
-        if (payload?.post) {
-          const current = this.getRawPosts();
-          const idx = current.findIndex(p => p.id === payload.post.id);
-          if (idx >= 0) {
-            current[idx] = { ...current[idx], ...payload.post };
+        })
+        .on('broadcast', { event: 'feed_delete_post' }, async ({ payload }: any) => {
+          if (payload?.postId) {
+            this.addDeletedId(payload.postId);
+            const current = this.getRawPosts().filter(p => p.id !== payload.postId);
             this.save(KEY_FEED_POSTS, current);
+            this.invalidateCache();
             onUpdate(this.getFeedPosts());
           }
-        }
-      })
-      .on('broadcast', { event: 'feed_pin_post' }, async () => {
-        const fresh = await ChurchFeedStore.fetchFeedPostsFromCloud();
-        onUpdate(fresh);
-      })
-      .on('broadcast', { event: 'feed_prayer_update' }, async ({ payload }: any) => {
-        if (payload?.postId) {
-          const current = this.getRawPosts();
-          const target = current.find(p => p.id === payload.postId);
-          if (target) {
-            target.prayerCount = payload.prayerCount;
-            target.prayedUserIds = payload.prayedUserIds;
-            this.save(KEY_FEED_POSTS, current);
-            onUpdate(this.getFeedPosts());
+        })
+        .on('broadcast', { event: 'feed_edit_post' }, async ({ payload }: any) => {
+          if (payload?.post) {
+            const current = this.getRawPosts();
+            const idx = current.findIndex(p => p.id === payload.post.id);
+            if (idx >= 0) {
+              current[idx] = { ...current[idx], ...payload.post };
+              this.save(KEY_FEED_POSTS, current);
+              this.invalidateCache();
+              onUpdate(this.getFeedPosts());
+            }
           }
-        }
-      })
-      .on('broadcast', { event: 'feed_prayer_answered' }, async ({ payload }: any) => {
-        if (payload?.postId) {
-          const current = this.getRawPosts();
-          const target = current.find(p => p.id === payload.postId);
-          if (target) {
-            target.isAnswered = true;
-            target.answeredAt = payload.answeredAt;
-            if (payload.praiseNote) target.praiseNote = payload.praiseNote;
-            this.save(KEY_FEED_POSTS, current);
-            onUpdate(this.getFeedPosts());
+        })
+        .on('broadcast', { event: 'feed_pin_post' }, async () => {
+          const fresh = await ChurchFeedStore.fetchFeedPostsFromCloud(undefined, true);
+          onUpdate(fresh);
+        })
+        .on('broadcast', { event: 'feed_prayer_update' }, async ({ payload }: any) => {
+          if (payload?.postId) {
+            const current = this.getRawPosts();
+            const target = current.find(p => p.id === payload.postId);
+            if (target) {
+              target.prayerCount = payload.prayerCount;
+              target.prayedUserIds = payload.prayedUserIds;
+              this.save(KEY_FEED_POSTS, current);
+              this.invalidateCache();
+              onUpdate(this.getFeedPosts());
+            }
           }
-        }
-      })
-      .on('postgres_changes', { event: '*', schema: 'public', table: 'church_announcements' }, async () => {
-        const fresh = await ChurchFeedStore.fetchFeedPostsFromCloud();
-        onUpdate(fresh);
-      })
-      .on('postgres_changes', { event: '*', schema: 'public', table: 'church_community_posts' }, async () => {
-        const fresh = await ChurchFeedStore.fetchFeedPostsFromCloud();
-        onUpdate(fresh);
-      })
-      .subscribe();
+        })
+        .on('broadcast', { event: 'feed_prayer_answered' }, async ({ payload }: any) => {
+          if (payload?.postId) {
+            const current = this.getRawPosts();
+            const target = current.find(p => p.id === payload.postId);
+            if (target) {
+              target.isAnswered = true;
+              target.answeredAt = payload.answeredAt;
+              if (payload.praiseNote) target.praiseNote = payload.praiseNote;
+              this.save(KEY_FEED_POSTS, current);
+              this.invalidateCache();
+              onUpdate(this.getFeedPosts());
+            }
+          }
+        })
+        .on('postgres_changes', { event: '*', schema: 'public', table: 'church_announcements' }, async () => {
+          const fresh = await ChurchFeedStore.fetchFeedPostsFromCloud(undefined, true);
+          onUpdate(fresh);
+        })
+        .on('postgres_changes', { event: '*', schema: 'public', table: 'church_community_posts' }, async () => {
+          const fresh = await ChurchFeedStore.fetchFeedPostsFromCloud(undefined, true);
+          onUpdate(fresh);
+        })
+        .on('postgres_changes', { event: '*', schema: 'public', table: 'church_chat_messages' }, async (payload: any) => {
+          const room = payload?.new?.room_id || payload?.old?.room_id || '';
+          if (typeof room === 'string' && (room.startsWith('post_comments_') || room.startsWith('post_reactions_'))) {
+            const fresh = await ChurchFeedStore.fetchFeedPostsFromCloud(undefined, true);
+            onUpdate(fresh);
+          }
+        })
+        .subscribe();
 
       return () => {
         try {
@@ -765,11 +1174,16 @@ export class ChurchFeedStore {
     author: UserProfile;
     content: string;
     imageUrls?: string[];
+    videoUrl?: string;
     category?: string;
+    feeling?: FeedFeeling;
+    audience?: PostAudience;
+    ministryLabel?: string;
     postType?: FeedPostType;
     prayerAudience?: PrayerAudience;
     targetGroupId?: string;
     targetGroupName?: string;
+    sharedPost?: SharedPostSummary;
     announcementTitle?: string;
     announcementPriority?: 'pinned' | 'high' | 'normal';
     eventDate?: string;
@@ -781,7 +1195,6 @@ export class ChurchFeedStore {
     const isAdmin = isChurchAdmin(params.author);
     const requestedPostType = params.postType || 'community';
 
-    // SECURITY ACCESS CONTROL: Non-admins can NEVER post official announcements
     const effectivePostType: FeedPostType = (requestedPostType === 'announcement' && !isAdmin)
       ? 'community'
       : requestedPostType;
@@ -790,17 +1203,27 @@ export class ChurchFeedStore {
     const nowIso = new Date().toISOString();
     const newId = `post-${Date.now()}-${Math.random().toString(36).substr(2, 6)}`;
 
+    const effectiveAudience: PostAudience = params.audience || (
+      effectivePostType === 'prayer_request' && params.prayerAudience
+        ? (params.prayerAudience === 'private' ? 'private' : params.prayerAudience === 'group' ? 'group' : 'community')
+        : 'community'
+    );
+
     const newPost: FeedPost = {
       id: newId,
       authorId: params.author.id,
       authorName: params.author.name,
       authorAvatar: params.author.avatar || '/icons/church-logo.png',
       authorRole: params.author.roleTitle || 'Church Member',
-      ministryLabel: params.author.ministryLabel || (isAdmin ? 'Church Leadership' : undefined),
+      ministryLabel: params.ministryLabel || params.author.ministryLabel || (isAdmin ? 'Church Leadership' : 'Church Community'),
       content: params.content.trim(),
       postType: effectivePostType,
       category: params.category || (effectivePostType === 'announcement' ? 'Official Announcement' : effectivePostType === 'prayer_request' ? 'Prayer Request' : 'Personal Update'),
+      feeling: params.feeling,
+      audience: effectiveAudience,
       imageUrls: params.imageUrls || [],
+      videoUrl: params.videoUrl,
+      sharedPost: params.sharedPost,
       createdAt: nowIso,
       updatedAt: nowIso,
       isHidden: false,
@@ -815,7 +1238,6 @@ export class ChurchFeedStore {
       actionButtonLabel: params.actionButtonLabel,
       actionButtonUrl: params.actionButtonUrl,
 
-      // Prayer Request Properties
       prayerAudience: effectivePostType === 'prayer_request' ? (params.prayerAudience || 'community') : undefined,
       targetGroupId: params.targetGroupId,
       targetGroupName: params.targetGroupName,
@@ -824,7 +1246,7 @@ export class ChurchFeedStore {
       isAnswered: false,
 
       reactions: [],
-      reactionCounts: { like: 0, love: 0, care: 0, celebrate: 0, pray: 0 },
+      reactionCounts: createEmptyReactionCounts(),
       comments: [],
       commentsCount: 0
     };
@@ -832,6 +1254,7 @@ export class ChurchFeedStore {
     const currentPosts = this.getRawPosts();
     currentPosts.unshift(newPost);
     this.save(KEY_FEED_POSTS, currentPosts);
+    this.invalidateCache();
 
     // Sync to Supabase Live Database
     if (supabase) {
@@ -857,22 +1280,24 @@ export class ChurchFeedStore {
             updated_at: newPost.updatedAt
           });
         } else {
-          const cloudContent = effectivePostType === 'prayer_request'
-            ? `[PRAYER:${newPost.prayerAudience || 'community'}${newPost.targetGroupId ? `:${newPost.targetGroupId}` : ''}] ${newPost.content}`
-            : newPost.content;
-
-          await supabase.from('church_community_posts').insert({
+          const encodedContent = encodeFeedContent(newPost);
+          const { error: insErr } = await supabase.from('church_community_posts').insert({
             id: newPost.id,
             user_id: newPost.authorId,
             author_name: newPost.authorName,
             author_avatar: newPost.authorAvatar,
             author_role: newPost.authorRole,
-            content: cloudContent,
+            content: encodedContent,
             image_url: newPost.imageUrls[0] || null,
             likes_count: 0,
+            liked_user_ids: [],
             comments_count: 0,
+            status: 'published',
             created_at: newPost.createdAt
           });
+          if (insErr) {
+            console.error('createPost supabase insert error:', insErr);
+          }
         }
       } catch (e) {
         console.warn('createPost cloud sync error:', e);
@@ -891,9 +1316,8 @@ export class ChurchFeedStore {
         createdAt: newPost.createdAt
       });
 
-      // Broadcast push notification to all church members across all devices
       PushNotificationService.notifyChurchAnnouncement([], newPost.announcementTitle || newPost.authorName, newPost.content || '', true);
-    } else if (newPost.postType === 'prayer_request' && newPost.prayerAudience !== 'private') {
+    } else if (newPost.postType === 'prayer_request' && effectiveAudience !== 'private') {
       ChurchDataStore.addNotification({
         id: `notif-prayer-${newPost.id}`,
         type: 'prayer',
@@ -904,7 +1328,6 @@ export class ChurchFeedStore {
       });
     }
 
-    // Check for @mentions in post content
     const postMentions = (newPost.content || '').match(/@([a-zA-Z0-9_.-]+)/g);
     if (postMentions) {
       const allUsers = ChurchDataStore.getUsers();
@@ -932,7 +1355,13 @@ export class ChurchFeedStore {
     content: string, 
     imageUrls?: string[], 
     announcementTitle?: string,
-    editor?: UserProfile
+    editor?: UserProfile,
+    extraUpdates?: {
+      category?: string;
+      feeling?: FeedFeeling | null;
+      audience?: PostAudience;
+      videoUrl?: string | null;
+    }
   ): Promise<FeedPost | null> {
     const currentPosts = this.getRawPosts();
     const target = currentPosts.find(p => p.id === postId);
@@ -941,19 +1370,23 @@ export class ChurchFeedStore {
     const isAdmin = isChurchAdmin(editor);
     const isAuthor = editor && editor.id === target.authorId;
 
-    // Permissions check
     if (!isAdmin && !isAuthor) {
       throw new Error("You do not have permission to edit this post.");
     }
 
     target.content = content.trim();
     if (imageUrls !== undefined) target.imageUrls = imageUrls;
+    if (extraUpdates?.category !== undefined) target.category = extraUpdates.category;
+    if (extraUpdates?.feeling !== undefined) target.feeling = extraUpdates.feeling || undefined;
+    if (extraUpdates?.audience !== undefined) target.audience = extraUpdates.audience;
+    if (extraUpdates?.videoUrl !== undefined) target.videoUrl = extraUpdates.videoUrl || undefined;
     if (target.postType === 'announcement' && announcementTitle !== undefined) {
       target.announcementTitle = announcementTitle.trim();
     }
     target.updatedAt = new Date().toISOString();
 
     this.save(KEY_FEED_POSTS, currentPosts);
+    this.invalidateCache();
 
     if (supabase) {
       try {
@@ -968,7 +1401,7 @@ export class ChurchFeedStore {
           }).eq('id', postId);
         } else {
           await supabase.from('church_community_posts').update({
-            content: target.content,
+            content: encodeFeedContent(target),
             image_url: target.imageUrls[0] || null
           }).eq('id', postId);
         }
@@ -999,14 +1432,13 @@ export class ChurchFeedStore {
     const filtered = currentPosts.filter(p => p.id !== postId);
     this.save(KEY_FEED_POSTS, filtered);
 
-    // Clean up reactions and comments
     const allReactions = this.getRawReactions().filter(r => r.postId !== postId);
     this.save(KEY_REACTIONS, allReactions);
 
     const allComments = this.getRawComments().filter(c => c.postId !== postId);
     this.save(KEY_COMMENTS, allComments);
+    this.invalidateCache();
 
-    // Audit Log for admin deletion
     if (isAdmin && !isAuthor) {
       this.recordAuditLog({
         adminId: actor.id,
@@ -1020,20 +1452,13 @@ export class ChurchFeedStore {
 
     if (supabase) {
       try {
-        // 1. Delete directly from Supabase
         await supabase.from('church_community_posts').delete().eq('id', postId);
         await supabase.from('church_announcements').delete().eq('id', postId);
+        await supabase.from('church_chat_messages').delete().eq('room_id', `post_comments_${postId}`);
+        await supabase.from('church_chat_messages').delete().eq('room_id', `post_reactions_${postId}`);
 
-        // 2. Also soft-delete / update status so that even if hard delete fails due to RLS or constraints,
-        // it is marked archived/deleted in Supabase and filtered out by all other accounts
         await supabase.from('church_community_posts').update({ content: '[deleted]', status: 'deleted' }).eq('id', postId);
         await supabase.from('church_announcements').update({ status: 'archived', priority: 'archived' }).eq('id', postId);
-
-        if (target.postType === 'announcement') {
-          try {
-            await supabase.from('announcements').delete().eq('id', postId);
-          } catch {}
-        }
       } catch (e) {
         console.warn('deletePost cloud sync error:', e);
       }
@@ -1058,9 +1483,9 @@ export class ChurchFeedStore {
       post.pinnedAt = isPinned ? new Date().toISOString() : undefined;
       post.updatedAt = new Date().toISOString();
       this.save(KEY_FEED_POSTS, currentPosts);
+      this.invalidateCache();
     }
 
-    // Also update local admin announcements cache
     try {
       const rawAdmin = localStorage.getItem('bjc_admin_announcements_cache_v1');
       if (rawAdmin) {
@@ -1129,6 +1554,7 @@ export class ChurchFeedStore {
     post.isHidden = isHidden;
     post.updatedAt = new Date().toISOString();
     this.save(KEY_FEED_POSTS, currentPosts);
+    this.invalidateCache();
 
     this.recordAuditLog({
       adminId: adminUser.id,
@@ -1139,11 +1565,10 @@ export class ChurchFeedStore {
       reason
     });
 
-    if (supabase) {
+    if (supabase && post.postType !== 'announcement') {
       try {
-        await supabase.from('church_feed_posts').update({
-          is_hidden: post.isHidden,
-          updated_at: post.updatedAt
+        await supabase.from('church_community_posts').update({
+          content: encodeFeedContent(post)
         }).eq('id', postId);
       } catch (e) {
         console.warn('setPostHidden cloud sync error:', e);
@@ -1166,6 +1591,7 @@ export class ChurchFeedStore {
     post.commentsEnabled = enabled;
     post.updatedAt = new Date().toISOString();
     this.save(KEY_FEED_POSTS, currentPosts);
+    this.invalidateCache();
 
     this.recordAuditLog({
       adminId: adminUser.id,
@@ -1175,11 +1601,10 @@ export class ChurchFeedStore {
       targetType: 'post'
     });
 
-    if (supabase) {
+    if (supabase && post.postType !== 'announcement') {
       try {
-        await supabase.from('church_feed_posts').update({
-          comments_enabled: post.commentsEnabled,
-          updated_at: post.updatedAt
+        await supabase.from('church_community_posts').update({
+          content: encodeFeedContent(post)
         }).eq('id', postId);
       } catch (e) {
         console.warn('setCommentsEnabled cloud sync error:', e);
@@ -1190,88 +1615,148 @@ export class ChurchFeedStore {
   }
 
   // --- REACTION SYSTEM ---
-  /**
-   * Toggles or updates a reaction for the current user on a post:
-   * - If user already reacted with the exact same reaction -> removes it.
-   * - If user reacted with a different reaction -> changes to the new reaction.
-   * - If user hasn't reacted yet -> creates the reaction.
-   */
   static reactToPost(postId: string, user: UserProfile, reactionType: FeedReactionType): boolean {
+    const normalizedType = normalizeReactionType(reactionType);
     const allReactions = this.getRawReactions();
     const existingIndex = allReactions.findIndex(r => r.postId === postId && r.userId === user.id);
 
     let changed = false;
+    let activeUserReaction: PostReaction | null = null;
+    const isNewReaction = existingIndex === -1;
 
     if (existingIndex >= 0) {
       const existing = allReactions[existingIndex];
-      if (existing.reactionType === reactionType) {
-        // Toggle OFF (remove reaction)
+      const existingType = normalizeReactionType(existing.reactionType);
+      if (existingType === normalizedType) {
         allReactions.splice(existingIndex, 1);
         changed = true;
       } else {
-        // CHANGE to new reaction
-        allReactions[existingIndex].reactionType = reactionType;
+        allReactions[existingIndex].reactionType = normalizedType;
         allReactions[existingIndex].createdAt = new Date().toISOString();
+        activeUserReaction = allReactions[existingIndex];
         changed = true;
       }
     } else {
-      // NEW REACTION
       const newReaction: PostReaction = {
-        id: `rx-${Date.now()}-${Math.random().toString(36).substr(2, 6)}`,
+        id: `rx-${postId}-${user.id}`,
         postId,
         userId: user.id,
         userName: user.name,
         userAvatar: user.avatar || '/icons/church-logo.png',
-        reactionType,
+        reactionType: normalizedType,
         createdAt: new Date().toISOString()
       };
       allReactions.push(newReaction);
+      activeUserReaction = newReaction;
       changed = true;
     }
 
-    if (changed) {
-      this.save(KEY_REACTIONS, allReactions);
+    // Deduplicate safeguard (1 reaction per user per post)
+    const dedupedReactions: PostReaction[] = [];
+    const seenKeys = new Set<string>();
+    for (const r of allReactions) {
+      const k = `${r.postId}:${r.userId}`;
+      if (!seenKeys.has(k)) {
+        seenKeys.add(k);
+        dedupedReactions.push(r);
+      }
+    }
 
-      // Now sync to Supabase church_community_posts liked_user_ids
-      const postReactions = allReactions.filter(r => r.postId === postId);
+    if (changed) {
+      this._recentRxMutations.set(`${postId}:${user.id}`, {
+        reaction: activeUserReaction ? { ...activeUserReaction } : null,
+        at: Date.now()
+      });
+      this.save(KEY_REACTIONS, dedupedReactions);
+      this.invalidateCache();
+
+      const posts = this.getRawPosts();
+      const post = posts.find(p => p.id === postId);
+      const postReactions = dedupedReactions.filter(r => r.postId === postId);
+
+      // Sync to Supabase safely (merging with latest cloud reactions to avoid race overwrites)
       if (supabase) {
-        supabase.from('church_community_posts').update({
-          likes_count: postReactions.length,
-          liked_user_ids: postReactions
-        }).eq('id', postId).then();
+        if (post?.postType === 'announcement') {
+          const rxRowId = `rx-${postId}-${user.id}`;
+          if (activeUserReaction) {
+            supabase.from('church_chat_messages').upsert({
+              id: rxRowId,
+              room_id: `post_reactions_${postId}`,
+              sender_id: user.id,
+              sender_name: user.name,
+              sender_avatar: user.avatar?.startsWith('data:') ? '/icons/church-logo.png' : (user.avatar || '/icons/church-logo.png'),
+              sender_role: user.roleTitle || 'Church Member',
+              content: activeUserReaction.reactionType,
+              created_at: activeUserReaction.createdAt,
+              is_delivered: true
+            }).then(() => {});
+          } else {
+            supabase.from('church_chat_messages').delete().eq('id', rxRowId).then(() => {});
+          }
+        } else {
+          (async () => {
+            try {
+              const { data: latestRow } = await supabase!
+                .from('church_community_posts')
+                .select('liked_user_ids')
+                .eq('id', postId)
+                .single();
+
+              const cloudArr: any[] = Array.isArray(latestRow?.liked_user_ids) ? latestRow.liked_user_ids : [];
+              const mergedMap = new Map<string, any>();
+              for (const item of cloudArr) {
+                if (item?.userId && item.userId !== user.id) {
+                  mergedMap.set(item.userId, item);
+                }
+              }
+              if (activeUserReaction) {
+                mergedMap.set(user.id, {
+                  ...activeUserReaction,
+                  userAvatar: activeUserReaction.userAvatar.startsWith('data:')
+                    ? '/icons/church-logo.png'
+                    : activeUserReaction.userAvatar
+                });
+              }
+              const mergedArr = Array.from(mergedMap.values());
+              await supabase!
+                .from('church_community_posts')
+                .update({
+                  likes_count: mergedArr.length,
+                  liked_user_ids: mergedArr
+                })
+                .eq('id', postId);
+            } catch (err) {
+              console.warn('reactToPost cloud sync warning:', err);
+            }
+          })();
+        }
       }
 
-      // Broadcast to all other accounts in real time
       this.broadcastFeedEvent('feed_reaction', {
         postId,
-        reactions: postReactions,
-        actorId: user.id
+        actorId: user.id,
+        reaction: activeUserReaction,
+        reactions: postReactions
       });
 
-      // Notify post author if another member added a new reaction
-      if (existingIndex === -1) {
-        const posts = this.getRawPosts();
-        const post = posts.find(p => p.id === postId);
-        if (post && post.authorId && post.authorId !== user.id) {
-          ChurchDataStore.addNotification({
-            id: `rx-notif-${postId}-${user.id}`,
-            userId: post.authorId,
-            type: 'reaction',
-            title: `${user.name} reacted to your post`,
-            message: `${user.name} reacted with ${reactionType} on: "${(post.content || '').slice(0, 45)}..."`,
-            linkRoute: 'feed',
-            createdAt: new Date().toISOString()
-          });
+      if (isNewReaction && post && post.authorId && post.authorId !== user.id) {
+        ChurchDataStore.addNotification({
+          id: `rx-notif-${postId}-${user.id}`,
+          userId: post.authorId,
+          type: 'reaction',
+          title: `${user.name} reacted to your post`,
+          message: `${user.name} reacted (${normalizedType}) on: "${(post.content || '').slice(0, 45)}..."`,
+          linkRoute: 'feed',
+          createdAt: new Date().toISOString()
+        });
 
-          // Dispatch Web Push notification
-          PushNotificationService.notifyFeedReaction(
-            post.authorId,
-            user.name,
-            reactionType,
-            post.content || '',
-            postId
-          );
-        }
+        PushNotificationService.notifyFeedReaction(
+          post.authorId,
+          user.name,
+          normalizedType,
+          post.content || '',
+          postId
+        );
       }
     }
 
@@ -1291,11 +1776,9 @@ export class ChurchFeedStore {
     let prayed = false;
 
     if (hasPrayed) {
-      // Toggle OFF
       prayedUserIds = prayedUserIds.filter(id => id !== user.id);
       prayed = false;
     } else {
-      // Toggle ON
       prayedUserIds.push(user.id);
       prayed = true;
     }
@@ -1303,11 +1786,12 @@ export class ChurchFeedStore {
     post.prayedUserIds = prayedUserIds;
     post.prayerCount = prayedUserIds.length;
     this.save(KEY_FEED_POSTS, posts);
+    this.invalidateCache();
 
     if (supabase) {
       supabase.from('church_community_posts').update({
         likes_count: post.prayerCount
-      }).eq('id', postId).then();
+      }).eq('id', postId).then(() => {});
     }
 
     this.broadcastFeedEvent('feed_prayer_update', {
@@ -1318,7 +1802,6 @@ export class ChurchFeedStore {
       prayed
     });
 
-    // Notify author if another member is praying for them
     if (prayed && post.authorId && post.authorId !== user.id) {
       ChurchDataStore.addNotification({
         id: `pray-notif-${postId}-${user.id}`,
@@ -1330,7 +1813,6 @@ export class ChurchFeedStore {
         createdAt: new Date().toISOString()
       });
 
-      // Dispatch Web Push notification
       PushNotificationService.notifyPrayerResponse(
         post.authorId,
         user.name,
@@ -1360,12 +1842,12 @@ export class ChurchFeedStore {
       post.praiseNote = praiseNote.trim();
     }
     this.save(KEY_FEED_POSTS, posts);
+    this.invalidateCache();
 
     if (supabase) {
-      const ansPrefix = `[PRAYER:${post.prayerAudience || 'community'}${post.targetGroupId ? `:${post.targetGroupId}` : ''}][ANSWERED:${encodeURIComponent(post.praiseNote || '')}] `;
       supabase.from('church_community_posts').update({
-        content: ansPrefix + post.content
-      }).eq('id', postId).then();
+        content: encodeFeedContent(post)
+      }).eq('id', postId).then(() => {});
     }
 
     this.broadcastFeedEvent('feed_prayer_answered', {
@@ -1375,7 +1857,6 @@ export class ChurchFeedStore {
       praiseNote: post.praiseNote
     });
 
-    // Notify believers who prayed for this request
     if (Array.isArray(post.prayedUserIds)) {
       post.prayedUserIds.forEach(prayingUserId => {
         if (prayingUserId !== user.id) {
@@ -1389,7 +1870,6 @@ export class ChurchFeedStore {
             createdAt: new Date().toISOString()
           });
 
-          // Dispatch Web Push notification
           PushNotificationService.notifyPrayerAnswered(
             prayingUserId,
             post.authorName,
@@ -1427,42 +1907,45 @@ export class ChurchFeedStore {
       userRole: user.roleTitle || 'Church Member',
       parentCommentId: parentCommentId || null,
       content: content.trim(),
+      reactions: {},
       createdAt: new Date().toISOString()
     };
 
     allComments.push(newComment);
     this.save(KEY_COMMENTS, allComments);
 
-    // Update post comments count in raw posts
-    post.commentsCount = (post.commentsCount || 0) + 1;
+    post.commentsCount = allComments.filter(c => c.postId === postId).length;
     this.save(KEY_FEED_POSTS, posts);
+    this.invalidateCache();
 
     if (supabase) {
       const fullContent = (parentCommentId ? `[PARENT:${parentCommentId}] ` : '') + newComment.content;
+      const safeAvatar = user.avatar?.startsWith('data:') ? '/icons/church-logo.png' : (user.avatar || '/icons/church-logo.png');
       supabase.from('church_chat_messages').insert({
         id: newComment.id,
         room_id: 'post_comments_' + postId,
         sender_id: user.id,
         sender_name: user.name,
-        sender_avatar: user.avatar || '/icons/church-logo.png',
+        sender_avatar: safeAvatar,
         sender_role: user.roleTitle || 'Church Member',
         content: fullContent,
+        reactions: {},
         created_at: newComment.createdAt,
         is_delivered: true
-      }).then();
+      }).then(() => {});
 
-      supabase.from('church_community_posts').update({
-        comments_count: post.commentsCount
-      }).eq('id', postId).then();
+      if (post.postType !== 'announcement') {
+        supabase.from('church_community_posts').update({
+          comments_count: post.commentsCount
+        }).eq('id', postId).then(() => {});
+      }
     }
 
-    // Broadcast to all other accounts in real time
     this.broadcastFeedEvent('new_feed_comment', {
       postId,
       comment: newComment
     });
 
-    // 1. If replying to a parent comment, notify parent comment author
     const parentComment = parentCommentId ? allComments.find(c => c.id === parentCommentId) : null;
     if (parentComment && parentComment.userId !== user.id) {
       ChurchDataStore.addNotification({
@@ -1483,7 +1966,6 @@ export class ChurchFeedStore {
       );
     }
 
-    // 2. Notify post author if another member commented (and not already notified as parent author)
     if (post.authorId && post.authorId !== user.id && post.authorId !== parentComment?.userId) {
       ChurchDataStore.addNotification({
         id: `comm-notif-${newComment.id}`,
@@ -1503,7 +1985,6 @@ export class ChurchFeedStore {
       );
     }
 
-    // 3. Check for @mentions in comment
     const commentMentions = (newComment.content || '').match(/@([a-zA-Z0-9_.-]+)/g);
     if (commentMentions) {
       const allUsers = ChurchDataStore.getUsers();
@@ -1542,12 +2023,13 @@ export class ChurchFeedStore {
     comment.content = newContent.trim();
     comment.updatedAt = new Date().toISOString();
     this.save(KEY_COMMENTS, allComments);
+    this.invalidateCache();
 
     if (supabase) {
       const fullContent = (comment.parentCommentId ? `[PARENT:${comment.parentCommentId}] ` : '') + comment.content;
       supabase.from('church_chat_messages').update({
         content: fullContent
-      }).eq('id', commentId).then();
+      }).eq('id', commentId).then(() => {});
     }
 
     this.broadcastFeedEvent('feed_comment_edit', {
@@ -1570,23 +2052,24 @@ export class ChurchFeedStore {
     }
 
     const postId = comment.postId;
-    // Also remove any nested child replies
+    const childIds = allComments.filter(c => c.parentCommentId === commentId).map(c => c.id);
     const filtered = allComments.filter(c => c.id !== commentId && c.parentCommentId !== commentId);
     this.save(KEY_COMMENTS, filtered);
 
     const posts = this.getRawPosts();
     const post = posts.find(p => p.id === postId);
-    if (post && post.commentsCount && post.commentsCount > 0) {
-      post.commentsCount -= 1;
+    if (post) {
+      post.commentsCount = filtered.filter(c => c.postId === postId).length;
       this.save(KEY_FEED_POSTS, posts);
     }
+    this.invalidateCache();
 
     if (supabase) {
-      supabase.from('church_chat_messages').delete().eq('id', commentId).then();
-      if (post) {
+      supabase.from('church_chat_messages').delete().in('id', [commentId, ...childIds]).then(() => {});
+      if (post && post.postType !== 'announcement') {
         supabase.from('church_community_posts').update({
           comments_count: post.commentsCount || 0
-        }).eq('id', postId).then();
+        }).eq('id', postId).then(() => {});
       }
     }
 
@@ -1601,8 +2084,9 @@ export class ChurchFeedStore {
   static toggleCommentReaction(
     commentId: string, 
     user: UserProfile, 
-    reactionType: FeedReactionType = 'pray'
+    reactionType: FeedReactionType = 'like'
   ): boolean {
+    const normalized = normalizeReactionType(reactionType);
     const allComments = this.getRawComments();
     const comment = allComments.find(c => c.id === commentId);
     if (!comment) return false;
@@ -1611,31 +2095,166 @@ export class ChurchFeedStore {
       comment.reactions = {};
     }
 
-    const currentReaction = comment.reactions[user.id];
-    if (currentReaction === reactionType) {
+    const currentReaction = comment.reactions[user.id]
+      ? normalizeReactionType(comment.reactions[user.id])
+      : null;
+
+    if (currentReaction === normalized) {
       delete comment.reactions[user.id];
     } else {
-      comment.reactions[user.id] = reactionType;
+      comment.reactions[user.id] = normalized;
     }
 
-    // Recalculate reactionCounts
-    const counts: Record<FeedReactionType, number> = {
-      like: 0,
-      love: 0,
-      care: 0,
-      celebrate: 0,
-      pray: 0
-    };
+    const counts = createEmptyReactionCounts();
     for (const r of Object.values(comment.reactions)) {
-      if (counts[r] !== undefined) {
-        counts[r]++;
-      }
+      const norm = normalizeReactionType(r);
+      counts[norm] = (counts[norm] || 0) + 1;
     }
     comment.reactionCounts = counts;
     comment.userReaction = comment.reactions[user.id] || null;
 
     this.save(KEY_COMMENTS, allComments);
+    this.invalidateCache();
+
+    if (supabase) {
+      supabase.from('church_chat_messages').update({
+        reactions: comment.reactions
+      }).eq('id', commentId).then(() => {});
+    }
+
+    this.broadcastFeedEvent('feed_comment_reaction', {
+      postId: comment.postId,
+      commentId,
+      reactions: comment.reactions
+    });
+
     return true;
+  }
+
+  // --- SHARING POSTS TO FELLOWSHIP CONVERSATIONS & FEED ---
+  static buildSharedPostSummary(post: FeedPost): SharedPostSummary {
+    return {
+      postId: post.id,
+      authorId: post.authorId,
+      authorName: post.authorName,
+      authorAvatar: post.authorAvatar?.startsWith('data:') ? '/icons/church-logo.png' : post.authorAvatar,
+      content: post.announcementTitle ? `${post.announcementTitle}\n${post.content}` : post.content,
+      imageUrl: post.imageUrls?.[0]?.startsWith('data:') && post.imageUrls[0].length > 30000
+        ? undefined
+        : post.imageUrls?.[0],
+      videoUrl: post.videoUrl?.startsWith('data:') ? undefined : post.videoUrl,
+      createdAt: post.createdAt,
+      postType: post.postType,
+      category: post.category
+    };
+  }
+
+  static async sharePostToFellowshipConversation(params: {
+    post: FeedPost;
+    sender: UserProfile;
+    roomId?: string;
+    roomTitle?: string;
+    recipientUser?: UserProfile;
+    optionalMessage?: string;
+  }): Promise<{ roomId: string }> {
+    const { post, sender, recipientUser, optionalMessage } = params;
+
+    // Enforce post privacy
+    if (post.audience === 'private' || post.prayerAudience === 'private') {
+      throw new Error('Private posts cannot be shared outside their private audience.');
+    }
+
+    let targetRoomId = params.roomId || 'fellowship';
+    if (recipientUser) {
+      const sortedIds = [sender.id, recipientUser.id].sort();
+      targetRoomId = `dm_${sortedIds.join('_')}`;
+      await ChurchDataStore.createChatRoomInCloud({
+        id: targetRoomId,
+        title: `${sender.name} & ${recipientUser.name}`,
+        type: 'direct',
+        symbol: JSON.stringify({ members: sortedIds }),
+        avatar: recipientUser.avatar || '/icons/church-logo.png',
+        createdBy: sender.id
+      });
+    }
+
+    const summary = this.buildSharedPostSummary(post);
+    const encodedSummary = encodeURIComponent(JSON.stringify(summary));
+    const note = (optionalMessage || '').trim();
+    const messageContent = `[SHARED_POST:${encodedSummary}]${note ? ` ${note}` : ''}`;
+
+    const newMsgId = `msg-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
+    const timeString = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+
+    // Save to DB + local chat store
+    await ChurchDataStore.sendChatMessageToCloud({
+      id: newMsgId,
+      roomId: targetRoomId,
+      senderId: sender.id,
+      senderName: sender.name,
+      senderAvatar: sender.avatar || '/icons/church-logo.png',
+      senderRole: sender.roleTitle || 'Church Member',
+      content: messageContent,
+      reactions: []
+    });
+
+    // Broadcast to live Fellowship chat channel
+    if (supabase) {
+      try {
+        const chatHub = supabase.channel('bjc-community-chat-hub', {
+          config: { broadcast: { self: false } }
+        });
+        chatHub.subscribe((status: string) => {
+          if (status === 'SUBSCRIBED') {
+            chatHub.send({
+              type: 'broadcast',
+              event: 'new_chat_message',
+              payload: {
+                roomId: targetRoomId,
+                targetUserId: recipientUser?.id,
+                message: {
+                  id: newMsgId,
+                  senderId: sender.id,
+                  senderName: sender.name,
+                  senderAvatar: sender.avatar || '/icons/church-logo.png',
+                  senderRole: sender.roleTitle || 'Church Member',
+                  isMe: false,
+                  content: messageContent,
+                  timestamp: timeString,
+                  isDelivered: true,
+                  reactions: []
+                }
+              }
+            });
+            setTimeout(() => {
+              try { supabase?.removeChannel(chatHub); } catch {}
+            }, 800);
+          }
+        });
+      } catch {}
+    }
+
+    // Notifications
+    const previewSnippet = `Shared a post from ${post.authorName}${note ? `: ${note}` : ''}`;
+    if (recipientUser) {
+      PushNotificationService.notifyDirectMessage(
+        recipientUser.id,
+        sender.name,
+        previewSnippet,
+        targetRoomId
+      );
+    } else {
+      const users = ChurchDataStore.getUsers().filter(u => u.id !== sender.id).slice(0, 30).map(u => u.id);
+      PushNotificationService.notifyGroupMessage(
+        users,
+        sender.name,
+        params.roomTitle || 'Sanctuary Fellowship',
+        previewSnippet,
+        targetRoomId
+      );
+    }
+
+    return { roomId: targetRoomId };
   }
 
   // --- REPORTING SYSTEM ---
@@ -1673,7 +2292,7 @@ export class ChurchFeedStore {
         reason_text: newReport.reasonText,
         status: newReport.status,
         created_at: newReport.createdAt
-      }).then();
+      }).then(() => {});
     }
 
     return newReport;
@@ -1689,7 +2308,7 @@ export class ChurchFeedStore {
     this.save(KEY_REPORTS, reports);
 
     if (supabase) {
-      supabase.from('church_post_reports').update({ status }).eq('id', reportId).then();
+      supabase.from('church_post_reports').update({ status }).eq('id', reportId).then(() => {});
     }
 
     return true;
@@ -1716,7 +2335,7 @@ export class ChurchFeedStore {
         target_type: newLog.targetType,
         reason: newLog.reason,
         created_at: newLog.createdAt
-      }).then();
+      }).then(() => {});
     }
   }
 }
