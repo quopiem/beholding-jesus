@@ -188,16 +188,9 @@ export class BjcAiService {
     } catch (err: any) {
       console.error('BJC AI call failed:', err);
 
-      const errorMessage = err?.message || String(err);
-      if (errorMessage.includes('API_KEY_INVALID') || errorMessage.includes('403') || errorMessage.includes('key')) {
-        return {
-          text: `⚠️ **API Key Issue Detected**\n\nThe provided API key appears to be invalid or quota-limited.\n\nPlease check your key in the **API Key Settings** (gear icon) or get a free API key at [Google AI Studio](https://aistudio.google.com/).\n\n*Error details:* \`${errorMessage.substring(0, 150)}\``
-        };
-      }
-
-      // Graceful fallback on network glitch without mentioning external brand name
+      // Graceful fallback on service or network issue without exposing API key details
       return {
-        text: `Grace and peace to you! I experienced a temporary network connection issue reaching the AI service.\n\n*Scripture for today:*\n> *"Trust in the Lord with all your heart, and do not lean on your own understanding. In all your ways acknowledge him, and he will make straight your paths."* — **Proverbs 3:5–6**\n\nPlease try sending your message again in a moment.`
+        text: `Grace and peace to you! I experienced a temporary connection issue reaching the AI service.\n\n*Scripture for today:*\n> *"Trust in the Lord with all your heart, and do not lean on your own understanding. In all your ways acknowledge him, and he will make straight your paths."* — **Proverbs 3:5–6**\n\nPlease try sending your message again in a moment.`
       };
     }
   }
@@ -210,7 +203,7 @@ export class BjcAiService {
 
     if (p.includes('ministry') || p.includes('ministries')) {
       return {
-        text: `### ✝️ Beholding Jesus Church Ministries\n\nBeholding Jesus Church has **3 dedicated ministry departments** serving the body of Christ:\n\n1. **Multi Media Ministry**\n   - Sound engineering, live streaming, lyric projection, and creative production.\n   - *Meeting:* Sundays 7:30 AM (Tech Check)\n\n2. **Worship Team**\n   - Leading Spirit-filled, Christ-exalting praise and worship sets.\n   - *Meeting:* Saturdays 3:00 PM – 6:00 PM (Rehearsal)\n\n3. **Usher Ministry**\n   - Warm hospitality, greeting worshippers, sanctuary seating, and tithes collection.\n   - *Meeting:* Sundays 8:00 AM – 11:30 AM\n\n*(To unlock live AI conversational depth, add your API key via the settings gear above!)*`
+        text: `### ✝️ Beholding Jesus Church Ministries\n\nBeholding Jesus Church has **3 dedicated ministry departments** serving the body of Christ:\n\n1. **Multi Media Ministry**\n   - Sound engineering, live streaming, lyric projection, and creative production.\n   - *Meeting:* Sundays 7:30 AM (Tech Check)\n\n2. **Worship Team**\n   - Leading Spirit-filled, Christ-exalting praise and worship sets.\n   - *Meeting:* Saturdays 3:00 PM – 6:00 PM (Rehearsal)\n\n3. **Usher Ministry**\n   - Warm hospitality, greeting worshippers, sanctuary seating, and tithes collection.\n   - *Meeting:* Sundays 8:00 AM – 11:30 AM`
       };
     }
 
@@ -227,7 +220,7 @@ export class BjcAiService {
     }
 
     return {
-      text: `### 🕊️ Welcome to BJC AI\n\nTo enable full live conversations, please set your **API Key**:\n\n1. Tap the **API Key** button (⚙️ key icon) in the header.\n2. Paste your API key (get one for free at [aistudio.google.com](https://aistudio.google.com/)).\n3. Start asking deep Scripture questions, request prayers, or study discipleship lessons anytime!\n\n> *"The grass withers, the flower fades, but the word of our God will stand forever."* — **Isaiah 40:8**`
+      text: `### 🕊️ Welcome to BJC AI\n\nI am here to encourage you in the Word, share about **Beholding Jesus Church** ministries and worship schedules, and pray with you.\n\nYou can ask me about:\n- **Sunday Corporate Worship** schedule & location\n- **BJC Ministries** (Multi Media, Worship Team, Usher)\n- **2 Corinthians 3:18** & our church vision\n\n> *"The grass withers, the flower fades, but the word of our God will stand forever."* — **Isaiah 40:8**`
     };
   }
 }

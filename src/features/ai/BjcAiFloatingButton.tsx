@@ -1,7 +1,7 @@
 import React, { useState, useRef, useEffect } from 'react';
 import { createPortal } from 'react-dom';
 import { 
-  Sparkles, X, Maximize2, Send, Bot, Copy, Check, Key, BookOpen, Heart, Trash2, Move 
+  Sparkles, X, Maximize2, Send, Bot, Copy, Check, BookOpen, Heart, Trash2, Move 
 } from 'lucide-react';
 import { BjcAiService, BjcAiMessage } from '../../services/bjcAiService';
 
@@ -24,7 +24,6 @@ export const BjcAiFloatingButton: React.FC<BjcAiFloatingButtonProps> = ({
   const [inputText, setInputText] = useState('');
   const [isLoading, setIsLoading] = useState(false);
   const [copiedId, setCopiedId] = useState<string | null>(null);
-  const [hasApiKey, setHasApiKey] = useState(() => BjcAiService.hasApiKey());
   const [bibleContext, setBibleContext] = useState<{
     bookName: string;
     bookId?: string;
@@ -105,12 +104,6 @@ export const BjcAiFloatingButton: React.FC<BjcAiFloatingButtonProps> = ({
       messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
     }
   }, [isOpen, messages, isLoading]);
-
-  useEffect(() => {
-    const handleKey = () => setHasApiKey(BjcAiService.hasApiKey());
-    window.addEventListener('bjc_gemini_key_change', handleKey);
-    return () => window.removeEventListener('bjc_gemini_key_change', handleKey);
-  }, []);
 
   useEffect(() => {
     const handleChat = (e: any) => {

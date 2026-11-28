@@ -1,10 +1,8 @@
 import React, { useState, useRef, useEffect, useCallback } from 'react';
 import {
   Sparkles,
-  Key,
   Copy,
   Check,
-  Info,
   Trash2,
   BookOpen,
   Heart,
@@ -65,12 +63,6 @@ export const BjcAiView: React.FC<BjcAiViewProps> = ({ onNavigate }) => {
   const [isListening, setIsListening] = useState(false);
   const [micHint, setMicHint] = useState<string | null>(null);
   const [showScrollToBottom, setShowScrollToBottom] = useState(false);
-
-  // API Key Settings Modal
-  const [isKeyModalOpen, setIsKeyModalOpen] = useState(false);
-  const [apiKeyInput, setApiKeyInput] = useState(() => BjcAiService.getApiKey());
-  const [hasApiKey, setHasApiKey] = useState(() => BjcAiService.hasApiKey());
-  const [keySavedFeedback, setKeySavedFeedback] = useState(false);
 
   // Mobile Visual Viewport binding so fixed header & bottom composer respond cleanly to soft keyboard
   const [mobileViewportStyle, setMobileViewportStyle] = useState<React.CSSProperties>({});
@@ -155,19 +147,13 @@ export const BjcAiView: React.FC<BjcAiViewProps> = ({ onNavigate }) => {
     }
   }, [messages, isLoading, scrollToBottom]);
 
-  // Keep API key and cross-widget history synchronized
+  // Keep cross-widget history synchronized
   useEffect(() => {
-    const handleKeyChange = () => {
-      setHasApiKey(BjcAiService.hasApiKey());
-      setApiKeyInput(BjcAiService.getApiKey());
-    };
     const handleHistorySync = () => {
       setMessages(BjcAiService.getHistory());
     };
-    window.addEventListener('bjc_gemini_key_change', handleKeyChange);
     window.addEventListener('storage', handleHistorySync);
     return () => {
-      window.removeEventListener('bjc_gemini_key_change', handleKeyChange);
       window.removeEventListener('storage', handleHistorySync);
     };
   }, []);
@@ -236,7 +222,7 @@ export const BjcAiView: React.FC<BjcAiViewProps> = ({ onNavigate }) => {
         id: `ai-err-${Date.now()}`,
         sender: 'assistant',
         content:
-          'I encountered an unexpected issue while generating a response. Please check your API key or try again.',
+          'I encountered an unexpected issue while generating a response. Please try again in a moment.',
         timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
       };
       setMessages((prev) => [...prev, errorMsg]);
@@ -258,16 +244,6 @@ export const BjcAiView: React.FC<BjcAiViewProps> = ({ onNavigate }) => {
     navigator.clipboard.writeText(text);
     setCopiedId(id);
     setTimeout(() => setCopiedId(null), 2000);
-  };
-
-  const handleSaveApiKey = (e: React.FormEvent) => {
-    e.preventDefault();
-    BjcAiService.setApiKey(apiKeyInput.trim());
-    setKeySavedFeedback(true);
-    setTimeout(() => {
-      setKeySavedFeedback(false);
-      setIsKeyModalOpen(false);
-    }, 1200);
   };
 
   const handleFileAttachment = (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -584,22 +560,8 @@ export const BjcAiView: React.FC<BjcAiViewProps> = ({ onNavigate }) => {
             </div>
           </div>
 
-          {/* Right Controls: API Key Status + New Chat / Clear */}
+          {/* Right Controls: New Chat / Clear */}
           <div className="flex items-center gap-1.5 shrink-0">
-            <button
-              type="button"
-              onClick={() => setIsKeyModalOpen(true)}
-              className={`px-3 py-1.5 rounded-full text-xs font-semibold flex items-center gap-1.5 transition border cursor-pointer ${
-                hasApiKey
-                  ? 'bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 border-emerald-500/30 hover:bg-emerald-500/20'
-                  : 'bg-amber-500/15 text-amber-700 dark:text-amber-300 border-amber-500/40 hover:bg-amber-500/25'
-              }`}
-              title="Configure AI API Key"
-            >
-              <Key className="w-3.5 h-3.5" />
-              <span className="hidden xs:inline sm:inline">{hasApiKey ? 'AI Active' : 'API Key'}</span>
-            </button>
-
             <button
               type="button"
               onClick={handleClearHistory}
@@ -888,106 +850,6 @@ export const BjcAiView: React.FC<BjcAiViewProps> = ({ onNavigate }) => {
           </form>
         </div>
       </div>
-
-      {/* ============================================================== */}
-      {/* 4. GEMINI API KEY CONFIGURATION MODAL                          */}
-      {/* ============================================================== */}
-      {isKeyModalOpen && (
-        <div className="fixed inset-0 z-50 bg-slate-950/75 backdrop-blur-sm flex items-center justify-center p-4">
-          <div className="w-full max-w-md bg-white dark:bg-[#16181F] rounded-3xl shadow-elevated border border-slate-200 dark:border-white/10 p-6 space-y-4">
-            <div className="flex items-center justify-between pb-3 border-b border-slate-100 dark:border-white/10">
-              <div className="flex items-center gap-2.5">
-                <div className="w-8 h-8 rounded-xl bg-gold/20 text-[#C5A46D] flex items-center justify-center">
-                  <Key className="w-4 h-4" />
-                </div>
-                <div>
-                  <h3 className="font-sans font-bold text-base text-slate-900 dark:text-white">
-                    BJC AI API Key
-                  </h3>
-                  <p className="text-xs text-slate-400">
-                    Powers live biblical exegesis and discipleship guidance
-                  </p>
-                </div>
-              </div>
-              <button
-                type="button"
-                onClick={() => setIsKeyModalOpen(false)}
-                className="p-1 rounded-full text-slate-400 hover:text-slate-600 dark:hover:text-white"
-              >
-                <X className="w-5 h-5" />
-              </button>
-            </div>
-
-            <form onSubmit={handleSaveApiKey} className="space-y-4">
-              <div>
-                <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
-                  API Key
-                </label>
-                <input
-                  type="password"
-                  placeholder="AIzaSy..."
-                  value={apiKeyInput}
-                  onChange={(e) => setApiKeyInput(e.target.value)}
-                  className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 dark:border-white/10 bg-slate-50 dark:bg-black/40 text-sm font-mono text-slate-900 dark:text-white outline-none focus:ring-2 focus:ring-gold/40"
-                />
-                <p className="text-xs text-slate-500 mt-1.5 flex items-center gap-1">
-                  <Info className="w-3.5 h-3.5 text-gold shrink-0" />
-                  <span>Stored securely in your local browser storage.</span>
-                </p>
-              </div>
-
-              <div className="p-3 rounded-2xl bg-slate-50 dark:bg-white/[0.04] border border-slate-100 dark:border-white/10 text-xs text-slate-600 dark:text-slate-300 space-y-2">
-                <div className="font-semibold text-slate-800 dark:text-slate-200 flex items-center gap-1.5">
-                  <Sparkles className="w-3.5 h-3.5 text-[#C5A46D]" />
-                  <span>How to get a Free API Key:</span>
-                </div>
-                <ol className="list-decimal pl-4 space-y-1 text-xs text-slate-500 dark:text-slate-400">
-                  <li>
-                    Visit Google AI Studio at{' '}
-                    <a
-                      href="https://aistudio.google.com/"
-                      target="_blank"
-                      rel="noreferrer"
-                      className="text-gold font-bold underline"
-                    >
-                      aistudio.google.com
-                    </a>
-                    .
-                  </li>
-                  <li>Sign in with your Google Account.</li>
-                  <li>
-                    Click <strong>Create API Key</strong> and copy your key.
-                  </li>
-                  <li>Paste your key above to activate live BJC AI intelligence!</li>
-                </ol>
-              </div>
-
-              {keySavedFeedback && (
-                <div className="p-2.5 rounded-xl bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-300 text-xs font-semibold flex items-center gap-2 border border-emerald-200 dark:border-emerald-800">
-                  <Check className="w-4 h-4 text-emerald-500" />
-                  <span>API Key saved successfully! BJC AI is ready.</span>
-                </div>
-              )}
-
-              <div className="flex items-center justify-end gap-2 pt-2">
-                <button
-                  type="button"
-                  onClick={() => setIsKeyModalOpen(false)}
-                  className="px-4 py-2 rounded-xl text-xs font-semibold text-slate-500 hover:bg-slate-100 dark:hover:bg-white/10"
-                >
-                  Cancel
-                </button>
-                <button
-                  type="submit"
-                  className="px-5 py-2 rounded-xl text-xs font-bold bg-[#2563EB] text-white hover:bg-[#1D4ED8] shadow-soft"
-                >
-                  Save API Key
-                </button>
-              </div>
-            </form>
-          </div>
-        </div>
-      )}
     </div>
   );
 };
