@@ -235,7 +235,7 @@ export function App() {
         )}
 
         {visitedTabs.has('bible') && (
-          <div style={{ display: currentTab === 'bible' ? 'block' : 'none' }}>
+          <div className="h-full" style={{ display: currentTab === 'bible' ? 'block' : 'none' }}>
             <BibleView 
               onNavigate={setCurrentTab} 
               initialBookId={bibleTarget?.bookId}
@@ -246,7 +246,7 @@ export function App() {
         )}
 
         {visitedTabs.has('stories') && (
-          <div style={{ display: currentTab === 'stories' ? 'block' : 'none' }}>
+          <div className="h-full" style={{ display: currentTab === 'stories' ? 'block' : 'none' }}>
             <BibleStoriesView 
               onNavigate={setCurrentTab} 
               onOpenInFullBible={(bookId, chapter) => {
@@ -258,7 +258,7 @@ export function App() {
         )}
 
         {(visitedTabs.has('fellowship') || visitedTabs.has('messages') || visitedTabs.has('community')) && (
-          <div style={{ display: (currentTab === 'fellowship' || currentTab === 'messages' || currentTab === 'community') ? 'block' : 'none' }}>
+          <div className="h-full" style={{ display: (currentTab === 'fellowship' || currentTab === 'messages' || currentTab === 'community') ? 'block' : 'none' }}>
             <CommunityView 
               currentUser={currentUser} 
               initialFilter={currentTab === 'fellowship' ? 'groups' : currentTab === 'messages' ? 'direct' : 'all'}

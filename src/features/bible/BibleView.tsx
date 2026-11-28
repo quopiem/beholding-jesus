@@ -113,6 +113,23 @@ export const BibleView: React.FC<BibleViewProps> = ({
   const [isAiNoteSaved, setIsAiNoteSaved] = useState<boolean>(false);
   const [aiActiveVerse, setAiActiveVerse] = useState<BibleVerse | null>(null);
   const aiChatEndRef = useRef<HTMLDivElement>(null);
+  const bibleScrollRef = useRef<HTMLDivElement>(null);
+  const lastBibleScrollYRef = useRef<number>(0);
+
+  const handleBibleScroll = () => {
+    const el = bibleScrollRef.current;
+    if (!el) return;
+    const currentY = el.scrollTop;
+    const diff = currentY - lastBibleScrollYRef.current;
+    if (currentY < 50) {
+      window.dispatchEvent(new CustomEvent('bjc_scroll_direction', { detail: { visible: true } }));
+    } else if (diff > 10) {
+      window.dispatchEvent(new CustomEvent('bjc_scroll_direction', { detail: { visible: false } }));
+    } else if (diff < -10) {
+      window.dispatchEvent(new CustomEvent('bjc_scroll_direction', { detail: { visible: true } }));
+    }
+    lastBibleScrollYRef.current = currentY;
+  };
 
   // -------------------------------------------------------------
   // AUDIO BIBLE READER (Matches "🎧" Headphones Icon)
@@ -266,6 +283,7 @@ export const BibleView: React.FC<BibleViewProps> = ({
         setCurrentChapter(prevBook.chaptersCount);
       }
     }
+    bibleScrollRef.current?.scrollTo({ top: 0, behavior: 'smooth' });
     window.scrollTo({ top: 0, behavior: 'smooth' });
     window.dispatchEvent(new CustomEvent('bjc_scroll_top', { detail: { behavior: 'smooth' } }));
   };
@@ -281,6 +299,7 @@ export const BibleView: React.FC<BibleViewProps> = ({
         setCurrentChapter(1);
       }
     }
+    bibleScrollRef.current?.scrollTo({ top: 0, behavior: 'smooth' });
     window.scrollTo({ top: 0, behavior: 'smooth' });
     window.dispatchEvent(new CustomEvent('bjc_scroll_top', { detail: { behavior: 'smooth' } }));
   };
@@ -784,16 +803,16 @@ Please answer pastorally and expositorily, grounded in Scripture.`;
   }, [verses, chapterKey, paragraphBreaks]);
 
   return (
-    <div className={`w-full min-h-full select-text transition-colors duration-200 ${
+    <div className={`w-full h-full flex flex-col overflow-hidden select-text transition-colors duration-200 ${
       isExpanded 
-        ? 'fixed inset-0 z-50 overflow-y-auto ' + themeStyles[readingTheme]
-        : 'w-full ' + themeStyles[readingTheme]
+        ? 'fixed inset-0 z-50 ' + themeStyles[readingTheme]
+        : themeStyles[readingTheme]
     }`}>
 
       {/* ============================================================== */}
-      {/* 1. TOP HEADER BAR (Exact Match to YouVersion Reference Image)  */}
+      {/* 1. FIXED BIBLE HEADER BAR (Directly below mobile status bar)   */}
       {/* ============================================================== */}
-      <header className={`sticky top-0 z-30 w-full backdrop-blur-md px-4 sm:px-6 py-3 flex items-center justify-between ${themeTopBar[readingTheme]}`}>
+      <header id="bjc-bible-header" className={`shrink-0 z-30 w-full backdrop-blur-md pt-[max(env(safe-area-inset-top),10px)] px-4 sm:px-6 pb-3 flex items-center justify-between ${themeTopBar[readingTheme]}`}>
         
         {/* Left: Two Separate Capsule Pills [ Joshua 10 ] [ NLT ] */}
         <div className="flex items-center gap-2">
@@ -1033,9 +1052,15 @@ Please answer pastorally and expositorily, grounded in Scripture.`;
       </header>
 
       {/* ============================================================== */}
-      {/* 2. MAIN READING CANVAS (Clean, Full Screen, Paragraph Flow)   */}
+      {/* 2. INDEPENDENT SCROLLING SCRIPTURE CANVAS                      */}
       {/* ============================================================== */}
-      <div className="w-full px-4 sm:px-6 pt-3 sm:pt-5 pb-44 select-text">
+      <div
+        id="bjc-bible-scroll"
+        ref={bibleScrollRef}
+        onScroll={handleBibleScroll}
+        className="flex-1 min-h-0 overflow-y-auto overscroll-y-contain w-full px-4 sm:px-6 pt-3 sm:pt-5 pb-44 select-text"
+        style={{ WebkitOverflowScrolling: 'touch' }}
+      >
         <div className="max-w-[620px] mx-auto">
           {viewMode === 'single' ? (
             verses.length === 0 ? (
@@ -1143,7 +1168,7 @@ Please answer pastorally and expositorily, grounded in Scripture.`;
               className="grid grid-cols-1 md:grid-cols-2 gap-6 pt-4 font-serif text-sm animate-in fade-in duration-200"
             >
               <div className="space-y-4 border-r border-neutral-800/40 pr-4">
-                <div className={`sticky top-14 px-3 py-1 rounded-lg text-xs font-bold inline-block ${
+                <div className={`sticky top-0 px-3 py-1 rounded-lg text-xs font-bold inline-block ${
                   readingTheme === 'sepia' || readingTheme === 'light'
                     ? 'bg-black/10 text-stone-800'
                     : 'bg-neutral-900/80 text-gold'
@@ -1164,7 +1189,7 @@ Please answer pastorally and expositorily, grounded in Scripture.`;
               </div>
 
               <div className="space-y-4 pl-2">
-                <div className={`sticky top-14 px-3 py-1 rounded-lg text-xs font-bold inline-block ${
+                <div className={`sticky top-0 px-3 py-1 rounded-lg text-xs font-bold inline-block ${
                   readingTheme === 'sepia' || readingTheme === 'light'
                     ? 'bg-black/10 text-stone-800'
                     : 'bg-neutral-900/80 text-neutral-300'

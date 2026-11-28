@@ -655,25 +655,25 @@ export const CommunityView: React.FC<CommunityViewProps> = ({
       const isMobile = window.innerWidth < 768;
       if (isMobile && mobileActiveView === 'chat') {
         const vv = window.visualViewport;
-        const headerHeight = window.innerWidth >= 640 ? 64 : 56;
         if (vv) {
-          // Precisely pin conversation viewport underneath fixed GlobalHeader and above virtual keyboard
+          // GlobalHeader is hidden on mobile inside an active conversation,
+          // so bind directly to the full visualViewport (moves cleanly above keyboard).
           setChatViewportStyle({
             position: 'fixed',
-            top: `${vv.offsetTop + headerHeight}px`,
+            top: `${vv.offsetTop}px`,
             left: `${vv.offsetLeft}px`,
             width: `${vv.width}px`,
-            height: `${Math.max(240, vv.height - headerHeight)}px`,
-            zIndex: 35
+            height: `${vv.height}px`,
+            zIndex: 50
           });
         } else {
           setChatViewportStyle({
             position: 'fixed',
-            top: `${headerHeight}px`,
+            top: 0,
             left: 0,
             width: '100%',
-            height: `calc(100dvh - ${headerHeight}px)`,
-            zIndex: 35
+            height: '100dvh',
+            zIndex: 50
           });
         }
       } else {
@@ -2467,7 +2467,11 @@ export const CommunityView: React.FC<CommunityViewProps> = ({
       {/* ============================================================== */}
       {/* MAIN CHAT SYSTEM LAYOUT (Maximized Screen Height & Messenger UI)*/}
       {/* ============================================================== */}
-      <div className="rounded-none md:rounded-3xl bg-white dark:bg-slate-900 border-0 md:border border-slate-200/80 dark:border-slate-800 shadow-card overflow-hidden grid grid-cols-1 md:grid-cols-12 h-[calc(100dvh-56px)] sm:h-[calc(100dvh-64px)] md:h-[calc(100dvh-84px)] min-h-[420px]">
+      <div className={`rounded-none md:rounded-3xl bg-white dark:bg-slate-900 border-0 md:border border-slate-200/80 dark:border-slate-800 shadow-card overflow-hidden grid grid-cols-1 md:grid-cols-12 ${
+        mobileActiveView === 'chat'
+          ? 'h-[100dvh] md:h-[calc(100dvh-84px)]'
+          : 'h-[calc(100dvh-56px)] sm:h-[calc(100dvh-64px)] md:h-[calc(100dvh-84px)]'
+      } min-h-[420px]`}>
         
         {/* ============================================================ */}
         {/* LEFT COLUMN: MESSENGER INBOX & STORIES                       */}
@@ -3007,12 +3011,13 @@ export const CommunityView: React.FC<CommunityViewProps> = ({
         {/* RIGHT COLUMN: MESSENGER CHAT ROOM (Exact Match to Image 2)  */}
         {/* ============================================================ */}
         <div 
+          id="bjc-fellowship-conversation"
           data-no-swipe="true"
           style={mobileActiveView === 'chat' && typeof window !== 'undefined' && window.innerWidth < 768 ? chatViewportStyle : undefined}
           className={`${
             mobileActiveView === 'list' ? 'hidden md:flex' : 'flex'
           } md:col-span-7 lg:col-span-7 xl:col-span-8 flex-col h-full min-h-0 overflow-hidden bg-white dark:bg-slate-950 ${
-            mobileActiveView === 'chat' ? 'fixed inset-x-0 top-14 sm:top-16 bottom-0 z-35 md:relative md:inset-auto md:z-auto' : ''
+            mobileActiveView === 'chat' ? 'fixed inset-0 z-50 md:relative md:inset-auto md:z-auto' : ''
           }`}
         >
           
@@ -3037,7 +3042,7 @@ export const CommunityView: React.FC<CommunityViewProps> = ({
           ) : (
             <>
           {/* Top Chat Header */}
-          <div className="shrink-0 p-3 sm:px-6 pt-[max(env(safe-area-inset-top),12px)] bg-white dark:bg-slate-900 border-b border-slate-200/80 dark:border-slate-800 flex items-center justify-between z-10">
+          <div id="bjc-fellowship-chat-header" className="shrink-0 px-3 py-2.5 sm:px-6 pt-[max(env(safe-area-inset-top),10px)] bg-white dark:bg-slate-900 border-b border-slate-200/80 dark:border-slate-800 flex items-center justify-between z-20">
             <div className="flex items-center gap-2.5 sm:gap-3 min-w-0">
               
               {/* Back button on mobile */}
@@ -3235,7 +3240,7 @@ export const CommunityView: React.FC<CommunityViewProps> = ({
           {/* ============================================================ */}
           {/* MESSAGES SCROLL FEED (Messenger Theme)                       */}
           {/* ============================================================ */}
-          <div className="flex-1 min-h-0 overflow-y-auto p-4 sm:p-6 space-y-3">
+          <div id="bjc-fellowship-chat-messages" className="flex-1 min-h-0 overflow-y-auto overscroll-y-contain p-4 sm:p-6 space-y-3" style={{ WebkitOverflowScrolling: 'touch' }}>
             
             {/* Centered Date Divider */}
             <div className="flex justify-center my-2">
@@ -3675,7 +3680,7 @@ export const CommunityView: React.FC<CommunityViewProps> = ({
           {/* ============================================================ */}
           {/* BOTTOM CHAT INPUT BAR (MESSENGER CAPSULE LAYOUT)             */}
           {/* ============================================================ */}
-          <div className="shrink-0 p-2.5 sm:p-3 sm:px-4 pb-[max(env(safe-area-inset-bottom),12px)] bg-white/95 dark:bg-[#0c121e]/95 backdrop-blur-xl border-t border-slate-200/80 dark:border-slate-800/80 relative z-20">
+          <div id="bjc-fellowship-chat-input" className="shrink-0 p-2.5 sm:p-3 sm:px-4 pb-[max(env(safe-area-inset-bottom),10px)] bg-white/95 dark:bg-[#0c121e]/95 backdrop-blur-xl border-t border-slate-200/80 dark:border-slate-800/80 relative z-20">
             
             {/* Active Quoted Reply Preview Bar */}
             {replyingTo && (
@@ -3885,7 +3890,7 @@ export const CommunityView: React.FC<CommunityViewProps> = ({
                       ? "Add a caption for this photo..."
                       : "Aa"
                   }
-                  className="flex-1 bg-transparent py-1 text-xs sm:text-sm text-slate-900 dark:text-white placeholder:text-slate-400 focus:outline-none resize-none max-h-28 overflow-y-auto leading-relaxed"
+                  className="flex-1 bg-transparent py-1 text-[16px] sm:text-sm text-slate-900 dark:text-white placeholder:text-slate-400 focus:outline-none resize-none max-h-28 overflow-y-auto leading-relaxed"
                   style={{ minHeight: '26px' }}
                 />
                 

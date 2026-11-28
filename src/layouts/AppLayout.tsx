@@ -181,6 +181,23 @@ export const AppLayout: React.FC<AppLayoutProps> = ({
     isChatViewActive
   );
   const isFullscreenAi = currentTab === 'bjc-ai';
+  const isBibleSection = currentTab === 'bible' || currentTab === 'stories';
+
+  const [isMobileViewport, setIsMobileViewport] = useState<boolean>(() =>
+    typeof window !== 'undefined' ? window.innerWidth < 768 : false
+  );
+
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const onResize = () => setIsMobileViewport(window.innerWidth < 768);
+    window.addEventListener('resize', onResize);
+    return () => window.removeEventListener('resize', onResize);
+  }, []);
+
+  const hideGlobalHeader =
+    isFullscreenAi ||
+    isBibleSection ||
+    (isInsideConversation && isMobileViewport);
 
   // Mobile Floating Navigation Visibility & Independent Viewport Lock
   const mainScrollRef = useRef<HTMLElement | null>(null);
@@ -245,11 +262,20 @@ export const AppLayout: React.FC<AppLayoutProps> = ({
       scrollEl.scrollTo({ top: 0, behavior });
     };
 
+    const handleChildScrollDir = (e: Event) => {
+      const visible = (e as CustomEvent<{ visible?: boolean }>).detail?.visible;
+      if (typeof visible === 'boolean') {
+        setIsNavVisible(visible);
+      }
+    };
+
     scrollEl.addEventListener('scroll', handleScroll, { passive: true });
     window.addEventListener('bjc_scroll_top', handleScrollTopEvent);
+    window.addEventListener('bjc_scroll_direction', handleChildScrollDir);
     return () => {
       scrollEl.removeEventListener('scroll', handleScroll);
       window.removeEventListener('bjc_scroll_top', handleScrollTopEvent);
+      window.removeEventListener('bjc_scroll_direction', handleChildScrollDir);
     };
   }, []);
 
@@ -720,8 +746,8 @@ export const AppLayout: React.FC<AppLayoutProps> = ({
       {/* ============================================================== */}
       <div className="flex-1 flex flex-col min-w-0 h-full overflow-hidden relative">
         
-        {/* Shared Fixed Global Header Bar across Feed, Fellowship, Bible (hidden when BJC AI takes full screen) */}
-        {!isFullscreenAi && (
+        {/* Shared Fixed Global Header Bar (hidden in BJC AI, Bible views, and active mobile Fellowship conversation) */}
+        {!hideGlobalHeader && (
           <GlobalHeader
             currentTab={currentTab}
             onTabChange={onTabChange}
@@ -747,7 +773,7 @@ export const AppLayout: React.FC<AppLayoutProps> = ({
         )}
 
         {/* Exact spacer reserving fixed GlobalHeader height (56px mobile / 64px sm+) */}
-        {!isFullscreenAi && <div className="h-14 sm:h-16 shrink-0" aria-hidden="true" />}
+        {!hideGlobalHeader && <div className="h-14 sm:h-16 shrink-0" aria-hidden="true" />}
 
         {/* Mobile Dropdown Drawer */}
         {isMobileMenuOpen && (
@@ -893,7 +919,7 @@ export const AppLayout: React.FC<AppLayoutProps> = ({
           </div>
         )}
 
-        {/* Independent Scrollable Main Content Viewport (Scrolls & pulls independently under GlobalHeader) */}
+        {/* Independent Scrollable Main Content Viewport */}
         <main
           id="bjc-main-scroll"
           ref={mainScrollRef}
@@ -901,11 +927,17 @@ export const AppLayout: React.FC<AppLayoutProps> = ({
           onTouchMove={handleTouchMove}
           onTouchEnd={handleTouchEnd}
           onTouchCancel={handleTouchCancel}
-          className={`flex-1 min-h-0 overflow-y-auto overflow-x-hidden overscroll-y-contain relative ${isInsideConversation ? 'pb-0' : (currentTab === 'home' || currentTab === 'feed' ? 'pb-28 md:pb-6' : 'pb-24 md:pb-0')}`}
+          className={`flex-1 min-h-0 ${
+            isFullscreenAi || isBibleSection || (isInsideConversation && isMobileViewport)
+              ? 'overflow-hidden pb-0'
+              : `overflow-y-auto overflow-x-hidden overscroll-y-contain ${
+                  currentTab === 'home' || currentTab === 'feed' ? 'pb-28 md:pb-6' : 'pb-24 md:pb-0'
+                }`
+          } relative`}
           style={{ WebkitOverflowScrolling: 'touch' }}
         >
           {/* Pull-to-Refresh Indicator tucked cleanly under the fixed header */}
-          {(pullOffset > 4 || isPullRefreshing) && (
+          {!hideGlobalHeader && (pullOffset > 4 || isPullRefreshing) && (
             <div
               className="pointer-events-none sticky top-2 z-20 flex justify-center h-0 overflow-visible"
               aria-hidden="true"
@@ -921,17 +953,21 @@ export const AppLayout: React.FC<AppLayoutProps> = ({
 
           <div
             key={currentTab}
-            style={{
-              transform: (isSwipingDrag || pullOffset > 0)
-                ? `translate3d(${swipeDragOffset}px, ${pullOffset}px, 0)`
-                : undefined,
-              transition: (isSwipingDrag || (pullOffset > 0 && !isPullRefreshing))
-                ? 'none'
-                : 'transform 220ms cubic-bezier(0.2, 0.8, 0.2, 1)',
-              willChange: (isSwipingDrag || pullOffset > 0) ? 'transform' : undefined,
-            }}
+            style={
+              !(isFullscreenAi || isBibleSection || isInsideConversation) && (isSwipingDrag || pullOffset > 0)
+                ? {
+                    transform: `translate3d(${swipeDragOffset}px, ${pullOffset}px, 0)`,
+                    transition: isSwipingDrag || (pullOffset > 0 && !isPullRefreshing)
+                      ? 'none'
+                      : 'transform 220ms cubic-bezier(0.2, 0.8, 0.2, 1)',
+                    willChange: 'transform',
+                  }
+                : undefined
+            }
             className={
-              slideDirection === 'right'
+              isFullscreenAi || isBibleSection || isInsideConversation
+                ? 'h-full'
+                : slideDirection === 'right'
                 ? 'animate-slide-in-right'
                 : slideDirection === 'left'
                 ? 'animate-slide-in-left'

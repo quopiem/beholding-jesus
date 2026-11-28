@@ -55,69 +55,70 @@ export const BibleStoriesView: React.FC<BibleStoriesViewProps> = ({
   };
 
   return (
-    <div className="min-h-screen bg-[#0E0F15] text-stone-100 pb-36 pt-4 sm:pt-6">
+    <div className="h-full w-full flex flex-col overflow-hidden bg-[#0E0F15] text-stone-100">
       
       {/* ============================================================== */}
-      {/* 1. TOP HEADER & TITLE (Matches Screenshot 3)                   */}
+      {/* 1. FIXED STORIES HEADER (Directly below mobile status bar)     */}
       {/* ============================================================== */}
-      <div className="max-w-6xl mx-auto px-4 sm:px-6 space-y-4">
-        
-        <div className="flex items-center justify-between">
-          <div>
-            <h1 className="font-serif font-black text-2xl sm:text-4xl text-white tracking-tight">
-              Stories
-            </h1>
-            <p className="text-xs sm:text-sm text-stone-400 mt-1">
-              Immerse yourself in authentic biblical passages and pivotal moments of redemption
-            </p>
+      <header className="shrink-0 z-30 w-full bg-[#0E0F15]/95 backdrop-blur-md border-b border-stone-800/80 pt-[max(env(safe-area-inset-top),10px)] pb-3">
+        <div className="max-w-6xl mx-auto px-4 sm:px-6 space-y-3">
+          <div className="flex items-center justify-between gap-2">
+            <div>
+              <h1 className="font-serif font-black text-2xl sm:text-3xl text-white tracking-tight">
+                Stories
+              </h1>
+              <p className="text-xs sm:text-sm text-stone-400 mt-0.5 line-clamp-1">
+                Immerse yourself in authentic biblical passages and pivotal moments of redemption
+              </p>
+            </div>
+
+            <button
+              type="button"
+              onClick={() => onNavigate('bible')}
+              className="px-3.5 py-1.5 rounded-full bg-stone-800 hover:bg-stone-700 text-stone-200 text-xs font-bold border border-stone-700 flex items-center gap-1.5 transition active:scale-95 cursor-pointer shadow-xs shrink-0"
+            >
+              <BookOpen className="w-3.5 h-3.5 text-gold" />
+              <span className="hidden xs:inline">Standard</span> Bible
+            </button>
           </div>
 
-          <button
-            type="button"
-            onClick={() => onNavigate('bible')}
-            className="px-3.5 py-1.5 rounded-full bg-stone-800 hover:bg-stone-700 text-stone-200 text-xs font-bold border border-stone-700 flex items-center gap-1.5 transition active:scale-95 cursor-pointer shadow-xs"
-          >
-            <BookOpen className="w-3.5 h-3.5 text-gold" />
-            <span className="hidden xs:inline">Standard</span> Bible
-          </button>
-        </div>
+          {/* Search Bar */}
+          <div className="relative">
+            <Search className="w-4 h-4 text-stone-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
+            <input
+              type="text"
+              placeholder="Search stories, characters, parables..."
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              className="w-full pl-10 pr-4 py-2 rounded-2xl bg-[#161720] border border-stone-800/80 text-xs sm:text-sm text-white placeholder-stone-500 focus:outline-none focus:ring-2 focus:ring-gold/60 transition"
+            />
+          </div>
 
-        {/* Search Bar */}
-        <div className="relative">
-          <Search className="w-4 h-4 text-stone-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
-          <input
-            type="text"
-            placeholder="Search stories, characters, parables..."
-            value={searchQuery}
-            onChange={(e) => setSearchQuery(e.target.value)}
-            className="w-full pl-10 pr-4 py-2.5 rounded-2xl bg-[#161720] border border-stone-800/80 text-xs sm:text-sm text-white placeholder-stone-500 focus:outline-none focus:ring-2 focus:ring-gold/60 transition"
-          />
+          {/* Category Horizontal Filter Pills */}
+          <div className="flex items-center gap-2 overflow-x-auto scrollbar-none py-0.5">
+            {CATEGORIES.map(cat => (
+              <button
+                key={cat}
+                type="button"
+                onClick={() => setSelectedCategory(cat)}
+                className={`px-3.5 py-1.5 rounded-full text-xs font-bold shrink-0 transition active:scale-95 cursor-pointer ${
+                  selectedCategory === cat
+                    ? 'bg-gradient-to-r from-gold to-amber-200 text-slate-950 shadow-gold'
+                    : 'bg-[#181922] text-stone-300 hover:bg-[#222430] border border-stone-800/80'
+                }`}
+              >
+                {cat === 'all' ? 'All Stories' : cat}
+              </button>
+            ))}
+          </div>
         </div>
-
-        {/* Category Horizontal Filter Pills */}
-        <div className="flex items-center gap-2 overflow-x-auto scrollbar-none py-1">
-          {CATEGORIES.map(cat => (
-            <button
-              key={cat}
-              type="button"
-              onClick={() => setSelectedCategory(cat)}
-              className={`px-3.5 py-1.5 rounded-full text-xs font-bold shrink-0 transition active:scale-95 cursor-pointer ${
-                selectedCategory === cat
-                  ? 'bg-gradient-to-r from-gold to-amber-200 text-slate-950 shadow-gold'
-                  : 'bg-[#181922] text-stone-300 hover:bg-[#222430] border border-stone-800/80'
-              }`}
-            >
-              {cat === 'all' ? 'All Stories' : cat}
-            </button>
-          ))}
-        </div>
-
-      </div>
+      </header>
 
       {/* ============================================================== */}
-      {/* 2. CATEGORY SECTIONS WITH 3-CARD GRIDS (Matches Screenshots)   */}
+      {/* 2. INDEPENDENT SCROLLING STORIES GRID                          */}
       {/* ============================================================== */}
-      <div className="max-w-6xl mx-auto px-4 sm:px-6 mt-8 space-y-10">
+      <div className="flex-1 min-h-0 overflow-y-auto overscroll-y-contain pb-36" style={{ WebkitOverflowScrolling: 'touch' }}>
+      <div className="max-w-6xl mx-auto px-4 sm:px-6 mt-6 space-y-10">
         
         {categoriesToDisplay.map(catTitle => {
           const storiesInCat = filteredStories.filter(s => s.category === catTitle);
@@ -232,6 +233,7 @@ export const BibleStoriesView: React.FC<BibleStoriesViewProps> = ({
           </p>
         </div>
 
+      </div>
       </div>
 
       {/* ============================================================== */}

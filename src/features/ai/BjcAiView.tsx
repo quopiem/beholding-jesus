@@ -632,8 +632,8 @@ export const BjcAiView: React.FC<BjcAiViewProps> = ({ onNavigate }) => {
                 return (
                   <div key={msg.id} className="flex justify-end">
                     <div className="max-w-[85%] sm:max-w-[75%] flex flex-col items-end">
-                      <div className="rounded-[22px] rounded-tr-md bg-[#2563EB] dark:bg-[#242428] text-white px-4 py-2.5 shadow-xs">
-                        <p className="text-[18px] sm:text-[17px] leading-[1.5] whitespace-pre-wrap break-words font-normal">
+                      <div className="rounded-[22px] rounded-tr-md bg-[#2563EB] text-white px-4 py-2.5 shadow-sm">
+                        <p className="text-[18px] sm:text-[17px] leading-[1.5] whitespace-pre-wrap break-words font-normal text-white">
                           {msg.content}
                         </p>
                       </div>
@@ -642,43 +642,50 @@ export const BjcAiView: React.FC<BjcAiViewProps> = ({ onNavigate }) => {
                 );
               }
 
-              // Assistant message (clean full-width ChatGPT typography & bottom action strip)
+              // Assistant message inside clean responsive bubble/container (Light & Dark Mode)
               return (
-                <div key={msg.id} className="w-full">
-                  <div className="flex items-center gap-2 mb-1.5">
-                    <div className="w-6 h-6 rounded-full bg-white text-slate-950 flex items-center justify-center shrink-0 border border-gold/40 p-0.5 overflow-hidden">
-                      <img src="/icons/bjc-ai-logo.png" alt="BJC AI" className="w-full h-full object-contain" />
+                <div key={msg.id} className="flex justify-start items-start gap-2.5">
+                  <div className="flex flex-col items-start max-w-[92%] sm:max-w-[84%] min-w-0">
+                    <div className="flex items-center gap-2 mb-1.5 px-1">
+                      <div className="w-6 h-6 rounded-full bg-white text-slate-950 flex items-center justify-center shrink-0 border border-gold/40 p-0.5 overflow-hidden shadow-2xs">
+                        <img src="/icons/bjc-ai-logo.png" alt="BJC AI" className="w-full h-full object-contain" />
+                      </div>
+                      <span className="text-[13px] font-semibold text-slate-700 dark:text-stone-300">
+                        BJC AI
+                      </span>
+                      <span className="text-[12px] text-slate-400 dark:text-stone-500">• {msg.timestamp}</span>
                     </div>
-                    <span className="text-[13px] font-semibold text-slate-600 dark:text-stone-400">
-                      BJC AI
-                    </span>
-                    <span className="text-[12px] text-slate-400 dark:text-stone-500">• {msg.timestamp}</span>
-                  </div>
 
-                  <div className="min-w-0 break-words">
-                    {formatMarkdown(msg.content)}
-                  </div>
-
-                  {/* Subtle ChatGPT-style footer icons below message */}
-                  <div className="mt-2 flex items-center gap-2 text-slate-400 dark:text-stone-500">
-                    <button
-                      type="button"
-                      onClick={() => handleCopyMessage(msg.content, msg.id)}
-                      className="inline-flex items-center gap-1.5 px-2 py-1 rounded-lg hover:bg-stone-200/70 dark:hover:bg-white/10 hover:text-slate-800 dark:hover:text-stone-200 transition text-xs cursor-pointer"
-                      title="Copy response"
+                    <div
+                      data-testid="bjc-ai-response-bubble"
+                      className="w-full rounded-[22px] rounded-tl-md bg-white dark:bg-[#14161D] border border-stone-200/90 dark:border-white/[0.1] text-slate-900 dark:text-stone-100 px-4 py-3.5 sm:px-5 sm:py-4 shadow-sm overflow-hidden"
                     >
-                      {copiedId === msg.id ? (
-                        <>
-                          <Check className="w-4 h-4 text-emerald-500" />
-                          <span className="text-emerald-500 font-medium">Copied</span>
-                        </>
-                      ) : (
-                        <>
-                          <Copy className="w-4 h-4" />
-                          <span>Copy</span>
-                        </>
-                      )}
-                    </button>
+                      <div className="min-w-0 break-words [&>*:first-child]:mt-0 [&>*:last-child]:mb-0">
+                        {formatMarkdown(msg.content)}
+                      </div>
+
+                      {/* Subtle footer row inside AI response container */}
+                      <div className="mt-3 pt-2 border-t border-stone-100 dark:border-white/[0.08] flex items-center justify-between text-slate-400 dark:text-stone-500">
+                        <button
+                          type="button"
+                          onClick={() => handleCopyMessage(msg.content, msg.id)}
+                          className="inline-flex items-center gap-1.5 px-2 py-1 -ml-1 rounded-lg hover:bg-stone-100 dark:hover:bg-white/10 hover:text-slate-800 dark:hover:text-stone-200 transition text-xs cursor-pointer"
+                          title="Copy response"
+                        >
+                          {copiedId === msg.id ? (
+                            <>
+                              <Check className="w-4 h-4 text-emerald-500" />
+                              <span className="text-emerald-500 font-medium">Copied</span>
+                            </>
+                          ) : (
+                            <>
+                              <Copy className="w-4 h-4" />
+                              <span>Copy</span>
+                            </>
+                          )}
+                        </button>
+                      </div>
+                    </div>
                   </div>
                 </div>
               );
