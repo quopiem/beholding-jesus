@@ -11,15 +11,16 @@ import { AdminService } from '../../services/adminService';
 import { isSupabaseConfigured } from '../../lib/supabase';
 import { UserProfile, UserRole, MinistryJoinRequest, Announcement, PasswordRecoveryRequest } from '../../types';
 import { AdminManagementView } from './components/AdminManagementView';
+import { AdminEventsManager } from '../../components/admin/AdminEventsManager';
 
 export const AdminDashboardView: React.FC = () => {
-  const [activeTab, setActiveTab] = useState<'overview' | 'admin_management' | 'members' | 'requests' | 'recovery' | 'announcements' | 'system'>('overview');
+  const [activeTab, setActiveTab] = useState<'overview' | 'admin_management' | 'members' | 'requests' | 'recovery' | 'events' | 'announcements' | 'system'>('overview');
   
   const [usersList, setUsersList] = useState<UserProfile[]>(() => ChurchDataStore.getUsers());
   const songs = ChurchDataStore.getSongs();
   const singers = ChurchDataStore.getSingers();
   const ministries = ChurchDataStore.getMinistries();
-  const events = ChurchDataStore.getEvents();
+  const [events, setEvents] = useState(() => ChurchDataStore.getEvents());
   const announcements = ChurchDataStore.getAnnouncements();
   const [joinRequests, setJoinRequests] = useState<MinistryJoinRequest[]>(ChurchDataStore.getJoinRequests());
   const [pendingRegistrations, setPendingRegistrations] = useState<UserProfile[]>(() => 
@@ -62,14 +63,16 @@ export const AdminDashboardView: React.FC = () => {
   const refreshAllCloudData = async () => {
     setIsRefreshingCloud(true);
     try {
-      const [cloudAnn, cloudJoin, cloudRec, cloudUsers, cloudAdminReqs] = await Promise.all([
+      const [cloudAnn, cloudJoin, cloudRec, cloudUsers, cloudAdminReqs, cloudEvents] = await Promise.all([
         ChurchDataStore.fetchAnnouncementsFromCloud(),
         ChurchDataStore.fetchJoinRequestsFromCloud(),
         AuthService.fetchRecoveryRequestsFromCloud(),
         ChurchDataStore.fetchUsersFromCloud(),
-        AdminService.fetchAdminRequestsFromCloud()
+        AdminService.fetchAdminRequestsFromCloud(),
+        ChurchDataStore.fetchEventsFromCloud(true)
       ]);
       if (cloudAnn) setAnnList(cloudAnn);
+      if (cloudEvents) setEvents(cloudEvents);
       if (cloudJoin) setJoinRequests(cloudJoin);
       if (cloudRec) setRecoveryRequests(cloudRec);
       if (cloudUsers) {
@@ -108,6 +111,7 @@ export const AdminDashboardView: React.FC = () => {
       setJoinRequests(ChurchDataStore.getJoinRequests());
       setRecoveryRequests(AuthService.getRecoveryRequests());
       setPendingAdminCount(AdminService.getAdminRequests().filter(r => r.status === 'pending').length);
+      setEvents(ChurchDataStore.getEvents());
     };
 
     window.addEventListener('bjc_users_change', handleStoreChange);
@@ -115,6 +119,7 @@ export const AdminDashboardView: React.FC = () => {
     window.addEventListener('bjc_join_requests_change', handleStoreChange);
     window.addEventListener('bjc_recovery_change', handleStoreChange);
     window.addEventListener('bjc_admin_requests_change', handleStoreChange);
+    window.addEventListener('bjc_events_change', handleStoreChange);
     window.addEventListener('storage', handleStoreChange);
 
     return () => {
@@ -127,6 +132,7 @@ export const AdminDashboardView: React.FC = () => {
       window.removeEventListener('bjc_join_requests_change', handleStoreChange);
       window.removeEventListener('bjc_recovery_change', handleStoreChange);
       window.removeEventListener('bjc_admin_requests_change', handleStoreChange);
+      window.removeEventListener('bjc_events_change', handleStoreChange);
       window.removeEventListener('storage', handleStoreChange);
     };
   }, []);
@@ -344,8 +350,20 @@ export const AdminDashboardView: React.FC = () => {
           Member Directory & RBAC
         </button>
         <button
+          onClick={() => setActiveTab('events')}
+          className={`px-4 py-2 rounded-xl transition flex items-center gap-1.5 cursor-pointer shrink-0 ${
+            activeTab === 'events' ? 'bg-primary text-white shadow-soft' : 'text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800'
+          }`}
+        >
+          <Calendar className="w-3.5 h-3.5 text-gold" />
+          <span>Upcoming Events</span>
+          <span className="px-1.5 py-0.2 rounded-full bg-gold/20 text-gold-dark dark:text-gold font-bold text-[10px]">
+            {events.length}
+          </span>
+        </button>
+        <button
           onClick={() => setActiveTab('announcements')}
-          className={`px-4 py-2 rounded-xl transition ${
+          className={`px-4 py-2 rounded-xl transition shrink-0 ${
             activeTab === 'announcements' ? 'bg-primary text-white shadow-soft' : 'text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800'
           }`}
         >
@@ -388,10 +406,13 @@ export const AdminDashboardView: React.FC = () => {
               <div className="text-[10px] text-slate-500">Departments</div>
             </div>
 
-            <div className="p-5 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 shadow-card space-y-1">
+            <div
+              onClick={() => setActiveTab('events')}
+              className="p-5 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 hover:border-gold shadow-card space-y-1 cursor-pointer transition"
+            >
               <span className="text-[10px] font-bold uppercase text-slate-400">Church Events</span>
               <div className="text-2xl font-serif font-bold text-slate-900 dark:text-white">{events.length}</div>
-              <div className="text-[10px] text-blue-500">Upcoming Lineup</div>
+              <div className="text-[10px] text-blue-500 font-semibold">Manage Upcoming →</div>
             </div>
 
             <div className="p-5 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 shadow-card space-y-1">
@@ -910,6 +931,11 @@ export const AdminDashboardView: React.FC = () => {
             </table>
           </div>
         </div>
+      )}
+
+      {/* UPCOMING EVENTS MANAGER (Website & App CMS) */}
+      {activeTab === 'events' && (
+        <AdminEventsManager organizerDefault={currentUser.name || 'Beholding Jesus Church'} />
       )}
 
       {/* ANNOUNCEMENTS PUBLISHER */}

@@ -5,6 +5,7 @@ import {
 } from 'lucide-react';
 import { PublicPageId } from '../types';
 import { PublicPageHero } from '../components/PublicPageHero';
+import { PublicUpcomingEventsSection } from '../components/PublicUpcomingEventsSection';
 import { PUBLIC_CHURCH_DATA } from '../data/publicChurchData';
 
 interface PublicEventsPageProps {
@@ -19,33 +20,6 @@ export const PublicEventsPage: React.FC<PublicEventsPageProps> = ({
   onOpenRegister
 }) => {
   const { schedules } = PUBLIC_CHURCH_DATA;
-
-  const upcomingSpecialEvents = [
-    {
-      title: 'Water Baptism & Holy Consecration Service',
-      date: 'Next Scheduled Sunday Celebration',
-      time: '11:30 AM (Right after Sunday Service)',
-      location: 'Main Sanctuary & Baptismal Pool',
-      desc: 'Public testimony of believers declaring their death, burial, and resurrection with Christ in obedience to the Great Commission.',
-      badge: 'Holy Ordinance'
-    },
-    {
-      title: 'Jesus Gen Youth Encounter & Camp',
-      date: 'Quarterly Youth Gathering',
-      time: 'Saturday • 9:00 AM – 5:00 PM',
-      location: 'Sanctuary & Fellowship Grounds',
-      desc: 'Intensive spiritual awakening, worship, campus leadership training, and fellowship for high school and university students.',
-      badge: 'Youth & NextGen'
-    },
-    {
-      title: 'Covenant Family Fellowship Lunch',
-      date: 'First Sunday of Every Month',
-      time: '11:45 AM',
-      location: 'Church Fellowship Hall',
-      desc: 'Breaking bread together after the morning service. Bring your family and share a meal with brothers and sisters in Christ.',
-      badge: 'Table Fellowship'
-    }
-  ];
 
   return (
     <div className="space-y-16 sm:space-y-24 pb-16">
@@ -120,62 +94,12 @@ export const PublicEventsPage: React.FC<PublicEventsPageProps> = ({
         </div>
       </section>
 
-      {/* Special Upcoming Events */}
-      <section className="max-w-5xl mx-auto px-4 sm:px-6 space-y-8">
-        <div className="text-center space-y-2">
-          <span className="text-xs font-bold uppercase tracking-widest text-gold">
-            Special Highlights
-          </span>
-          <h2 className="font-serif font-black text-2xl sm:text-3xl text-slate-900 dark:text-white">
-            Upcoming Milestones & Feasts
-          </h2>
-        </div>
-
-        <div className="space-y-4">
-          {upcomingSpecialEvents.map((ev, i) => (
-            <div
-              key={i}
-              className="p-6 sm:p-8 rounded-3xl bg-white dark:bg-slate-900 border border-stone-200 dark:border-slate-800 shadow-md flex flex-col md:flex-row items-start md:items-center justify-between gap-6"
-            >
-              <div className="space-y-2 max-w-2xl">
-                <div className="flex items-center gap-2">
-                  <span className="px-2.5 py-0.5 rounded-full bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 text-[10px] font-bold uppercase tracking-wider">
-                    {ev.badge}
-                  </span>
-                  <span className="text-xs font-semibold text-stone-400">
-                    {ev.date}
-                  </span>
-                </div>
-                <h3 className="font-serif font-bold text-lg sm:text-xl text-slate-900 dark:text-white">
-                  {ev.title}
-                </h3>
-                <p className="text-xs sm:text-sm text-stone-600 dark:text-stone-300 leading-relaxed font-sans">
-                  {ev.desc}
-                </p>
-                <div className="flex flex-wrap items-center gap-4 text-xs text-stone-500 dark:text-stone-400 pt-1">
-                  <span className="flex items-center gap-1.5 text-gold font-bold">
-                    <Clock className="w-3.5 h-3.5" />
-                    <span>{ev.time}</span>
-                  </span>
-                  <span>•</span>
-                  <span className="flex items-center gap-1.5">
-                    <MapPin className="w-3.5 h-3.5" />
-                    <span>{ev.location}</span>
-                  </span>
-                </div>
-              </div>
-
-              <button
-                onClick={() => onNavigate('contact')}
-                className="px-5 py-2.5 rounded-xl bg-gold/15 hover:bg-gold hover:text-slate-950 text-gold-dark dark:text-gold font-bold text-xs transition flex items-center gap-1.5 shrink-0 cursor-pointer"
-              >
-                <span>Inquire & Register</span>
-                <ArrowRight className="w-3.5 h-3.5" />
-              </button>
-            </div>
-          ))}
-        </div>
-      </section>
+      {/* Admin-Controlled Upcoming Events */}
+      <PublicUpcomingEventsSection
+        variant="events"
+        onNavigate={onNavigate}
+        onOpenRegister={onOpenRegister}
+      />
 
       {/* Sanctuary Directions Callout */}
       <section className="max-w-5xl mx-auto px-4 sm:px-6">

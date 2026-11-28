@@ -11,6 +11,7 @@ import { AdminSetupView } from './components/AdminSetupView';
 import { AdminMinistryRequestsView } from './components/AdminMinistryRequestsView';
 import { AdminAccountRecoveryView } from './components/AdminAccountRecoveryView';
 import { AdminManagementView } from '../features/admin/components/AdminManagementView';
+import { AdminEventsManager } from '../components/admin/AdminEventsManager';
 
 export const AdminApp: React.FC = () => {
   const [currentAdmin, setCurrentAdmin] = useState<AdminUser | null>(null);
@@ -84,6 +85,7 @@ export const AdminApp: React.FC = () => {
       {currentView === 'dashboard' && (
         <AdminDashboardHome
           onNavigateToAnnouncements={() => setCurrentView('announcements')}
+          onNavigateToEvents={() => setCurrentView('events')}
           onNavigateToMembers={() => setCurrentView('members')}
           onNavigateToAudit={() => setCurrentView('audit')}
           onNavigateToRequests={() => setCurrentView('requests')}
@@ -107,6 +109,10 @@ export const AdminApp: React.FC = () => {
 
       {currentView === 'recovery' && (
         <AdminAccountRecoveryView />
+      )}
+
+      {currentView === 'events' && (
+        <AdminEventsManager organizerDefault={currentAdmin.name || 'Beholding Jesus Church'} />
       )}
 
       {currentView === 'announcements' && (

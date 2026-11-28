@@ -1312,10 +1312,16 @@ export class ChurchDataStore {
     return this.load<ChurchEvent[]>(KEY_EVENTS, INITIAL_EVENTS);
   }
 
+  private static notifyEventsChange() {
+    if (typeof window !== 'undefined') {
+      window.dispatchEvent(new CustomEvent('bjc_events_change'));
+    }
+  }
+
   static async fetchEventsFromCloud(force: boolean = false): Promise<ChurchEvent[]> {
     if (!supabase) return this.getEvents();
     const nowTime = Date.now();
-    if (!force && this._cachedEvents.length > 0 && nowTime - this._lastEventsFetchTime < 120000) {
+    if (!force && this._cachedEvents.length > 0 && nowTime - this._lastEventsFetchTime < 60000) {
       return this._cachedEvents;
     }
     try {
@@ -1323,7 +1329,7 @@ export class ChurchDataStore {
         .from('church_events')
         .select('id, title, description, date, start_time, end_time, location, category, cover_image, organizer_name, capacity, attendees_count, registered_user_ids, requires_registration')
         .order('date', { ascending: true })
-        .limit(40);
+        .limit(60);
 
       if (data && !error) {
         const mapped: ChurchEvent[] = data.map(d => ({
@@ -1345,6 +1351,7 @@ export class ChurchDataStore {
         this.save(KEY_EVENTS, mapped);
         this._cachedEvents = mapped;
         this._lastEventsFetchTime = Date.now();
+        this.notifyEventsChange();
         return mapped;
       }
     } catch (e) {
@@ -1372,6 +1379,9 @@ export class ChurchDataStore {
       });
     }
     this.save(KEY_EVENTS, events);
+    this._cachedEvents = events;
+    this._lastEventsFetchTime = Date.now();
+    this.notifyEventsChange();
 
     if (supabase) {
       supabase.from('church_events').upsert({
@@ -1382,16 +1392,187 @@ export class ChurchDataStore {
         start_time: ev.startTime,
         end_time: ev.endTime,
         location: ev.location,
-        category: ev.category,
-        cover_image: ev.coverImage,
-        organizer_name: ev.organizerName,
-        capacity: ev.capacity,
-        attendees_count: ev.attendeesCount,
-        registered_user_ids: ev.registeredUserIds,
-        requires_registration: ev.requiresRegistration
+        category: ev.category || 'Special Events',
+        cover_image: ev.coverImage || null,
+        organizer_name: ev.organizerName || 'Beholding Jesus Church',
+        capacity: ev.capacity ?? 100,
+        attendees_count: ev.attendeesCount ?? 0,
+        registered_user_ids: ev.registeredUserIds || [],
+        requires_registration: ev.requiresRegistration ?? true
       }).then();
     }
     return ev;
+  }
+
+  static async saveEventAsync(ev: ChurchEvent): Promise<{ success: boolean; event: ChurchEvent; error?: string }> {
+    const events = this.getEvents();
+    const idx = events.findIndex(e => e.id === ev.id);
+    const isNew = idx < 0;
+    if (idx >= 0) {
+      events[idx] = ev;
+    } else {
+      events.unshift(ev);
+    }
+
+    if (supabase) {
+      try {
+        const { error } = await supabase.from('church_events').upsert({
+          id: ev.id,
+          title: ev.title,
+          description: ev.description,
+          date: ev.date,
+          start_time: ev.startTime,
+          end_time: ev.endTime,
+          location: ev.location,
+          category: ev.category || 'Special Events',
+          cover_image: ev.coverImage || null,
+          organizer_name: ev.organizerName || 'Beholding Jesus Church',
+          capacity: ev.capacity ?? 100,
+          attendees_count: ev.attendeesCount ?? 0,
+          registered_user_ids: ev.registeredUserIds || [],
+          requires_registration: ev.requiresRegistration ?? true
+        });
+        if (error) {
+          return { success: false, event: ev, error: error.message || 'Failed to save event to Supabase.' };
+        }
+      } catch (err: any) {
+        return { success: false, event: ev, error: err?.message || 'Network error saving event.' };
+      }
+    }
+
+    if (isNew) {
+      this.addNotification({
+        id: `notif-event-${ev.id}`,
+        type: 'event',
+        title: `New Church Event: ${ev.title}`,
+        message: `${ev.date} • ${ev.startTime || '9:00 AM'}${ev.location ? ` at ${ev.location}` : ''}`,
+        linkRoute: 'events',
+        createdAt: new Date().toISOString()
+      });
+    }
+
+    this.save(KEY_EVENTS, events);
+    this._cachedEvents = events;
+    this._lastEventsFetchTime = Date.now();
+    this.notifyEventsChange();
+    return { success: true, event: ev };
+  }
+
+  static async deleteEventAsync(eventId: string): Promise<{ success: boolean; error?: string }> {
+    if (supabase) {
+      try {
+        const { error } = await supabase.from('church_events').delete().eq('id', eventId);
+        if (error) {
+          return { success: false, error: error.message || 'Failed to delete event from Supabase.' };
+        }
+      } catch (err: any) {
+        return { success: false, error: err?.message || 'Network error deleting event.' };
+      }
+    }
+
+    const updated = this.getEvents().filter(e => e.id !== eventId);
+    this.save(KEY_EVENTS, updated);
+    this._cachedEvents = updated;
+    this._lastEventsFetchTime = Date.now();
+    this.notifyEventsChange();
+    return { success: true };
+  }
+
+  static subscribeToEvents(callback: (events: ChurchEvent[]) => void): () => void {
+    const handleLocal = () => {
+      callback(this.getEvents());
+    };
+
+    if (typeof window !== 'undefined') {
+      window.addEventListener('bjc_events_change', handleLocal);
+      window.addEventListener('storage', handleLocal);
+    }
+
+    let channel: any = null;
+    if (supabase) {
+      channel = supabase
+        .channel(`public_church_events_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`)
+        .on(
+          'postgres_changes',
+          { event: '*', schema: 'public', table: 'church_events' },
+          () => {
+            this.fetchEventsFromCloud(true).then(fresh => callback(fresh));
+          }
+        )
+        .subscribe();
+    }
+
+    return () => {
+      if (typeof window !== 'undefined') {
+        window.removeEventListener('bjc_events_change', handleLocal);
+        window.removeEventListener('storage', handleLocal);
+      }
+      if (channel && supabase) {
+        supabase.removeChannel(channel);
+      }
+    };
+  }
+
+  /**
+   * Compresses or uploads an event poster image and returns its URL / Data URI.
+   * Uses lightweight client-side resizing first so image previews load reliably
+   * with zero Supabase Storage bucket configuration dependency.
+   */
+  static async uploadEventCoverPhoto(file: File): Promise<string> {
+    if (supabase) {
+      try {
+        const cleanFileName = `events/cover-${Date.now()}-${file.name.replace(/[^a-zA-Z0-9.-]/g, '_')}`;
+        const { data, error } = await supabase.storage
+          .from('announcements')
+          .upload(cleanFileName, file, { cacheControl: '3600', upsert: true });
+        if (data && !error) {
+          const { data: urlData } = supabase.storage.from('announcements').getPublicUrl(cleanFileName);
+          if (urlData?.publicUrl) return urlData.publicUrl;
+        }
+      } catch {
+        // Fallback to compressed Data URL cleanly
+      }
+    }
+
+    return new Promise((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onload = (e) => {
+        const raw = e.target?.result as string;
+        if (!raw) {
+          reject(new Error('Could not read selected image file.'));
+          return;
+        }
+        const img = new Image();
+        img.onload = () => {
+          const maxDim = 1080;
+          let w = img.width;
+          let h = img.height;
+          if (w > maxDim || h > maxDim) {
+            if (w > h) {
+              h = Math.round((h * maxDim) / w);
+              w = maxDim;
+            } else {
+              w = Math.round((w * maxDim) / h);
+              h = maxDim;
+            }
+          }
+          const canvas = document.createElement('canvas');
+          canvas.width = w;
+          canvas.height = h;
+          const ctx = canvas.getContext('2d');
+          if (ctx) {
+            ctx.drawImage(img, 0, 0, w, h);
+            resolve(canvas.toDataURL('image/jpeg', 0.78));
+          } else {
+            resolve(raw);
+          }
+        };
+        img.onerror = () => resolve(raw);
+        img.src = raw;
+      };
+      reader.onerror = () => reject(new Error('Failed to read image file.'));
+      reader.readAsDataURL(file);
+    });
   }
 
   static toggleEventRegistration(eventId: string): ChurchEvent | null {

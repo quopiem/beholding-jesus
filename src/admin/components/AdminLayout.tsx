@@ -22,7 +22,7 @@ import { ChurchDataStore } from '../../services/churchDataStore';
 import { AuthService } from '../../services/authService';
 import { AdminService } from '../../services/adminService';
 
-export type AdminViewType = 'dashboard' | 'admin_management' | 'announcements' | 'members' | 'requests' | 'recovery' | 'audit' | 'setup';
+export type AdminViewType = 'dashboard' | 'admin_management' | 'events' | 'announcements' | 'members' | 'requests' | 'recovery' | 'audit' | 'setup';
 
 interface AdminLayoutProps {
   currentAdmin: AdminUser;
@@ -117,6 +117,7 @@ export const AdminLayout: React.FC<AdminLayoutProps> = ({
       icon: <KeyRound className="w-4 h-4" />,
       badge: pendingRecoveryCount > 0 ? pendingRecoveryCount : undefined
     },
+    { id: 'events', label: 'Upcoming Events', icon: <Calendar className="w-4 h-4 text-amber-600" /> },
     { id: 'announcements', label: 'Announcements CMS', icon: <Megaphone className="w-4 h-4" /> },
     { id: 'members', label: 'Church Members', icon: <Users className="w-4 h-4" /> },
     { id: 'audit', label: 'Audit Trail', icon: <FileText className="w-4 h-4" /> },
@@ -151,9 +152,9 @@ export const AdminLayout: React.FC<AdminLayoutProps> = ({
                   (e.currentTarget as HTMLElement).style.display = 'none';
                 }}
               />
-              <div>
+              <div className="min-w-0">
                 <div className="flex items-center gap-2">
-                  <span className="font-serif tracking-wide font-bold text-sm sm:text-base text-[#1F1D1D]">
+                  <span className="font-serif tracking-wide font-bold text-xs sm:text-base text-[#1F1D1D] truncate max-w-[155px] sm:max-w-none">
                     Beholding Jesus Church
                   </span>
                   {isSuperAdmin ? (
@@ -186,10 +187,11 @@ export const AdminLayout: React.FC<AdminLayoutProps> = ({
             {/* Visit Member App Link */}
             <button
               onClick={onGoToMemberApp}
-              className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#5C5654] hover:text-[#1F1D1D] px-3 py-1.5 rounded-lg border border-[#EBDCD5] hover:bg-[#FDFBF9] transition-all"
+              className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#5C5654] hover:text-[#1F1D1D] px-2.5 sm:px-3 py-1.5 rounded-lg border border-[#EBDCD5] hover:bg-[#FDFBF9] transition-all shrink-0 whitespace-nowrap"
               title="Open the Member Application Landing Page"
             >
-              <span>Member App</span>
+              <span className="hidden sm:inline">Member App</span>
+              <span className="sm:hidden">App</span>
               <ExternalLink className="w-3.5 h-3.5" />
             </button>
 

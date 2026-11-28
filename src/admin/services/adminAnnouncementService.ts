@@ -432,9 +432,9 @@ export class AdminAnnouncementService {
       if (localUsers && localUsers.length > 0) {
         membersCount = localUsers.length;
       }
-      const localEvents = ChurchDataStore.getEvents();
-      if (localEvents && localEvents.length > 0) {
-        eventsCount = localEvents.length;
+      const cloudEvents = await ChurchDataStore.fetchEventsFromCloud(true);
+      if (cloudEvents) {
+        eventsCount = cloudEvents.length;
       }
     } catch {
       // fallback

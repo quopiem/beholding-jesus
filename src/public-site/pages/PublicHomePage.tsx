@@ -8,6 +8,7 @@ import { PublicPageId } from '../types';
 import { PUBLIC_CHURCH_DATA } from '../data/publicChurchData';
 import { CHURCH_MOMENT_PHOTOS } from '../../features/landing/churchMomentsData';
 import { WhoWeAreSection } from '../components/WhoWeAreSection';
+import { PublicUpcomingEventsSection } from '../components/PublicUpcomingEventsSection';
 
 interface PublicHomePageProps {
   onNavigate: (page: PublicPageId) => void;
@@ -364,6 +365,15 @@ export const PublicHomePage: React.FC<PublicHomePageProps> = ({
 
         </div>
       </section>
+
+      {/* ============================================================== */}
+      {/* 2B. ADMIN-CONTROLLED UPCOMING CHURCH EVENTS                    */}
+      {/* ============================================================== */}
+      <PublicUpcomingEventsSection
+        variant="home"
+        onNavigate={onNavigate}
+        onOpenRegister={onOpenRegister}
+      />
 
       {/* ============================================================== */}
       {/* 3. SENIOR PASTOR MESSAGE                                       */}

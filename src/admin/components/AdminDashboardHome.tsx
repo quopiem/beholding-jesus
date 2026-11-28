@@ -28,6 +28,7 @@ import { AdminService } from '../../services/adminService';
 
 interface AdminDashboardHomeProps {
   onNavigateToAnnouncements: () => void;
+  onNavigateToEvents?: () => void;
   onNavigateToMembers: () => void;
   onNavigateToAudit: () => void;
   onNavigateToRequests?: () => void;
@@ -39,6 +40,7 @@ interface AdminDashboardHomeProps {
 
 export const AdminDashboardHome: React.FC<AdminDashboardHomeProps> = ({
   onNavigateToAnnouncements,
+  onNavigateToEvents,
   onNavigateToMembers,
   onNavigateToAudit,
   onNavigateToRequests,
@@ -372,10 +374,13 @@ export const AdminDashboardHome: React.FC<AdminDashboardHomeProps> = ({
         </div>
 
         {/* Upcoming Events */}
-        <div className="col-span-2 lg:col-span-1 bg-white p-5 rounded-2xl border border-[#E8DBD4] shadow-xs">
+        <div
+          onClick={onNavigateToEvents}
+          className={`col-span-2 lg:col-span-1 bg-white p-5 rounded-2xl border border-[#E8DBD4] shadow-xs transition-all ${onNavigateToEvents ? 'hover:border-sky-400 cursor-pointer group' : ''}`}
+        >
           <div className="flex items-center justify-between text-[#78716E] mb-2">
             <span className="text-xs font-semibold uppercase tracking-wider">Events</span>
-            <div className="p-2 rounded-xl bg-sky-50 text-sky-700">
+            <div className="p-2 rounded-xl bg-sky-50 text-sky-700 group-hover:bg-sky-600 group-hover:text-white transition-colors">
               <Calendar className="w-4 h-4" />
             </div>
           </div>
@@ -383,7 +388,7 @@ export const AdminDashboardHome: React.FC<AdminDashboardHomeProps> = ({
             {loading ? '-' : stats.upcomingEventsCount}
           </div>
           <div className="text-[11px] text-[#78716E] mt-1">
-            Sunday & Ministry Dates
+            {onNavigateToEvents ? 'Manage Website Events →' : 'Sunday & Ministry Dates'}
           </div>
         </div>
       </div>
