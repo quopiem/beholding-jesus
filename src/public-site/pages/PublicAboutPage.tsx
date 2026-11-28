@@ -38,7 +38,7 @@ export const PublicAboutPage: React.FC<PublicAboutPageProps> = ({
       <WhoWeAreSection onNavigate={onNavigate} />
 
       {/* Main Story & Introduction */}
-      <section className="max-w-5xl mx-auto px-4 sm:px-6 space-y-10">
+      <section className="bjc-site-container space-y-10">
         
         <div className="p-8 sm:p-12 rounded-3xl bg-white dark:bg-slate-900 border border-stone-200 dark:border-slate-800 shadow-xl space-y-6">
           <div className="inline-flex items-center gap-1.5 text-xs font-bold text-gold uppercase tracking-wider">
@@ -80,7 +80,7 @@ export const PublicAboutPage: React.FC<PublicAboutPageProps> = ({
       </section>
 
       {/* Senior Pastor Profile */}
-      <section className="max-w-5xl mx-auto px-4 sm:px-6">
+      <section className="bjc-site-container">
         <div className="p-8 sm:p-12 rounded-3xl bg-gradient-to-br from-stone-900 via-stone-850 to-slate-950 text-white border border-gold/40 shadow-2xl space-y-8">
           
           <div className="flex flex-col md:flex-row items-center gap-8">
@@ -126,7 +126,7 @@ export const PublicAboutPage: React.FC<PublicAboutPageProps> = ({
       </section>
 
       {/* 4 Pillars of BJC */}
-      <section className="max-w-5xl mx-auto px-4 sm:px-6 space-y-8">
+      <section className="bjc-site-container space-y-8">
         <div className="text-center space-y-2">
           <span className="text-xs font-bold uppercase tracking-widest text-gold">
             Our Foundation
@@ -157,7 +157,7 @@ export const PublicAboutPage: React.FC<PublicAboutPageProps> = ({
       </section>
 
       {/* Navigation Buttons to Beliefs & Ministries */}
-      <section className="max-w-5xl mx-auto px-4 sm:px-6">
+      <section className="bjc-site-container">
         <div className="p-8 rounded-3xl bg-stone-100 dark:bg-slate-800/60 border border-stone-200 dark:border-slate-700 text-center space-y-4">
           <h3 className="font-serif font-bold text-xl text-slate-900 dark:text-white">
             Want to learn more about what we believe and how we serve?

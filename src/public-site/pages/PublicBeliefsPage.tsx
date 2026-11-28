@@ -37,7 +37,7 @@ export const PublicBeliefsPage: React.FC<PublicBeliefsPageProps> = ({
       />
 
       {/* Introduction */}
-      <section className="max-w-4xl mx-auto px-4 sm:px-6">
+      <section className="bjc-site-container max-w-5xl">
         <div className="p-6 sm:p-8 rounded-3xl bg-white dark:bg-slate-900 border border-stone-200 dark:border-slate-800 shadow-md space-y-4 text-center sm:text-left">
           <div className="flex items-center justify-center sm:justify-start gap-2 text-xs font-bold uppercase tracking-wider text-gold">
             <BookOpen className="w-4 h-4 text-gold shrink-0" />
@@ -53,7 +53,7 @@ export const PublicBeliefsPage: React.FC<PublicBeliefsPageProps> = ({
       </section>
 
       {/* 8 Articles of Faith */}
-      <section className="max-w-4xl mx-auto px-4 sm:px-6 space-y-4">
+      <section className="bjc-site-container max-w-5xl space-y-4">
         {beliefs.map((article, idx) => {
           const isExpanded = expandedIndex === idx;
 
@@ -117,7 +117,7 @@ export const PublicBeliefsPage: React.FC<PublicBeliefsPageProps> = ({
       </section>
 
       {/* The Gospel Message / How to be Saved */}
-      <section className="max-w-4xl mx-auto px-4 sm:px-6">
+      <section className="bjc-site-container max-w-5xl">
         <div className="p-8 sm:p-10 rounded-3xl bg-gradient-to-br from-stone-900 via-stone-850 to-slate-950 text-white border border-gold/40 shadow-2xl space-y-6">
           <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-gold/20 text-gold text-xs font-bold uppercase tracking-widest border border-gold/30">
             <span>The Heart of the Good News</span>

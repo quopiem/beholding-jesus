@@ -35,7 +35,7 @@ export const PublicEventsPage: React.FC<PublicEventsPageProps> = ({
       />
 
       {/* Weekly Schedule Grid */}
-      <section className="max-w-5xl mx-auto px-4 sm:px-6 space-y-8">
+      <section className="bjc-site-container space-y-8">
         <div className="text-center space-y-2">
           <span className="text-xs font-bold uppercase tracking-widest text-gold">
             Weekly Rhythms
@@ -102,7 +102,7 @@ export const PublicEventsPage: React.FC<PublicEventsPageProps> = ({
       />
 
       {/* Sanctuary Directions Callout */}
-      <section className="max-w-5xl mx-auto px-4 sm:px-6">
+      <section className="bjc-site-container">
         <div className="p-8 sm:p-10 rounded-3xl bg-stone-900 text-white text-center sm:text-left flex flex-col sm:flex-row items-center justify-between gap-6 border border-gold/30 shadow-xl">
           <div className="space-y-2 max-w-xl">
             <h3 className="font-serif font-bold text-xl sm:text-2xl">

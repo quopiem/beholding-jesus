@@ -317,7 +317,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
     <div className="min-h-screen bg-[#F0F2F5] dark:bg-[#0B0D12] text-slate-900 dark:text-stone-100 transition-colors overflow-x-hidden">
       
       {/* Main Container: Flush on mobile, neat 2-column Feed + Right Sidebar inside AppLayout */}
-      <div className="max-w-6xl mx-auto px-0 sm:px-5 lg:px-6 py-0 sm:py-5">
+      <div className="bjc-app-container py-0 sm:py-5">
         
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-0 sm:gap-5 items-start">
 
@@ -552,7 +552,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
       {/* 5. GRAND SACRED FOOTER (Preserved with Institutional Details)   */}
       {/* ============================================================== */}
       <footer className="mt-16 bg-gradient-to-b from-[#111c2e] via-[#0c121e] to-[#070b12] text-white pt-12 pb-16 px-6 sm:px-10 border-t border-[#C5A46D]/30 shadow-2xl">
-        <div className="max-w-6xl mx-auto space-y-10">
+        <div className="bjc-app-container space-y-10">
           
           <div className="flex flex-col md:flex-row items-center md:items-start justify-between gap-6 pb-8 border-b border-white/10 text-center md:text-left">
             <div className="flex flex-col md:flex-row items-center gap-4">

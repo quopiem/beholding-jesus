@@ -51,7 +51,7 @@ export const PublicContactPage: React.FC<PublicContactPageProps> = ({
       />
 
       {/* Main Location & Address Card */}
-      <section className="max-w-5xl mx-auto px-4 sm:px-6">
+      <section className="bjc-site-container">
         <div className="p-8 sm:p-12 rounded-3xl bg-white dark:bg-slate-900 border border-stone-200 dark:border-slate-800 shadow-xl space-y-8">
           
           <div className="flex flex-col md:flex-row items-start md:items-center justify-between gap-6 pb-6 border-b border-stone-100 dark:border-slate-800">
@@ -111,7 +111,7 @@ export const PublicContactPage: React.FC<PublicContactPageProps> = ({
       </section>
 
       {/* Commute Guide */}
-      <section className="max-w-5xl mx-auto px-4 sm:px-6 space-y-8">
+      <section className="bjc-site-container space-y-8">
         <div className="text-center space-y-2">
           <span className="text-xs font-bold uppercase tracking-widest text-gold">
             How to Get Here
@@ -142,7 +142,7 @@ export const PublicContactPage: React.FC<PublicContactPageProps> = ({
       </section>
 
       {/* Contact Form */}
-      <section className="max-w-3xl mx-auto px-4 sm:px-6">
+      <section className="bjc-site-container max-w-4xl">
         <div className="p-8 sm:p-10 rounded-3xl bg-gradient-to-br from-stone-900 via-stone-850 to-slate-950 text-white border border-gold/40 shadow-2xl space-y-6">
           <div className="space-y-1 text-center">
             <span className="text-[11px] font-bold uppercase tracking-widest text-gold">

@@ -15,6 +15,14 @@ import { ChurchDataStore } from '../../services/churchDataStore';
 import { formatEventDateParts, sortChurchEvents, isEventPast } from '../../utils/eventFormat';
 import { PublicPageId } from '../types';
 
+const LEGACY_SAMPLE_IDS = new Set(['event-worship-sunday', 'event-youth-jesus-gen']);
+
+function filterRealDatabaseEvents(list: ChurchEvent[]): ChurchEvent[] {
+  return sortChurchEvents(
+    list.filter(ev => ev && ev.id && !LEGACY_SAMPLE_IDS.has(ev.id))
+  );
+}
+
 interface PublicUpcomingEventsSectionProps {
   variant?: 'home' | 'events';
   onNavigate: (page: PublicPageId) => void;
@@ -26,17 +34,30 @@ export const PublicUpcomingEventsSection: React.FC<PublicUpcomingEventsSectionPr
   onNavigate,
   onOpenRegister
 }) => {
-  const [events, setEvents] = useState<ChurchEvent[]>(() => sortChurchEvents(ChurchDataStore.getEvents()));
+  const [events, setEvents] = useState<ChurchEvent[]>([]);
+  const [isLoading, setIsLoading] = useState<boolean>(true);
   const [selectedEvent, setSelectedEvent] = useState<ChurchEvent | null>(null);
 
   useEffect(() => {
     let mounted = true;
-    ChurchDataStore.fetchEventsFromCloud(true).then((cloudEvents) => {
-      if (mounted) setEvents(sortChurchEvents(cloudEvents));
-    });
+    ChurchDataStore.fetchEventsFromCloud(true)
+      .then((cloudEvents) => {
+        if (mounted) {
+          setEvents(filterRealDatabaseEvents(cloudEvents));
+          setIsLoading(false);
+        }
+      })
+      .catch(() => {
+        if (mounted) {
+          setEvents([]);
+          setIsLoading(false);
+        }
+      });
 
     const unsub = ChurchDataStore.subscribeToEvents((fresh) => {
-      if (mounted) setEvents(sortChurchEvents(fresh));
+      if (mounted) {
+        setEvents(filterRealDatabaseEvents(fresh));
+      }
     });
 
     return () => {
@@ -45,184 +66,280 @@ export const PublicUpcomingEventsSection: React.FC<PublicUpcomingEventsSectionPr
     };
   }, []);
 
-  // Prefer non-past events first, falling back cleanly if only past/recurring events exist
   const visibleEvents = useMemo(() => {
     const active = events.filter(ev => !isEventPast(ev.date));
     const list = active.length > 0 ? active : events;
-    return variant === 'home' ? list.slice(0, 6) : list;
+    return variant === 'home' ? list.slice(0, 8) : list;
   }, [events, variant]);
 
   const gridClass =
-    visibleEvents.length === 1
-      ? 'grid grid-cols-1 max-w-xl mx-auto gap-5'
-      : visibleEvents.length === 2
-      ? 'grid grid-cols-1 md:grid-cols-2 max-w-4xl mx-auto gap-6'
-      : 'grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6';
+    visibleEvents.length === 2
+      ? 'grid grid-cols-1 md:grid-cols-2 gap-6 items-stretch'
+      : 'grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-6 items-stretch';
 
   return (
     <section
       id={variant === 'home' ? 'upcoming-events-section' : 'special-upcoming-events'}
-      className={variant === 'home' ? 'max-w-6xl mx-auto px-4 sm:px-6' : 'max-w-5xl mx-auto px-4 sm:px-6 space-y-8'}
+      className="bjc-site-container space-y-6 sm:space-y-8"
     >
-      <div
-        className={
-          variant === 'home'
-            ? 'p-5 sm:p-10 rounded-3xl bg-white dark:bg-slate-900 border border-stone-200 dark:border-slate-800 shadow-xl space-y-7 sm:space-y-8'
-            : 'space-y-8'
-        }
-      >
-        {/* Section Header */}
-        <div
-          className={
-            variant === 'home'
-              ? 'flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 pb-5 sm:pb-6 border-b border-stone-100 dark:border-slate-800'
-              : 'text-center space-y-2'
-          }
-        >
-          <div className={variant === 'home' ? 'space-y-1' : 'space-y-2'}>
-            <div className="inline-flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-widest text-[#DDA74F]">
-              <Sparkles className="w-3.5 h-3.5" />
-              <span>{variant === 'home' ? 'Mark Your Calendar' : 'Admin-Updated Calendar'}</span>
-            </div>
-            <h2 className="font-serif font-black text-xl sm:text-3xl text-slate-900 dark:text-white">
-              {variant === 'home' ? 'Upcoming Church Events' : 'Upcoming Events & Gatherings'}
-            </h2>
-            <p className="text-xs sm:text-sm text-stone-500 dark:text-stone-400 max-w-xl">
-              {variant === 'home'
-                ? 'Special services, youth encounters, fellowship feasts, and ministry gatherings coming up at Beholding Jesus Church.'
-                : 'Stay up to date with special services, outreaches, and fellowship milestones announced by our pastoral team.'}
-            </p>
+      {/* Section Header */}
+      <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 pb-4 border-b border-stone-200 dark:border-slate-800">
+        <div className="space-y-1.5">
+          <div className="inline-flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-[0.18em] text-[#DDA74F]">
+            <Sparkles className="w-3.5 h-3.5" />
+            <span>{variant === 'home' ? 'Mark Your Calendar' : 'Official Church Calendar'}</span>
           </div>
-
-          {variant === 'home' && (
-            <button
-              onClick={() => onNavigate('events')}
-              className="text-xs font-bold text-[#DDA74F] hover:underline flex items-center gap-1 cursor-pointer shrink-0"
-            >
-              <span>Explore Events Page</span>
-              <ChevronRight className="w-4 h-4" />
-            </button>
-          )}
+          <h2 className="font-serif font-black text-2xl sm:text-3xl lg:text-4xl text-slate-900 dark:text-white tracking-tight">
+            {variant === 'home' ? 'Upcoming Church Events' : 'Upcoming Events & Gatherings'}
+          </h2>
+          <p className="text-xs sm:text-sm text-stone-500 dark:text-stone-400 max-w-2xl">
+            {variant === 'home'
+              ? 'Special services, youth encounters, fellowship feasts, and ministry gatherings coming up at Beholding Jesus Church.'
+              : 'Stay up to date with special services, outreaches, and fellowship milestones published by our church administration.'}
+          </p>
         </div>
 
-        {/* Empty State vs Cards */}
-        {visibleEvents.length === 0 ? (
-          <div className="p-8 sm:p-10 rounded-2xl bg-stone-50 dark:bg-slate-800/50 border border-stone-200/80 dark:border-slate-700/70 text-center space-y-3">
-            <div className="w-12 h-12 rounded-2xl bg-[#DDA74F]/15 border border-[#DDA74F]/30 text-[#DDA74F] flex items-center justify-center mx-auto">
-              <Calendar className="w-6 h-6" />
+        {variant === 'home' && (
+          <button
+            onClick={() => onNavigate('events')}
+            className="inline-flex items-center gap-1.5 px-4 py-2 rounded-full border border-[#DDA74F]/40 bg-[#DDA74F]/10 hover:bg-[#DDA74F] text-[#9E7634] dark:text-[#F4C978] hover:text-slate-950 text-xs font-bold transition cursor-pointer shrink-0 self-start sm:self-auto"
+          >
+            <span>Explore All Events</span>
+            <ChevronRight className="w-4 h-4" />
+          </button>
+        )}
+      </div>
+
+      {/* Loading Skeleton */}
+      {isLoading ? (
+        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-6">
+          {[0, 1, 2, 3].map((i) => (
+            <div
+              key={i}
+              className="rounded-3xl bg-white dark:bg-slate-900 border border-stone-200 dark:border-slate-800 overflow-hidden animate-pulse"
+            >
+              <div className="aspect-[16/9] bg-stone-200 dark:bg-slate-800" />
+              <div className="p-5 space-y-3">
+                <div className="h-4 w-24 rounded bg-stone-200 dark:bg-slate-800" />
+                <div className="h-5 w-3/4 rounded bg-stone-200 dark:bg-slate-800" />
+                <div className="h-3.5 w-1/2 rounded bg-stone-200 dark:bg-slate-800" />
+                <div className="h-10 w-full rounded bg-stone-200 dark:bg-slate-800" />
+              </div>
             </div>
-            <h3 className="font-serif font-bold text-base sm:text-lg text-slate-900 dark:text-white">
-              New Upcoming Events Coming Soon
-            </h3>
-            <p className="text-xs sm:text-sm text-stone-500 dark:text-stone-400 max-w-md mx-auto leading-relaxed">
-              Our weekly Sunday Worship Service (9:00 AM) and Jesus Gen Youth Service (1:00 PM) continue every week. Check back here for upcoming special gatherings!
-            </p>
-            <div className="pt-1 flex flex-wrap items-center justify-center gap-2.5">
-              <button
-                onClick={() => onNavigate('first-time')}
-                className="px-4 py-2 rounded-xl bg-[#DDA74F] hover:bg-amber-400 text-slate-950 font-bold text-xs transition cursor-pointer"
-              >
-                Plan Your Visit
-              </button>
-              <button
-                onClick={() => onNavigate('contact')}
-                className="px-4 py-2 rounded-xl bg-white dark:bg-slate-800 border border-stone-200 dark:border-slate-700 text-slate-700 dark:text-stone-200 font-semibold text-xs transition cursor-pointer"
-              >
-                Contact Church Office
-              </button>
+          ))}
+        </div>
+      ) : visibleEvents.length === 0 ? (
+        /* Clean Full-Width Empty State */
+        <div className="p-8 sm:p-12 rounded-3xl bg-white dark:bg-slate-900 border border-stone-200 dark:border-slate-800 shadow-sm flex flex-col lg:flex-row items-center justify-between gap-6 text-center lg:text-left">
+          <div className="flex flex-col sm:flex-row items-center gap-4 sm:gap-5">
+            <div className="w-14 h-14 rounded-2xl bg-[#DDA74F]/15 border border-[#DDA74F]/30 text-[#DDA74F] flex items-center justify-center shrink-0">
+              <Calendar className="w-7 h-7" />
+            </div>
+            <div className="space-y-1.5">
+              <h3 className="font-serif font-bold text-lg sm:text-xl text-slate-900 dark:text-white">
+                No Upcoming Special Events Scheduled Yet
+              </h3>
+              <p className="text-xs sm:text-sm text-stone-500 dark:text-stone-400 max-w-2xl leading-relaxed">
+                Our weekly Sunday Worship Service (9:00 AM) and Jesus Gen Youth Service (1:00 PM) continue every week at our Bacoor sanctuary. New special gatherings added by our church leadership will appear right here.
+              </p>
             </div>
           </div>
-        ) : (
-          <div className={gridClass}>
-            {visibleEvents.map((ev) => {
-              const dp = formatEventDateParts(ev.date);
-              const cover = ev.coverImage || ev.image;
-              return (
-                <article
-                  key={ev.id}
-                  onClick={() => setSelectedEvent(ev)}
-                  className="group rounded-2xl sm:rounded-3xl bg-stone-50/70 dark:bg-slate-800/60 border border-stone-200/90 dark:border-slate-700/80 hover:border-[#DDA74F]/60 shadow-sm hover:shadow-xl transition-all overflow-hidden flex flex-col justify-between cursor-pointer"
-                >
-                  <div>
-                    {/* Poster Cover */}
-                    <div className="relative aspect-[16/10] bg-gradient-to-br from-[#1B1510] via-[#261D14] to-[#12100E] overflow-hidden">
-                      {cover ? (
-                        <img
-                          src={cover}
-                          alt={ev.title}
-                          className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500"
-                        />
-                      ) : (
-                        <div className="w-full h-full flex flex-col items-center justify-center text-[#DDA74F]/45 gap-1">
-                          <Sparkles className="w-7 h-7" />
-                          <span className="font-serif text-[11px] uppercase tracking-widest font-bold text-[#DDA74F]/70">
-                            Beholding Jesus Church
-                          </span>
-                        </div>
-                      )}
-                      <div className="absolute inset-0 bg-gradient-to-t from-black/75 via-black/15 to-transparent pointer-events-none" />
 
-                      {/* Category Pill + Calendar Badge */}
-                      <div className="absolute top-3 left-3 right-3 flex items-start justify-between gap-2">
-                        <span className="px-2.5 py-1 rounded-full bg-black/70 backdrop-blur-md border border-white/15 text-[#F4C978] text-[10px] font-bold uppercase tracking-wider truncate max-w-[68%]">
-                          {ev.category || 'Special Event'}
-                        </span>
+          <div className="flex flex-wrap items-center justify-center gap-2.5 shrink-0">
+            <button
+              onClick={() => onNavigate('first-time')}
+              className="px-5 py-2.5 rounded-xl bg-[#DDA74F] hover:bg-amber-400 text-slate-950 font-bold text-xs transition cursor-pointer shadow-xs"
+            >
+              Plan Your Visit
+            </button>
+            <button
+              onClick={() => onNavigate('contact')}
+              className="px-5 py-2.5 rounded-xl bg-stone-100 dark:bg-slate-800 border border-stone-200 dark:border-slate-700 text-slate-700 dark:text-stone-200 font-semibold text-xs hover:border-[#DDA74F]/50 transition cursor-pointer"
+            >
+              Contact Church Office
+            </button>
+          </div>
+        </div>
+      ) : visibleEvents.length === 1 ? (
+        /* Featured Full-Width Card for Single Event */
+        (() => {
+          const ev = visibleEvents[0];
+          const dp = formatEventDateParts(ev.date);
+          const cover = ev.coverImage || ev.image;
+          return (
+            <article
+              onClick={() => setSelectedEvent(ev)}
+              className="group rounded-3xl bg-white dark:bg-slate-900 border border-stone-200/90 dark:border-slate-800 hover:border-[#DDA74F]/60 shadow-lg hover:shadow-xl transition-all overflow-hidden grid grid-cols-1 lg:grid-cols-12 cursor-pointer"
+            >
+              {/* Clean Image Column (no overlapping text) */}
+              <div className="lg:col-span-5 aspect-[16/9] lg:aspect-auto lg:min-h-[290px] bg-gradient-to-br from-[#1B1510] via-[#261D14] to-[#12100E] overflow-hidden">
+                {cover ? (
+                  <img
+                    src={cover}
+                    alt={ev.title}
+                    className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500"
+                  />
+                ) : (
+                  <div className="w-full h-full min-h-[200px] flex flex-col items-center justify-center text-[#DDA74F]/50 gap-2">
+                    <Sparkles className="w-8 h-8" />
+                    <span className="font-serif text-xs uppercase tracking-widest font-bold">
+                      Beholding Jesus Church
+                    </span>
+                  </div>
+                )}
+              </div>
 
-                        <div className="px-2.5 py-1 rounded-xl bg-white/95 text-slate-950 text-center shadow-md shrink-0 leading-tight min-w-[46px]">
-                          <div className="text-[9px] font-black uppercase tracking-wider text-[#9E7634]">
-                            {dp.monthShort}
-                          </div>
-                          <div className="text-sm font-serif font-black">{dp.dayLabel}</div>
-                        </div>
-                      </div>
+              {/* Clean Hierarchy Details Column */}
+              <div className="lg:col-span-7 p-6 sm:p-8 flex flex-col justify-between gap-5">
+                <div className="space-y-4">
+                  {/* Category Label + Date Badge */}
+                  <div className="flex items-center justify-between gap-3">
+                    <span className="px-3 py-1 rounded-full bg-[#DDA74F]/15 text-[#9E7634] dark:text-[#F4C978] text-[11px] font-bold uppercase tracking-wider">
+                      {ev.category || 'Special Event'}
+                    </span>
+                    <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-lg bg-stone-100 dark:bg-slate-800 text-slate-900 dark:text-white text-xs font-bold border border-stone-200 dark:border-slate-700">
+                      <span className="text-[#9E7634] dark:text-[#DDA74F] font-black">{dp.monthShort}</span>
+                      <span>{dp.dayLabel}</span>
+                    </span>
+                  </div>
+
+                  {/* Event Title */}
+                  <h3 className="font-serif font-black text-xl sm:text-2xl lg:text-3xl text-slate-900 dark:text-white leading-snug group-hover:text-[#9E7634] dark:group-hover:text-[#F4C978] transition-colors">
+                    {ev.title}
+                  </h3>
+
+                  {/* Date, Time & Location */}
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 text-xs sm:text-sm text-stone-600 dark:text-stone-300">
+                    <div className="flex items-center gap-2 font-semibold text-[#9E7634] dark:text-[#DDA74F]">
+                      <Calendar className="w-4 h-4 shrink-0" />
+                      <span>{dp.fullLabel}</span>
                     </div>
-
-                    {/* Event Copy */}
-                    <div className="p-5 space-y-3">
-                      <h3 className="font-serif font-bold text-base sm:text-lg text-slate-900 dark:text-white leading-snug group-hover:text-[#9E7634] dark:group-hover:text-[#F4C978] transition-colors">
-                        {ev.title}
-                      </h3>
-
-                      <div className="space-y-1.5 text-xs text-stone-600 dark:text-stone-300">
-                        <div className="flex items-center gap-2 font-semibold text-[#9E7634] dark:text-[#DDA74F]">
-                          <Calendar className="w-3.5 h-3.5 shrink-0" />
-                          <span className="truncate">{dp.fullLabel}</span>
-                        </div>
-                        <div className="flex items-center gap-2">
-                          <Clock className="w-3.5 h-3.5 text-[#DDA74F] shrink-0" />
-                          <span className="truncate">
-                            {ev.startTime || '9:00 AM'}
-                            {ev.endTime ? ` – ${ev.endTime}` : ''}
-                          </span>
-                        </div>
-                        <div className="flex items-start gap-2">
-                          <MapPin className="w-3.5 h-3.5 text-[#DDA74F] shrink-0 mt-0.5" />
-                          <span className="line-clamp-1">{ev.location}</span>
-                        </div>
-                      </div>
-
-                      <p className="text-xs sm:text-[13px] text-stone-600 dark:text-stone-300 leading-relaxed font-sans line-clamp-3">
-                        {ev.description}
-                      </p>
+                    <div className="flex items-center gap-2">
+                      <Clock className="w-4 h-4 text-[#DDA74F] shrink-0" />
+                      <span>
+                        {ev.startTime || '9:00 AM'}
+                        {ev.endTime ? ` – ${ev.endTime}` : ''}
+                      </span>
+                    </div>
+                    <div className="flex items-start gap-2 sm:col-span-2">
+                      <MapPin className="w-4 h-4 text-[#DDA74F] shrink-0 mt-0.5" />
+                      <span>{ev.location}</span>
                     </div>
                   </div>
 
-                  {/* Card Action Bar */}
-                  <div className="px-5 py-3.5 border-t border-stone-200/70 dark:border-slate-700/70 flex items-center justify-between gap-2 text-xs">
-                    <span className="text-[11px] font-medium text-stone-500 dark:text-stone-400 truncate">
+                  {/* Description */}
+                  {ev.description && (
+                    <p className="text-xs sm:text-sm text-stone-600 dark:text-stone-300 leading-relaxed font-sans line-clamp-3">
+                      {ev.description}
+                    </p>
+                  )}
+                </div>
+
+                {/* Action Footer */}
+                <div className="pt-4 border-t border-stone-100 dark:border-slate-800 flex flex-wrap items-center justify-between gap-3">
+                  <span className="text-xs font-medium text-stone-500 dark:text-stone-400">
+                    Hosted by {ev.organizerName || 'Beholding Jesus Church'}
+                  </span>
+                  <span className="inline-flex items-center gap-1.5 px-5 py-2.5 rounded-xl bg-gradient-to-r from-[#DDA74F] via-[#F4C978] to-[#DDA74F] text-slate-950 font-bold text-xs shadow-sm group-hover:brightness-105 transition">
+                    <span>View Details</span>
+                    <ArrowRight className="w-3.5 h-3.5" />
+                  </span>
+                </div>
+              </div>
+            </article>
+          );
+        })()
+      ) : (
+        /* Responsive 2 / 3 / 4 Column Grid with Equal Card Heights */
+        <div className={gridClass}>
+          {visibleEvents.map((ev) => {
+            const dp = formatEventDateParts(ev.date);
+            const cover = ev.coverImage || ev.image;
+            return (
+              <article
+                key={ev.id}
+                onClick={() => setSelectedEvent(ev)}
+                className="group h-full rounded-3xl bg-white dark:bg-slate-900 border border-stone-200/90 dark:border-slate-800 hover:border-[#DDA74F]/60 shadow-sm hover:shadow-xl transition-all overflow-hidden flex flex-col cursor-pointer"
+              >
+                {/* 1. Clean Top Image / Banner (No overlapping text) */}
+                <div className="aspect-[16/9] w-full bg-gradient-to-br from-[#1B1510] via-[#261D14] to-[#12100E] overflow-hidden shrink-0">
+                  {cover ? (
+                    <img
+                      src={cover}
+                      alt={ev.title}
+                      className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500"
+                      loading="lazy"
+                    />
+                  ) : (
+                    <div className="w-full h-full flex flex-col items-center justify-center text-[#DDA74F]/45 gap-1.5">
+                      <Sparkles className="w-7 h-7" />
+                      <span className="font-serif text-[10px] uppercase tracking-widest font-bold text-[#DDA74F]/70">
+                        Beholding Jesus Church
+                      </span>
+                    </div>
+                  )}
+                </div>
+
+                {/* Card Body */}
+                <div className="p-5 sm:p-6 flex-1 flex flex-col gap-3">
+                  {/* 2. Category Label + Date Badge */}
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="px-2.5 py-1 rounded-full bg-[#DDA74F]/15 text-[#9E7634] dark:text-[#F4C978] text-[10px] font-bold uppercase tracking-wider truncate">
+                      {ev.category || 'Special Event'}
+                    </span>
+                    <span className="px-2.5 py-1 rounded-lg bg-stone-100 dark:bg-slate-800 border border-stone-200/80 dark:border-slate-700 text-slate-900 dark:text-white text-[11px] font-bold shrink-0">
+                      <span className="text-[#9E7634] dark:text-[#DDA74F] font-black mr-1">{dp.monthShort}</span>
+                      <span>{dp.dayLabel}</span>
+                    </span>
+                  </div>
+
+                  {/* 3. Event Title */}
+                  <h3 className="font-serif font-bold text-base sm:text-lg text-slate-900 dark:text-white leading-snug line-clamp-2 group-hover:text-[#9E7634] dark:group-hover:text-[#F4C978] transition-colors">
+                    {ev.title}
+                  </h3>
+
+                  {/* 4. Date & Time + 5. Location */}
+                  <div className="space-y-1.5 text-xs text-stone-600 dark:text-stone-300">
+                    <div className="flex items-center gap-2 font-semibold text-[#9E7634] dark:text-[#DDA74F]">
+                      <Calendar className="w-3.5 h-3.5 shrink-0" />
+                      <span className="truncate">{dp.fullLabel}</span>
+                    </div>
+                    <div className="flex items-center gap-2">
+                      <Clock className="w-3.5 h-3.5 text-[#DDA74F] shrink-0" />
+                      <span className="truncate">
+                        {ev.startTime || '9:00 AM'}
+                        {ev.endTime ? ` – ${ev.endTime}` : ''}
+                      </span>
+                    </div>
+                    <div className="flex items-start gap-2">
+                      <MapPin className="w-3.5 h-3.5 text-[#DDA74F] shrink-0 mt-0.5" />
+                      <span className="line-clamp-1">{ev.location}</span>
+                    </div>
+                  </div>
+
+                  {/* 6. Optional Description */}
+                  {ev.description && (
+                    <p className="text-xs sm:text-[13px] text-stone-500 dark:text-stone-400 leading-relaxed font-sans line-clamp-3 flex-1">
+                      {ev.description}
+                    </p>
+                  )}
+
+                  {/* 7. View Details Button */}
+                  <div className="mt-auto pt-3.5 border-t border-stone-100 dark:border-slate-800 flex items-center justify-between gap-2">
+                    <span className="text-[11px] font-medium text-stone-400 truncate">
                       {ev.organizerName || 'Beholding Jesus Church'}
                     </span>
-                    <span className="inline-flex items-center gap-1 font-bold text-[#9E7634] dark:text-[#DDA74F] group-hover:translate-x-0.5 transition-transform shrink-0">
+                    <span className="inline-flex items-center gap-1 font-bold text-xs text-[#9E7634] dark:text-[#DDA74F] group-hover:translate-x-0.5 transition-transform shrink-0">
                       <span>View Details</span>
                       <ArrowRight className="w-3.5 h-3.5" />
                     </span>
                   </div>
-                </article>
-              );
-            })}
-          </div>
-        )}
-      </div>
+                </div>
+              </article>
+            );
+          })}
+        </div>
+      )}
 
       {/* EVENT DETAILS MODAL */}
       {selectedEvent && (() => {
@@ -245,8 +362,6 @@ export const PublicUpcomingEventsSection: React.FC<PublicUpcomingEventsSectionPr
                     <Calendar className="w-12 h-12" />
                   </div>
                 )}
-                <div className="absolute inset-0 bg-gradient-to-t from-black/80 via-black/20 to-black/30 pointer-events-none" />
-
                 <button
                   onClick={() => setSelectedEvent(null)}
                   className="absolute top-3.5 right-3.5 w-9 h-9 rounded-full bg-black/65 hover:bg-black text-white flex items-center justify-center backdrop-blur-md border border-white/15 cursor-pointer transition"
@@ -254,21 +369,19 @@ export const PublicUpcomingEventsSection: React.FC<PublicUpcomingEventsSectionPr
                 >
                   <X className="w-4 h-4" />
                 </button>
-
-                <div className="absolute bottom-3.5 left-4 right-4 flex items-end justify-between gap-3">
-                  <div className="space-y-1 min-w-0">
-                    <span className="inline-block px-2.5 py-0.5 rounded-full bg-[#DDA74F] text-slate-950 text-[10px] font-black uppercase tracking-wider">
-                      {selectedEvent.category || 'Upcoming Event'}
-                    </span>
-                    <h3 className="font-serif font-black text-lg sm:text-2xl text-white leading-tight">
-                      {selectedEvent.title}
-                    </h3>
-                  </div>
-                </div>
               </div>
 
               {/* Scrollable Details */}
               <div className="flex-1 min-h-0 overflow-y-auto p-5 sm:p-6 space-y-5">
+                <div className="space-y-2">
+                  <span className="inline-block px-2.5 py-0.5 rounded-full bg-[#DDA74F]/20 text-[#9E7634] dark:text-[#F4C978] text-[10px] font-black uppercase tracking-wider">
+                    {selectedEvent.category || 'Upcoming Event'}
+                  </span>
+                  <h3 className="font-serif font-black text-xl sm:text-2xl text-slate-900 dark:text-white leading-tight">
+                    {selectedEvent.title}
+                  </h3>
+                </div>
+
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 p-4 rounded-2xl bg-stone-50 dark:bg-slate-800/60 border border-stone-200/80 dark:border-slate-700/70 text-xs">
                   <div className="flex items-start gap-2.5">
                     <Calendar className="w-4 h-4 text-[#DDA74F] shrink-0 mt-0.5" />
@@ -318,14 +431,16 @@ export const PublicUpcomingEventsSection: React.FC<PublicUpcomingEventsSectionPr
                   ) : null}
                 </div>
 
-                <div className="space-y-1.5">
-                  <div className="text-[11px] font-bold uppercase tracking-wider text-[#DDA74F]">
-                    About This Event
+                {selectedEvent.description && (
+                  <div className="space-y-1.5">
+                    <div className="text-[11px] font-bold uppercase tracking-wider text-[#DDA74F]">
+                      About This Event
+                    </div>
+                    <p className="text-xs sm:text-sm text-stone-700 dark:text-stone-200 leading-relaxed whitespace-pre-line font-sans">
+                      {selectedEvent.description}
+                    </p>
                   </div>
-                  <p className="text-xs sm:text-sm text-stone-700 dark:text-stone-200 leading-relaxed whitespace-pre-line font-sans">
-                    {selectedEvent.description}
-                  </p>
-                </div>
+                )}
               </div>
 
               {/* Sticky Footer Buttons */}

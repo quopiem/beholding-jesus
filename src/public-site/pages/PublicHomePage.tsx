@@ -305,7 +305,7 @@ export const PublicHomePage: React.FC<PublicHomePageProps> = ({
       {/* ============================================================== */}
       {/* 2. SUNDAY GATHERINGS HIGHLIGHT                                 */}
       {/* ============================================================== */}
-      <section id="sunday-gatherings-section" className="max-w-6xl mx-auto px-4 sm:px-6">
+      <section id="sunday-gatherings-section" className="bjc-site-container">
         <div className="p-6 sm:p-10 rounded-3xl bg-white dark:bg-slate-900 border border-stone-200 dark:border-slate-800 shadow-xl space-y-8">
           
           <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 pb-6 border-b border-stone-100 dark:border-slate-800">
@@ -378,7 +378,7 @@ export const PublicHomePage: React.FC<PublicHomePageProps> = ({
       {/* ============================================================== */}
       {/* 3. SENIOR PASTOR MESSAGE                                       */}
       {/* ============================================================== */}
-      <section className="max-w-6xl mx-auto px-4 sm:px-6">
+      <section className="bjc-site-container">
         <div className="p-8 sm:p-12 rounded-3xl bg-gradient-to-br from-stone-900 via-stone-850 to-slate-950 text-white border border-[#DDA74F]/30 shadow-2xl relative overflow-hidden">
           <div className="relative z-10 grid grid-cols-1 md:grid-cols-3 gap-8 items-center">
             
@@ -441,7 +441,7 @@ export const PublicHomePage: React.FC<PublicHomePageProps> = ({
       {/* ============================================================== */}
       {/* 4. OUR VOCATION & MINISTRIES                                   */}
       {/* ============================================================== */}
-      <section className="max-w-6xl mx-auto px-4 sm:px-6 space-y-8">
+      <section className="bjc-site-container space-y-8">
         <div className="text-center space-y-2 max-w-2xl mx-auto">
           <span className="text-xs font-bold uppercase tracking-[0.2em] text-[#DDA74F]">
             Active Church Life
@@ -577,7 +577,7 @@ export const PublicHomePage: React.FC<PublicHomePageProps> = ({
       {/* ============================================================== */}
       {/* 6. VISITING & SANCTUARY LOCATION                              */}
       {/* ============================================================== */}
-      <section className="max-w-6xl mx-auto px-4 sm:px-6">
+      <section className="bjc-site-container">
         <div className="rounded-3xl bg-white dark:bg-slate-900 border border-stone-200 dark:border-slate-800 p-6 sm:p-10 shadow-lg space-y-6 sm:space-y-8">
           
           <div className="flex flex-col md:flex-row items-start md:items-center justify-between gap-4 pb-6 border-b border-stone-100 dark:border-slate-800">
@@ -669,7 +669,7 @@ export const PublicHomePage: React.FC<PublicHomePageProps> = ({
       {/* ============================================================== */}
       {/* 7. PHOTO GALLERY PREVIEW                                       */}
       {/* ============================================================== */}
-      <section className="max-w-6xl mx-auto px-4 sm:px-6 space-y-6">
+      <section className="bjc-site-container space-y-6">
         <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-2">
           <div>
             <div className="text-[11px] font-bold uppercase tracking-wider text-[#DDA74F]">

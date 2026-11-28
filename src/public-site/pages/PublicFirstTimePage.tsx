@@ -37,7 +37,7 @@ export const PublicFirstTimePage: React.FC<PublicFirstTimePageProps> = ({
       />
 
       {/* Warm Handwritten Invitation Banner */}
-      <section className="max-w-4xl mx-auto px-4 sm:px-6">
+      <section className="bjc-site-container">
         <div className="p-8 sm:p-12 rounded-3xl bg-gradient-to-br from-amber-500/15 via-gold/20 to-transparent border-2 border-gold/40 shadow-xl space-y-5 text-center">
           <div className="w-14 h-14 rounded-full bg-gold/20 text-gold flex items-center justify-center mx-auto shadow-sm">
             <Heart className="w-7 h-7 text-gold fill-gold/20" />
@@ -75,7 +75,7 @@ export const PublicFirstTimePage: React.FC<PublicFirstTimePageProps> = ({
       </section>
 
       {/* What to Expect (5 Steps) */}
-      <section className="max-w-4xl mx-auto px-4 sm:px-6 space-y-8">
+      <section className="bjc-site-container space-y-8">
         <div className="text-center space-y-2">
           <span className="text-xs font-bold uppercase tracking-widest text-gold">
             Step by Step
@@ -111,7 +111,7 @@ export const PublicFirstTimePage: React.FC<PublicFirstTimePageProps> = ({
       </section>
 
       {/* Frequently Asked Questions */}
-      <section className="max-w-4xl mx-auto px-4 sm:px-6 space-y-8">
+      <section className="bjc-site-container space-y-8">
         <div className="text-center space-y-2">
           <div className="w-10 h-10 rounded-2xl bg-gold/15 text-gold flex items-center justify-center mx-auto">
             <HelpCircle className="w-5 h-5" />
@@ -144,7 +144,7 @@ export const PublicFirstTimePage: React.FC<PublicFirstTimePageProps> = ({
       </section>
 
       {/* Sanctuary Address Card */}
-      <section className="max-w-4xl mx-auto px-4 sm:px-6">
+      <section className="bjc-site-container">
         <div className="p-8 sm:p-10 rounded-3xl bg-stone-900 text-white border border-gold/30 shadow-xl space-y-5">
           <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
             <div className="space-y-1">

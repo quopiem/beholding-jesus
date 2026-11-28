@@ -26,7 +26,7 @@ export const PublicPageHero: React.FC<PublicPageHeroProps> = ({
         <div className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-96 h-96 rounded-full bg-gold blur-3xl" />
       </div>
 
-      <div className="relative max-w-5xl mx-auto px-4 sm:px-6 text-center space-y-4">
+      <div className="relative bjc-site-container text-center space-y-4">
         {/* Breadcrumb */}
         <div className="flex items-center justify-center gap-1.5 text-[11px] text-stone-400 font-semibold tracking-wider uppercase">
           <button 

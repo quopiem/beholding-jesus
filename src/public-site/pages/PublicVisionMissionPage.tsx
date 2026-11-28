@@ -32,7 +32,7 @@ export const PublicVisionMissionPage: React.FC<PublicVisionMissionPageProps> = (
       />
 
       {/* Vision & Mission Cards */}
-      <section className="max-w-5xl mx-auto px-4 sm:px-6 space-y-10">
+      <section className="bjc-site-container space-y-10">
         
         {/* Motto Callout Banner */}
         <div className="p-6 rounded-3xl bg-gradient-to-r from-amber-500/15 via-gold/20 to-amber-500/10 border-2 border-gold/40 text-center space-y-2 shadow-md">
@@ -107,7 +107,7 @@ export const PublicVisionMissionPage: React.FC<PublicVisionMissionPageProps> = (
       </section>
 
       {/* Core Values Section */}
-      <section className="max-w-5xl mx-auto px-4 sm:px-6 space-y-8">
+      <section className="bjc-site-container space-y-8">
         <div className="text-center space-y-2">
           <span className="text-xs font-bold uppercase tracking-widest text-gold">
             Kingdom Convictions
@@ -146,7 +146,7 @@ export const PublicVisionMissionPage: React.FC<PublicVisionMissionPageProps> = (
       </section>
 
       {/* Call to Action */}
-      <section className="max-w-5xl mx-auto px-4 sm:px-6">
+      <section className="bjc-site-container">
         <div className="p-8 sm:p-10 rounded-3xl bg-stone-900 text-white text-center space-y-4 border border-gold/30 shadow-xl">
           <h3 className="font-serif font-bold text-xl sm:text-2xl">
             Be Part of Fulfilling This God-Given Vision

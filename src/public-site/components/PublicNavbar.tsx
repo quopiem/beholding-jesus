@@ -90,17 +90,16 @@ export const PublicNavbar: React.FC<PublicNavbarProps> = ({
       );
 
   return (
-    <header className="fixed top-0 left-0 right-0 z-50 pt-2 sm:pt-4 px-3 sm:px-6 pointer-events-none transition-all duration-300">
-      
-      {/* Floating Glassmorphic Capsule Navbar matching Mockup */}
-      <div 
-        className={`max-w-[1380px] mx-auto rounded-full pointer-events-auto transition-all duration-300 ${
-          isScrolled
-            ? 'bg-[#12100E]/90 dark:bg-[#0B0907]/95 backdrop-blur-2xl border border-white/15 shadow-[0_12px_40px_rgba(0,0,0,0.7)] py-2 sm:py-2.5 px-3 sm:px-5'
-            : 'bg-[#12100E]/80 dark:bg-[#0E0C0A]/85 backdrop-blur-xl border border-white/10 shadow-[0_8px_32px_rgba(0,0,0,0.55)] py-2.5 sm:py-3 px-3 sm:px-5'
-        }`}
-      >
-        <div className="flex items-center justify-between gap-2 xl:gap-3 min-w-0">
+    <header
+      className={`fixed top-0 left-0 right-0 z-50 transition-all duration-300 border-b ${
+        isScrolled
+          ? 'bg-[#12100E]/95 dark:bg-[#0B0907]/96 backdrop-blur-2xl border-white/15 shadow-[0_10px_35px_rgba(0,0,0,0.6)] py-2 sm:py-2.5'
+          : 'bg-[#12100E]/82 dark:bg-[#0E0C0A]/86 backdrop-blur-xl border-white/10 shadow-[0_6px_24px_rgba(0,0,0,0.45)] py-2.5 sm:py-3'
+      }`}
+    >
+      {/* Full-Width Aligned Navbar Inner Container */}
+      <div className="bjc-site-container">
+        <div className="flex items-center justify-between gap-2 xl:gap-4 min-w-0">
           
           {/* 1. Left Brand: Circular Church Seal + Name */}
           <button
@@ -414,7 +413,8 @@ export const PublicNavbar: React.FC<PublicNavbarProps> = ({
 
       {/* Mobile Drawer Menu */}
       {isMobileMenuOpen && (
-        <div className="xl:hidden mt-3 pointer-events-auto rounded-3xl bg-[#12100E]/98 backdrop-blur-2xl border border-white/15 p-5 space-y-4 max-h-[82vh] overflow-y-auto shadow-2xl animate-in slide-in-from-top duration-200">
+        <div className="xl:hidden bjc-site-container mt-2.5">
+          <div className="rounded-3xl bg-[#12100E]/98 backdrop-blur-2xl border border-white/15 p-5 space-y-4 max-h-[82vh] overflow-y-auto shadow-2xl animate-in slide-in-from-top duration-200">
           
           {!isLoggedIn && (
             <div className="grid grid-cols-2 gap-2.5 pb-3 border-b border-white/10">
@@ -559,6 +559,7 @@ export const PublicNavbar: React.FC<PublicNavbarProps> = ({
                 <ArrowRight className="w-4 h-4" />
               </button>
             )}
+          </div>
           </div>
         </div>
       )}

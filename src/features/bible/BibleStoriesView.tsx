@@ -61,7 +61,7 @@ export const BibleStoriesView: React.FC<BibleStoriesViewProps> = ({
       {/* 1. FIXED STORIES HEADER (Directly below mobile status bar)     */}
       {/* ============================================================== */}
       <header className="shrink-0 z-30 w-full bg-[#0E0F15] border-b border-stone-800/80 pt-[max(env(safe-area-inset-top),10px)] pb-3">
-        <div className="max-w-6xl mx-auto px-4 sm:px-6 space-y-3">
+        <div className="bjc-app-container space-y-3">
           <div className="flex items-center justify-between gap-2">
             <div>
               <h1 className="font-serif font-black text-2xl sm:text-3xl text-white tracking-tight">
@@ -118,7 +118,7 @@ export const BibleStoriesView: React.FC<BibleStoriesViewProps> = ({
       {/* 2. INDEPENDENT SCROLLING STORIES GRID                          */}
       {/* ============================================================== */}
       <div className="flex-1 min-h-0 overflow-y-auto overscroll-y-contain pb-36" style={{ WebkitOverflowScrolling: 'touch' }}>
-      <div className="max-w-6xl mx-auto px-4 sm:px-6 mt-6 space-y-10">
+      <div className="bjc-app-container mt-6 space-y-10">
         
         {categoriesToDisplay.map(catTitle => {
           const storiesInCat = filteredStories.filter(s => s.category === catTitle);

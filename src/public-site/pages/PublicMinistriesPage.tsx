@@ -46,7 +46,7 @@ export const PublicMinistriesPage: React.FC<PublicMinistriesPageProps> = ({
       />
 
       {/* Intro Box */}
-      <section className="max-w-5xl mx-auto px-4 sm:px-6">
+      <section className="bjc-site-container">
         <div className="p-6 sm:p-10 rounded-3xl bg-white dark:bg-slate-900 border border-stone-200 dark:border-slate-800 shadow-md space-y-3 text-center sm:text-left">
           <div className="text-xs font-bold uppercase tracking-wider text-gold">
             Every Member a Minister
@@ -61,7 +61,7 @@ export const PublicMinistriesPage: React.FC<PublicMinistriesPageProps> = ({
       </section>
 
       {/* 6 Ministry Cards */}
-      <section className="max-w-5xl mx-auto px-4 sm:px-6">
+      <section className="bjc-site-container">
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
           {ministries.map((min) => (
             <div
@@ -112,7 +112,7 @@ export const PublicMinistriesPage: React.FC<PublicMinistriesPageProps> = ({
       </section>
 
       {/* Serving Guidelines & Requirements */}
-      <section className="max-w-5xl mx-auto px-4 sm:px-6">
+      <section className="bjc-site-container">
         <div className="p-8 sm:p-10 rounded-3xl bg-stone-50 dark:bg-slate-800/60 border border-stone-200 dark:border-slate-700 space-y-6">
           <div className="space-y-1 text-center sm:text-left">
             <span className="text-xs font-bold uppercase tracking-wider text-gold">
@@ -144,7 +144,7 @@ export const PublicMinistriesPage: React.FC<PublicMinistriesPageProps> = ({
       </section>
 
       {/* Call to Action Banner */}
-      <section className="max-w-5xl mx-auto px-4 sm:px-6">
+      <section className="bjc-site-container">
         <div className="p-8 sm:p-12 rounded-3xl bg-gradient-to-r from-stone-900 via-stone-800 to-slate-900 border border-gold/30 text-white shadow-xl flex flex-col sm:flex-row items-center justify-between gap-6 text-center sm:text-left">
           <div className="space-y-2 max-w-xl">
             <span className="text-[11px] font-bold uppercase tracking-widest text-gold flex items-center justify-center sm:justify-start gap-1.5">

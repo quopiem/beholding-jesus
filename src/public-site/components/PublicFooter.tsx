@@ -19,7 +19,7 @@ export const PublicFooter: React.FC<PublicFooterProps> = ({
 }) => {
   return (
     <footer className="bg-stone-950 text-stone-300 border-t border-gold/30 pt-16 pb-12 transition-colors">
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 space-y-12">
+      <div className="bjc-site-container space-y-12">
         
         {/* Main Footer Grid */}
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-5 gap-8 lg:gap-10">

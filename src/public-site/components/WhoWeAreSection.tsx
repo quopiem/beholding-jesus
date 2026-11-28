@@ -163,7 +163,7 @@ export const WhoWeAreSection: React.FC<WhoWeAreSectionProps> = ({
         <div className="absolute top-0 left-1/2 -translate-x-1/2 w-[700px] h-[350px] bg-gradient-to-b from-[#C5A46D]/20 via-amber-700/10 to-transparent blur-[120px]" />
       </div>
 
-      <div className="relative max-w-6xl mx-auto space-y-10 z-10">
+      <div className="relative bjc-site-container space-y-10 z-10">
         
         {/* ============================================================== */}
         {/* SECTION HEADER (Matches Reference Style: Big Bold Italic Title) */}
