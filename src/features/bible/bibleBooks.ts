@@ -44,10 +44,31 @@ export const BIBLE_TRANSLATIONS: BibleTranslation[] = [
     copyright: 'Public Domain'
   },
   {
+    code: 'ASD',
+    name: 'Ang Salita ng Diyos (ASD)',
+    description: 'Malinaw at kontemporaryong salin sa Filipino ng buong Bibliya (66 aklat offline).',
+    isAvailableOffline: true,
+    copyright: 'Biblica, Inc. (CC BY-SA 4.0)'
+  },
+  {
+    code: 'ADB',
+    name: 'Ang Dating Biblia (1905)',
+    description: 'Klasikong makasaysayang salin sa wikang Tagalog ng buong Bibliya (66 aklat offline).',
+    isAvailableOffline: true,
+    copyright: 'Public Domain (Philippine Bible Society, 1905)'
+  },
+  {
     code: 'FSV',
     name: 'Filipino Standard Version (FSV)',
     description: 'Salin sa wikang Filipino para sa mas malinaw na pagkaunawa sa Salita ng Diyos.',
-    isAvailableOffline: true,
+    isAvailableOffline: false,
+    copyright: 'Philippine Bible Society'
+  },
+  {
+    code: 'MBB',
+    name: 'Magandang Balita Biblia (MBB)',
+    description: 'Kilalang modernong salin sa wikang Filipino mula sa Philippine Bible Society.',
+    isAvailableOffline: false,
     copyright: 'Philippine Bible Society'
   }
 ];

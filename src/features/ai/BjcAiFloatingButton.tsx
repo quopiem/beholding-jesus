@@ -250,9 +250,11 @@ export const BjcAiFloatingButton: React.FC<BjcAiFloatingButtonProps> = ({
     setTimeout(() => setCopiedId(null), 2000);
   };
 
-  // Safe default positioning when on community tab to never block chat send button
+  // Safe default positioning when on community/bible tab to never block bottom controls
   const defaultPosClass = currentTab === 'community' 
     ? 'bottom-28 md:bottom-8 right-4 sm:right-6' 
+    : currentTab === 'bible'
+    ? 'bottom-[158px] sm:bottom-[168px] md:bottom-8 right-4 sm:right-6'
     : 'bottom-20 md:bottom-8 right-4 sm:right-6';
 
   // If not yet mounted in DOM, do not render portal

@@ -19,6 +19,80 @@ export class BibleService {
   // In-flight fetch promises to prevent duplicate simultaneous network requests
   private static loadingPromises: Map<string, Promise<Record<string, Record<string, string>> | null>> = new Map();
 
+  // Optional API.Bible ID cache for licensed translations (e.g. FSV, MBB when VITE_BIBLE_API_KEY is set)
+  private static apiBibleIdCache: Map<string, string | null> = new Map();
+
+  private static isFilipinoCode(translation: string): boolean {
+    const t = translation.toUpperCase();
+    return t === 'FSV' || t === 'MBB' || t === 'ASD' || t === 'ADB';
+  }
+
+  private static async fetchBookChapterFromApiBible(
+    bookId: string,
+    translation: BibleTranslationCode
+  ): Promise<Record<string, Record<string, string>> | null> {
+    const apiKey =
+      (typeof import.meta !== 'undefined' && (import.meta as any).env?.VITE_BIBLE_API_KEY) || '';
+    if (!apiKey || !String(apiKey).trim()) return null;
+
+    const code = translation.toUpperCase();
+    try {
+      if (!this.apiBibleIdCache.has(code)) {
+        const listRes = await fetch('https://api.scripture.api.bible/v1/bibles', {
+          headers: { 'api-key': String(apiKey).trim() },
+        });
+        if (!listRes.ok) {
+          this.apiBibleIdCache.set(code, null);
+          return null;
+        }
+        const listJson = await listRes.json();
+        const bibles = Array.isArray(listJson?.data) ? listJson.data : [];
+        const match = bibles.find((b: any) => {
+          const abbr = String(b.abbreviationLocal || b.abbreviation || '').toUpperCase();
+          const name = String(b.name || '').toUpperCase();
+          if (code === 'FSV') return abbr.includes('FSV') || name.includes('FILIPINO STANDARD');
+          if (code === 'MBB') return abbr.includes('MBB') || name.includes('MAGANDANG BALITA');
+          return abbr === code;
+        });
+        this.apiBibleIdCache.set(code, match?.id || null);
+      }
+
+      const bibleId = this.apiBibleIdCache.get(code);
+      if (!bibleId) return null;
+
+      const chRes = await fetch(
+        `https://api.scripture.api.bible/v1/bibles/${encodeURIComponent(bibleId)}/books/${encodeURIComponent(bookId.toUpperCase())}/chapters`,
+        { headers: { 'api-key': String(apiKey).trim() } }
+      );
+      if (!chRes.ok) return null;
+      const chJson = await chRes.json();
+      const chapterIds = (Array.isArray(chJson?.data) ? chJson.data : [])
+        .filter((c: any) => c.number && c.number !== 'intro');
+
+      const chapters: Record<string, Record<string, string>> = {};
+      for (const ch of chapterIds) {
+        const vRes = await fetch(
+          `https://api.scripture.api.bible/v1/bibles/${encodeURIComponent(bibleId)}/chapters/${encodeURIComponent(ch.id)}?content-type=text&include-verse-numbers=true`,
+          { headers: { 'api-key': String(apiKey).trim() } }
+        );
+        if (!vRes.ok) continue;
+        const vJson = await vRes.json();
+        const rawText: string = vJson?.data?.content || '';
+        const verseMap: Record<string, string> = {};
+        const matches = Array.from(rawText.matchAll(/\[(\d+)\]\s*([^[\n]+)/g));
+        for (const m of matches) {
+          verseMap[m[1]] = m[2].replace(/\s+/g, ' ').trim();
+        }
+        if (Object.keys(verseMap).length > 0) {
+          chapters[String(ch.number)] = verseMap;
+        }
+      }
+      return Object.keys(chapters).length > 0 ? chapters : null;
+    } catch {
+      return null;
+    }
+  }
+
   // -------------------------------------------------------------
   // 1. ASYNC BOOK DATA LOADER
   // -------------------------------------------------------------
@@ -38,21 +112,33 @@ export class BibleService {
       return this.loadingPromises.get(key)!;
     }
 
-    // 3. Initiate fetch for local static book file
+    // 3. Initiate fetch for local static book file (or external API if key configured)
     const promise = (async () => {
-      // Normalize translation code for URL
       const transFolder = translation.toLowerCase();
       const primaryUrl = `/bible/${transFolder}/${bookId.toUpperCase()}.json`;
 
       try {
         let res = await fetch(primaryUrl);
-        if (!res.ok) {
-          // If translation not stored locally (e.g. FSV/ASV), fallback to NKJV then KJV
+        let ct = (res.headers.get('content-type') || '').toLowerCase();
+
+        // Guard against SPA HTML fallback returning 200 text/html for missing files
+        if (!res.ok || !ct.includes('application/json')) {
+          if (this.isFilipinoCode(translation)) {
+            const apiChapters = await this.fetchBookChapterFromApiBible(bookId, translation);
+            if (apiChapters) {
+              this.bookCache.set(key, apiChapters);
+              return apiChapters;
+            }
+            return null;
+          }
+
+          // English translations fallback safely to NKJV / KJV JSON
           const fallbackTrans = transFolder !== 'nkjv' ? 'nkjv' : 'kjv';
           res = await fetch(`/bible/${fallbackTrans}/${bookId.toUpperCase()}.json`);
+          ct = (res.headers.get('content-type') || '').toLowerCase();
         }
 
-        if (res.ok) {
+        if (res.ok && ct.includes('application/json')) {
           const chapters = await res.json();
           if (chapters && typeof chapters === 'object') {
             this.bookCache.set(key, chapters);
@@ -60,7 +146,7 @@ export class BibleService {
           }
         }
       } catch (err) {
-        console.warn(`Could not load local scripture file for ${key}:`, err);
+        console.warn(`Could not load scripture file for ${key}:`, err);
       } finally {
         this.loadingPromises.delete(key);
       }
@@ -205,7 +291,11 @@ export class BibleService {
         const parts = k.split(':');
         const vNum = parseInt(parts[2], 10);
         const transMap = CURATED_VERSES[k];
-        const text = transMap[translation] || transMap['NKJV'] || transMap['NIV'] || transMap['KJV'] || transMap['WEB'] || '';
+        const text = transMap[translation] ||
+          (this.isFilipinoCode(translation)
+            ? ''
+            : (transMap['NKJV'] || transMap['NIV'] || transMap['KJV'] || transMap['WEB'] || ''));
+        if (!text) return;
         const section = sectionList?.find(s => s.verse === vNum);
         const footnote = VERSE_FOOTNOTES[k];
         const redCfg = RED_LETTER_CONFIG[k];
@@ -258,8 +348,10 @@ export class BibleService {
         text = bookData[chapter][verse];
       } else if (curated && curated[tr.code]) {
         text = curated[tr.code];
-      } else if (curated && (curated['NKJV'] || curated['KJV'])) {
-        text = (curated['NKJV'] || curated['KJV']) + ` [${tr.code} rendering]`;
+      } else if (!this.isFilipinoCode(tr.code) && curated && (curated['NKJV'] || curated['KJV'])) {
+        text = (curated['NKJV'] || curated['KJV']) + ` [${tr.code}]`;
+      } else if (this.isFilipinoCode(tr.code)) {
+        text = `Full text requires offline license or API key (${tr.code})`;
       } else {
         // Fallback to NKJV book cache if available
         const nkjvData = this.bookCache.get(`NKJV:${bookId.toUpperCase()}`);

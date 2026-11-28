@@ -119,16 +119,7 @@ export const BibleView: React.FC<BibleViewProps> = ({
   const handleBibleScroll = () => {
     const el = bibleScrollRef.current;
     if (!el) return;
-    const currentY = el.scrollTop;
-    const diff = currentY - lastBibleScrollYRef.current;
-    if (currentY < 50) {
-      window.dispatchEvent(new CustomEvent('bjc_scroll_direction', { detail: { visible: true } }));
-    } else if (diff > 10) {
-      window.dispatchEvent(new CustomEvent('bjc_scroll_direction', { detail: { visible: false } }));
-    } else if (diff < -10) {
-      window.dispatchEvent(new CustomEvent('bjc_scroll_direction', { detail: { visible: true } }));
-    }
-    lastBibleScrollYRef.current = currentY;
+    lastBibleScrollYRef.current = el.scrollTop;
   };
 
   // -------------------------------------------------------------
@@ -1064,15 +1055,92 @@ Please answer pastorally and expositorily, grounded in Scripture.`;
         <div className="max-w-[620px] mx-auto">
           {viewMode === 'single' ? (
             verses.length === 0 ? (
-              <div className="py-24 flex flex-col items-center justify-center gap-4 text-center">
-                <div className="w-12 h-12 rounded-full bg-[#C5A46D]/15 border border-[#C5A46D]/30 flex items-center justify-center text-[#C5A46D]">
-                  <Loader2 className="w-6 h-6 animate-spin text-[#C5A46D]" />
+              isLoadingVerses ? (
+                <div className="py-24 flex flex-col items-center justify-center gap-4 text-center">
+                  <div className="w-12 h-12 rounded-full bg-[#C5A46D]/15 border border-[#C5A46D]/30 flex items-center justify-center text-[#C5A46D]">
+                    <Loader2 className="w-6 h-6 animate-spin text-[#C5A46D]" />
+                  </div>
+                  <div className="space-y-1">
+                    <div className={`font-serif font-bold text-lg ${readingTheme === 'light' || readingTheme === 'sepia' ? 'text-neutral-900' : 'text-white'}`}>
+                      Opening Scripture...
+                    </div>
+                    <div className="text-xs text-neutral-400">Loading {selectedBook.name} {currentChapter} ({selectedTranslation})</div>
+                  </div>
                 </div>
-                <div className="space-y-1">
-                  <div className="font-serif font-bold text-lg text-white">Opening Scripture...</div>
-                  <div className="text-xs text-neutral-400">Loading {selectedBook.name} {currentChapter} ({selectedTranslation})</div>
+              ) : (
+                <div className="py-16 px-2 flex flex-col items-center justify-center gap-5 text-center max-w-md mx-auto">
+                  <div className="w-14 h-14 rounded-2xl bg-[#C5A46D]/15 border border-[#C5A46D]/30 flex items-center justify-center text-[#C5A46D]">
+                    <BookOpen className="w-7 h-7" />
+                  </div>
+                  <div className="space-y-2">
+                    <div className={`font-serif font-bold text-xl ${readingTheme === 'light' || readingTheme === 'sepia' ? 'text-neutral-900' : 'text-white'}`}>
+                      {selectedTranslation} Not Bundled for {selectedBook.name} {currentChapter}
+                    </div>
+                    <p className={`text-sm leading-relaxed ${readingTheme === 'light' || readingTheme === 'sepia' ? 'text-neutral-600' : 'text-neutral-400'}`}>
+                      {selectedTranslation === 'FSV' || selectedTranslation === 'MBB'
+                        ? `${selectedTranslation} is copyrighted by the Philippine Bible Society. Full offline chapters require licensed JSON files or VITE_BIBLE_API_KEY configured in your environment.`
+                        : `Unable to load ${selectedBook.name} ${currentChapter} in ${selectedTranslation}.`}
+                    </p>
+                  </div>
+
+                  {(selectedTranslation === 'FSV' || selectedTranslation === 'MBB') && (
+                    <div className="w-full space-y-2.5 pt-1">
+                      <div className="text-[11px] uppercase tracking-wider font-bold text-[#C5A46D]">
+                        Read Full Chapter in Filipino (Offline)
+                      </div>
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                        <button
+                          onClick={() => setSelectedTranslation('ASD')}
+                          className="w-full px-4 py-3 rounded-xl bg-[#C5A46D] text-neutral-950 font-bold text-sm hover:opacity-90 transition cursor-pointer"
+                        >
+                          Switch to ASD
+                          <span className="block text-[11px] font-medium opacity-80">Ang Salita ng Diyos</span>
+                        </button>
+                        <button
+                          onClick={() => setSelectedTranslation('ADB')}
+                          className={`w-full px-4 py-3 rounded-xl border font-bold text-sm transition cursor-pointer ${
+                            readingTheme === 'light' || readingTheme === 'sepia'
+                              ? 'border-neutral-300 bg-white/80 text-neutral-900 hover:bg-white'
+                              : 'border-neutral-700 bg-neutral-900 text-white hover:bg-neutral-800'
+                          }`}
+                        >
+                          Switch to ADB
+                          <span className="block text-[11px] font-normal opacity-75">Ang Dating Biblia (1905)</span>
+                        </button>
+                      </div>
+                      {selectedTranslation === 'FSV' && (
+                        <button
+                          onClick={() => {
+                            const john = BIBLE_BOOKS.find(b => b.id === 'JHN');
+                            if (john) {
+                              setSelectedBook(john);
+                              setCurrentChapter(3);
+                            }
+                          }}
+                          className={`w-full px-4 py-2.5 rounded-xl border text-xs font-semibold transition cursor-pointer ${
+                            readingTheme === 'light' || readingTheme === 'sepia'
+                              ? 'border-neutral-300 text-neutral-700 hover:bg-black/5'
+                              : 'border-neutral-800 text-neutral-300 hover:bg-white/5'
+                          }`}
+                        >
+                          Open Curated FSV Sample (John 3)
+                        </button>
+                      )}
+                    </div>
+                  )}
+
+                  <button
+                    onClick={() => setSelectedTranslation('NKJV')}
+                    className={`px-4 py-2 rounded-full text-xs font-semibold transition cursor-pointer ${
+                      readingTheme === 'light' || readingTheme === 'sepia'
+                        ? 'text-neutral-600 hover:text-neutral-900 bg-black/5'
+                        : 'text-neutral-400 hover:text-white bg-white/5'
+                    }`}
+                  >
+                    Or read in English (NKJV)
+                  </button>
                 </div>
-              </div>
+              )
             ) : (
               <div 
                 key={`${selectedBook.id}-${currentChapter}-${selectedTranslation}`}
@@ -1217,7 +1285,7 @@ Please answer pastorally and expositorily, grounded in Scripture.`;
       {/* 3. FLOATING BOTTOM CONTROLS (Exact YouVersion Control Cluster) */}
       {/* ============================================================== */}
       {isActive && typeof document !== 'undefined' && createPortal(
-        <div className="fixed bottom-[66px] sm:bottom-[74px] md:bottom-8 left-0 right-0 z-40 pointer-events-none flex items-center justify-center gap-3.5 px-4 select-none">
+        <div className="fixed bottom-[94px] sm:bottom-[104px] md:bottom-8 left-0 right-0 z-40 pointer-events-none flex items-center justify-center gap-3.5 px-4 select-none">
           {/* Prev Chapter */}
           <button
             onClick={handlePrevChapter}
@@ -1445,8 +1513,12 @@ Please answer pastorally and expositorily, grounded in Scripture.`;
                       </div>
                       <div className="text-xs text-neutral-400 font-normal mt-0.5">{tr.name}</div>
                     </div>
-                    <span className="text-[10px] uppercase font-bold text-neutral-500 bg-neutral-800 px-2 py-0.5 rounded-full">
-                      Offline
+                    <span className={`text-[10px] uppercase font-bold px-2 py-0.5 rounded-full shrink-0 ${
+                      tr.isAvailableOffline
+                        ? 'text-emerald-400 bg-emerald-500/10'
+                        : 'text-amber-400 bg-amber-500/10'
+                    }`}>
+                      {tr.isAvailableOffline ? 'Offline' : tr.code === 'FSV' ? 'Curated / API' : 'API Needed'}
                     </span>
                   </button>
                 );

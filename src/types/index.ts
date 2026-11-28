@@ -218,7 +218,7 @@ export interface WorshipSetlist {
 // -------------------------------------------------------------
 // BIBLE TYPES
 // -------------------------------------------------------------
-export type BibleTranslationCode = 'KJV' | 'WEB' | 'ASV' | 'NIV' | 'ESV' | 'NLT' | 'NKJV' | 'NASB' | 'FSV';
+export type BibleTranslationCode = 'KJV' | 'WEB' | 'ASV' | 'NIV' | 'ESV' | 'NLT' | 'NKJV' | 'NASB' | 'FSV' | 'MBB' | 'ASD' | 'ADB';
 
 export interface BibleTranslation {
   code: BibleTranslationCode;

@@ -114,7 +114,7 @@ export const RED_LETTER_CONFIG: Record<string, { all?: boolean; segments?: strin
 };
 
 // Curated full chapters and cross-translation verses
-export const CURATED_VERSES: Record<string, Record<BibleTranslationCode, string>> = {
+export const CURATED_VERSES: Record<string, Partial<Record<BibleTranslationCode, string>>> = {
   // -------------------------------------------------------------
   // JOHN 3:1-21 (Jesus Teaches Nicodemus — exact reference passage)
   // -------------------------------------------------------------
