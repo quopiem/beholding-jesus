@@ -57,17 +57,22 @@ export const PUBLIC_CHURCH_DATA = {
 
   visionMission: {
     vision: {
-      statement: 'To be a vibrant, Christ-exalting, Spirit-led, and Word-anchored community in Cavite and beyond, transforming lives, homes, and generations by continuously beholding the beauty and supremacy of Jesus Christ.',
-      expansion: 'We envision a church where the broken find healing, the searching find truth, and believers are equipped to shine the light of Christ in every sphere of society until Jesus returns.'
+      statement: 'Beholding Jesus Church aspires to be a Spirit-led community, bearing fruit that reflects the love, grace, and transformative power of Jesus Christ. We envision a church where every member actively exercises their God-given spiritual gifts to build up the body of Christ, reach the lost, and make an impact for the Gospel in our city and beyond.',
+      points: [
+        'Spirit-led community bearing fruit that reflects the love, grace, and transformative power of Jesus Christ.',
+        'Every member actively exercising their God-given spiritual gifts.',
+        'Building up the body of Christ and reaching the lost.',
+        'Making an impact for the Gospel in our city and beyond.'
+      ]
     },
     mission: {
-      statement: 'Love God with all our heart, soul, and mind; Love people with the genuine grace of Christ; and Make Christ-like Disciples who impact their generation.',
+      statement: "We exist to glorify God by making passionate disciples of Jesus Christ who worship God, live in authentic community, and engage the world with the transformative power of the Gospel, empowered by the Holy Spirit to discover, develop, and deploy their spiritual gifts for the edification of the body and the advancement of God's Kingdom.",
       points: [
-        'Proclaim the uncompromised Gospel of Jesus Christ to the lost.',
-        'Nurture believers through systematic, Bible-based discipleship and sound doctrine.',
-        'Foster intimate, caring relationships through Life Groups and covenant fellowship.',
-        'Mobilize every member into active Christian ministry using their God-given spiritual gifts.',
-        'Send and support missions, campus outreaches, and kingdom initiatives.'
+        'Glorify God by making passionate disciples of Jesus Christ.',
+        'Worship God and live in authentic community.',
+        'Engage the world with the transformative power of the Gospel.',
+        'Empowered by the Holy Spirit to discover, develop, and deploy spiritual gifts.',
+        "For the edification of the body and the advancement of God's Kingdom."
       ]
     },
     values: [

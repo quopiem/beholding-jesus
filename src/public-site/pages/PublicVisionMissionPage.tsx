@@ -56,7 +56,7 @@ export const PublicVisionMissionPage: React.FC<PublicVisionMissionPageProps> = (
                 <Compass className="w-6 h-6" />
               </div>
               <span className="text-xs font-bold uppercase tracking-wider text-gold">
-                Where We Are Heading
+                BJC Vision Statement
               </span>
               <h3 className="font-serif font-black text-2xl sm:text-3xl text-slate-900 dark:text-white">
                 Our Vision
@@ -64,9 +64,14 @@ export const PublicVisionMissionPage: React.FC<PublicVisionMissionPageProps> = (
               <p className="font-serif italic text-base sm:text-lg text-stone-800 dark:text-stone-100 leading-relaxed border-l-2 border-gold pl-4">
                 &ldquo;{visionMission.vision.statement}&rdquo;
               </p>
-              <p className="text-xs sm:text-sm text-stone-600 dark:text-stone-300 leading-relaxed font-sans">
-                {visionMission.vision.expansion}
-              </p>
+              <div className="space-y-2.5 pt-2">
+                {visionMission.vision.points.map((pt, idx) => (
+                  <div key={idx} className="flex items-start gap-2.5 text-xs text-stone-600 dark:text-stone-300">
+                    <CheckCircle2 className="w-4 h-4 text-gold shrink-0 mt-0.5" />
+                    <span>{pt}</span>
+                  </div>
+                ))}
+              </div>
             </div>
             <div className="pt-4 border-t border-stone-100 dark:border-slate-800 text-[11px] font-bold text-gold">
               Proverbs 29:18 • Habakkuk 2:2
@@ -80,13 +85,13 @@ export const PublicVisionMissionPage: React.FC<PublicVisionMissionPageProps> = (
                 <Target className="w-6 h-6" />
               </div>
               <span className="text-xs font-bold uppercase tracking-wider text-emerald-600 dark:text-emerald-400">
-                What We Do Daily
+                BJC Mission Statement
               </span>
               <h3 className="font-serif font-black text-2xl sm:text-3xl text-slate-900 dark:text-white">
                 Our Mission
               </h3>
-              <p className="font-semibold text-stone-900 dark:text-stone-100 text-sm sm:text-base leading-relaxed">
-                {visionMission.mission.statement}
+              <p className="font-semibold text-stone-900 dark:text-stone-100 text-sm sm:text-base leading-relaxed border-l-2 border-emerald-500 pl-4">
+                &ldquo;{visionMission.mission.statement}&rdquo;
               </p>
               <div className="space-y-2.5 pt-2">
                 {visionMission.mission.points.map((pt, idx) => (

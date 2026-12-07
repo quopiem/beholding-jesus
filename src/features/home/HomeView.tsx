@@ -605,7 +605,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
                 <span>Our Mission</span>
               </h4>
               <p className="leading-relaxed text-slate-400">
-                To love God passionately, build up one another in grace and truth, and make disciples of all nations through Christ Jesus.
+                We exist to glorify God by making passionate disciples of Jesus Christ who worship God, live in authentic community, and engage the world with the transformative power of the Gospel, empowered by the Holy Spirit to discover, develop, and deploy their spiritual gifts for the edification of the body and the advancement of God&apos;s Kingdom.
               </p>
               <div className="pt-1 flex items-center gap-2 text-stone-300">
                 <span className="text-[11px] font-semibold text-white">Senior Pastor:</span>

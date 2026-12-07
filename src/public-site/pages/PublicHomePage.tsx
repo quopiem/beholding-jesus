@@ -425,6 +425,13 @@ export const PublicHomePage: React.FC<PublicHomePageProps> = ({
                   <ArrowRight className="w-3.5 h-3.5" />
                 </button>
                 <button
+                  onClick={() => onNavigate('vision-mission')}
+                  className="px-5 py-2.5 rounded-xl bg-white/10 hover:bg-white/15 text-white font-bold text-xs transition-all flex items-center gap-1.5 cursor-pointer"
+                >
+                  <span>Our Vision & Mission</span>
+                  <ChevronRight className="w-3.5 h-3.5 text-[#DDA74F]" />
+                </button>
+                <button
                   onClick={() => onNavigate('beliefs')}
                   className="px-5 py-2.5 rounded-xl bg-white/10 hover:bg-white/15 text-white font-bold text-xs transition-all flex items-center gap-1.5 cursor-pointer"
                 >
