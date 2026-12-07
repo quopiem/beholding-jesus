@@ -10,7 +10,6 @@ import { ChurchDataStore } from '../../services/churchDataStore';
 import { ChurchFeedStore, isChurchAdmin } from '../../services/churchFeedStore';
 import { AdminAnnouncementService } from '../../admin/services/adminAnnouncementService';
 import { PinnedAnnouncementHero } from './PinnedAnnouncementHero';
-import { FeedStoriesBar } from './FeedStoriesBar';
 import { CreatePostComposer } from './CreatePostComposer';
 import { FeedPostCard } from './FeedPostCard';
 import { FeedSidebarRight } from './FeedSidebarRight';
@@ -348,15 +347,6 @@ export const HomeView: React.FC<HomeViewProps> = ({
                 </button>
               </div>
             )}
-
-            {/* 0. INSTAGRAM-STYLE STORIES & FAITH NOTES BAR */}
-            <FeedStoriesBar
-              currentUser={currentUser}
-              posts={posts}
-              onNavigate={onNavigate}
-              onOpenCreatePost={() => setIsCreatePostModalOpen(true)}
-              onFocusPost={focusPostById}
-            />
 
             {/* 1. PINNED ANNOUNCEMENT HERO SECTION */}
             <PinnedAnnouncementHero

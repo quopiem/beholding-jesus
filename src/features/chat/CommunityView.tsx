@@ -175,7 +175,7 @@ const INITIAL_DEFAULT_FELLOWSHIP: ConversationItem = {
   unreadCount: 0,
   isDirectCheck: false,
   memberCountText: 'Church Fellowship Group',
-  isOnline: true
+  isOnline: false
 };
 
 // Aggregates all cached messages across versions to guarantee ZERO message loss
@@ -343,9 +343,9 @@ export const CommunityView: React.FC<CommunityViewProps> = ({
   // Faith Note state
   const [userFaithNote, setUserFaithNote] = useState<string>(() => {
     try {
-      return localStorage.getItem('bjc_my_faith_note') || 'Grace is sufficient';
+      return localStorage.getItem('bjc_my_faith_note') || '';
     } catch {
-      return 'Grace is sufficient';
+      return '';
     }
   });
   const [userFaithNotes, setUserFaithNotes] = useState<Record<string, string>>(() => PresenceService.getAllFaithNotes());
@@ -358,7 +358,9 @@ export const CommunityView: React.FC<CommunityViewProps> = ({
 
   // Profile Modal & User List
   const [viewingProfileUser, setViewingProfileUser] = useState<UserProfile | null>(null);
-  const [registeredUsers, setRegisteredUsers] = useState<UserProfile[]>(() => ChurchDataStore.getUsers());
+  const [registeredUsers, setRegisteredUsers] = useState<UserProfile[]>(() =>
+    ChurchDataStore.getUsers().filter((u) => u.id && u.id !== 'guest-visitor')
+  );
   const [composeTab, setComposeTab] = useState<'direct' | 'group'>('direct');
   const [directSearchQuery, setDirectSearchQuery] = useState('');
 
@@ -899,15 +901,26 @@ export const CommunityView: React.FC<CommunityViewProps> = ({
     }
   }, [mobileActiveView]);
 
-  // Sync registered users from Supabase Cloud
+  // Sync registered users from Supabase Cloud & live updates
   useEffect(() => {
     let isMounted = true;
+    const syncUsers = () => {
+      if (!isMounted) return;
+      const cached = ChurchDataStore.getUsers().filter((u) => u.id && u.id !== 'guest-visitor');
+      setRegisteredUsers(cached);
+    };
+
     ChurchDataStore.fetchUsersFromCloud().then(users => {
       if (isMounted && users && users.length > 0) {
-        setRegisteredUsers(users);
+        setRegisteredUsers(users.filter((u) => u.id && u.id !== 'guest-visitor'));
       }
     });
-    return () => { isMounted = false; };
+
+    window.addEventListener('bjc_users_change', syncUsers);
+    return () => {
+      isMounted = false;
+      window.removeEventListener('bjc_users_change', syncUsers);
+    };
   }, []);
 
   // Filter conversations & STRICT SORTING: Newest chat ALWAYS on top!
@@ -1209,6 +1222,9 @@ export const CommunityView: React.FC<CommunityViewProps> = ({
 
         if (allCombinedActivity.length > 0) {
           for (const msg of allCombinedActivity) {
+            if (msg.sender_id && msg.created_at) {
+              PresenceService.recordUserActivity(msg.sender_id, new Date(msg.created_at).getTime());
+            }
             let entry = roomActivityMap.get(msg.room_id);
             if (!entry) {
               entry = {
@@ -2407,17 +2423,17 @@ export const CommunityView: React.FC<CommunityViewProps> = ({
     });
   };
 
-  // Real church members for the top story reel: online members first, then faith notes, then church family
+  // Real church members for the top story reel: active members first, then offline church family
   const storyTrayMembers = useMemo(() => {
     return registeredUsers
       .filter(u => u.id && u.id !== 'guest-visitor' && u.id !== currentUser.id)
       .map(u => {
         const isOnline = PresenceService.isUserOnline(u.id);
-        const note = userFaithNotes[u.id] || PresenceService.getUserFaithNote(u.id);
+        const note = userFaithNotes[u.id] || PresenceService.getUserFaithNote(u.id) || null;
         return {
           ...u,
           isOnline,
-          note: note || (u.role === 'pastor' ? 'Preaching Grace 📖' : null)
+          note
         };
       })
       .sort((a, b) => {
@@ -2430,7 +2446,7 @@ export const CommunityView: React.FC<CommunityViewProps> = ({
       .slice(0, 14);
   }, [registeredUsers, onlineUserIds, userFaithNotes, currentUser.id]);
 
-  // Real Faith thought note getter (no fake or hardcoded random generation)
+  // Real Faith note getter (strictly user-entered, no hardcoded defaults)
   const getFaithNote = (user: { id: string; role?: string; bio?: string }) => {
     if (user.id === currentUser.id) {
       return userFaithNote && userFaithNote.trim() ? userFaithNote.trim() : null;
@@ -2439,8 +2455,6 @@ export const CommunityView: React.FC<CommunityViewProps> = ({
     if (realNote && realNote.trim()) {
       return realNote.trim();
     }
-    if (user.role === 'pastor') return 'Preaching Grace 📖';
-    if (user.role === 'ministry_leader') return 'Serving Christ ✨';
     return null;
   };
 
@@ -2498,40 +2512,42 @@ export const CommunityView: React.FC<CommunityViewProps> = ({
       )}
 
       {/* ============================================================== */}
-      {/* MAIN CHAT SYSTEM LAYOUT (Instagram DM & Messenger Caliber UI)    */}
+      {/* MAIN CHAT SYSTEM LAYOUT (Clean Messenger UI, Font & Sizing)     */}
       {/* ============================================================== */}
-      <div className={`rounded-none md:rounded-3xl bg-white dark:bg-[#0D1017] border-0 md:border border-stone-200/80 dark:border-white/[0.08] shadow-[0_8px_40px_rgba(15,23,42,0.06)] dark:shadow-[0_24px_60px_rgba(0,0,0,0.55)] overflow-hidden grid grid-cols-1 md:grid-cols-12 ${
+      <div className={`font-[system-ui,-apple-system,BlinkMacSystemFont,'Segoe_UI',Roboto,Helvetica,Arial,sans-serif] antialiased rounded-none md:rounded-3xl bg-white dark:bg-[#1A1617] border-0 md:border border-stone-200/80 dark:border-white/[0.08] shadow-[0_8px_40px_rgba(15,23,42,0.06)] dark:shadow-[0_24px_60px_rgba(0,0,0,0.55)] overflow-hidden grid grid-cols-1 md:grid-cols-12 ${
         mobileActiveView === 'chat'
           ? 'h-[100dvh] md:h-[calc(100dvh-88px)]'
           : 'h-[calc(100dvh-56px)] sm:h-[calc(100dvh-64px)] md:h-[calc(100dvh-88px)]'
       } min-h-[420px]`}>
         
         {/* ============================================================ */}
-        {/* LEFT COLUMN: INSTAGRAM-STYLE DM INBOX & FAITH NOTES          */}
+        {/* LEFT COLUMN: FELLOWSHIP INBOX, ACTIVE/OFFLINE & FAITH NOTES  */}
         {/* ============================================================ */}
-        <div className={`${mobileActiveView === 'chat' ? 'hidden md:flex' : 'flex'} md:col-span-5 lg:col-span-5 xl:col-span-4 border-r border-stone-200/75 dark:border-white/[0.07] flex-col h-full min-h-0 overflow-hidden bg-white dark:bg-[#0D1017]`}>
+        <div className={`${mobileActiveView === 'chat' ? 'hidden md:flex' : 'flex'} md:col-span-5 lg:col-span-5 xl:col-span-4 border-r border-stone-200/75 dark:border-white/[0.07] flex-col h-full min-h-0 overflow-hidden bg-white dark:bg-[#1A1617]`}>
           
           {/* Top Bar */}
           <div className="shrink-0 px-4 pt-3.5 pb-2 flex items-center justify-between">
             <div className="flex items-center gap-3">
               <div 
                 onClick={() => setViewingProfileUser(currentUser)}
-                className="w-9 h-9 rounded-full p-[1.5px] bg-gradient-to-tr from-[#F59E0B] via-[#EC4899] to-[#6366F1] shadow-xs cursor-pointer hover:scale-105 transition shrink-0"
+                className="relative w-9 h-9 rounded-full shrink-0 cursor-pointer hover:opacity-90 transition"
                 title={`${currentUser.name} (View Profile)`}
               >
                 <img 
                   src={currentUser.avatar || '/icons/church-logo.png'} 
                   alt="My Profile" 
-                  className="w-full h-full rounded-full object-cover border border-white dark:border-[#0D1017]"
+                  className="w-full h-full rounded-full object-cover border border-stone-200 dark:border-white/15"
                 />
+                {PresenceService.isUserOnline(currentUser.id) && (
+                  <span className="absolute bottom-0 right-0 w-2.5 h-2.5 rounded-full bg-[#31A24C] border-2 border-white dark:border-[#1A1617]" />
+                )}
               </div>
               <div className="flex items-center gap-2">
-                <h1 className="text-xl sm:text-[22px] font-extrabold font-sans tracking-tight text-slate-900 dark:text-white">
-                  Fellowship
+                <h1 className="text-[20px] sm:text-[22px] font-bold tracking-[-0.02em] text-slate-900 dark:text-[#F5F2F3]">
+                  Chats
                 </h1>
                 {totalUnreadCount > 0 && (
-                  <span className="px-2 py-0.5 rounded-full bg-gradient-to-r from-[#2563EB]/15 to-[#6366F1]/15 border border-[#3B82F6]/30 text-[#2563EB] dark:text-[#60A5FA] text-[11px] font-bold flex items-center gap-1">
-                    <span className="w-1.5 h-1.5 rounded-full bg-[#3B82F6]"></span>
+                  <span className="px-2 py-0.5 rounded-full bg-[#2563EB]/15 dark:bg-white/10 text-[#2563EB] dark:text-[#F5F2F3] text-[11px] font-semibold">
                     {totalUnreadCount}
                   </span>
                 )}
@@ -2543,17 +2559,12 @@ export const CommunityView: React.FC<CommunityViewProps> = ({
                 onClick={handleEnableNotifications}
                 className={`p-2 rounded-full relative transition cursor-pointer ${
                   notifPermission === 'granted'
-                    ? 'text-emerald-500 hover:bg-emerald-50 dark:hover:bg-emerald-950/40'
-                    : 'text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 hover:bg-stone-100 dark:hover:bg-white/[0.07]'
+                    ? 'text-[#31A24C] hover:bg-emerald-50 dark:hover:bg-white/[0.07]'
+                    : 'text-slate-400 hover:text-slate-700 dark:hover:text-white hover:bg-stone-100 dark:hover:bg-white/[0.07]'
                 }`}
                 title={notifPermission === 'granted' ? 'Lock Screen Alerts are active' : 'Enable notifications'}
               >
                 {notifPermission === 'granted' ? <BellRing className="w-4 h-4" /> : <Bell className="w-4 h-4" />}
-                {totalUnreadCount > 0 && (
-                  <span className="absolute -top-0.5 -right-0.5 min-w-[17px] h-[17px] px-1 rounded-full bg-gradient-to-r from-[#2563EB] to-[#6366F1] text-white font-bold text-[9px] flex items-center justify-center ring-2 ring-white dark:ring-[#0D1017] shadow-xs">
-                    {totalUnreadCount > 9 ? '9+' : totalUnreadCount}
-                  </span>
-                )}
               </button>
 
               <button
@@ -2561,7 +2572,7 @@ export const CommunityView: React.FC<CommunityViewProps> = ({
                   setComposeTab('direct');
                   setIsComposeModalOpen(true);
                 }}
-                className="w-9 h-9 rounded-full bg-stone-100 dark:bg-[#171C28] hover:bg-stone-200 dark:hover:bg-[#1F2636] text-slate-800 dark:text-white border border-stone-200/70 dark:border-white/[0.07] flex items-center justify-center transition active:scale-95 shadow-2xs cursor-pointer"
+                className="w-9 h-9 rounded-full bg-stone-100 dark:bg-[#2C2729] hover:bg-stone-200 dark:hover:bg-[#383234] text-slate-800 dark:text-[#F5F2F3] flex items-center justify-center transition active:scale-95 cursor-pointer"
                 title="New Message or Group"
               >
                 <SquarePen className="w-4 h-4" />
@@ -2571,56 +2582,56 @@ export const CommunityView: React.FC<CommunityViewProps> = ({
 
           {/* Search Capsule */}
           <div className="shrink-0 px-4 py-2">
-            <div className="relative flex items-center bg-stone-100/90 dark:bg-[#161B26] rounded-full px-3.5 py-2 transition border border-stone-200/70 dark:border-white/[0.07] focus-within:border-[#3B82F6]/50 focus-within:ring-2 focus-within:ring-[#3B82F6]/20 shadow-2xs">
-              <Search className="w-4 h-4 text-slate-400 shrink-0 mr-2" />
+            <div className="relative flex items-center bg-[#F1F1F3] dark:bg-[#2C2729] rounded-full px-3.5 py-2 transition focus-within:ring-2 focus-within:ring-white/20">
+              <Search className="w-4 h-4 text-slate-400 dark:text-white/50 shrink-0 mr-2" />
               <input
                 type="text"
-                placeholder="Search messages or members..."
+                placeholder="Search"
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
-                className="w-full bg-transparent text-xs sm:text-sm text-slate-900 dark:text-white placeholder:text-slate-400 focus:outline-none"
+                className="w-full bg-transparent text-[14px] text-slate-900 dark:text-[#F5F2F3] placeholder:text-slate-400 dark:placeholder:text-white/50 focus:outline-none"
               />
               {searchQuery && (
-                <button onClick={() => setSearchQuery('')} className="text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 p-0.5 cursor-pointer">
+                <button onClick={() => setSearchQuery('')} className="text-slate-400 hover:text-slate-600 dark:hover:text-white p-0.5 cursor-pointer">
                   <X className="w-3.5 h-3.5" />
                 </button>
               )}
             </div>
           </div>
 
-          {/* Stories / Active Members Horizontal Tray (Instagram Notes Style) */}
-          <div className="shrink-0 px-3.5 pt-2.5 pb-2.5 flex items-center gap-3.5 overflow-x-auto no-scrollbar border-b border-stone-200/70 dark:border-white/[0.06]">
+          {/* Active & Offline Members Horizontal Tray */}
+          <div className="shrink-0 px-3.5 pt-2 pb-2.5 flex items-center gap-3.5 overflow-x-auto no-scrollbar border-b border-stone-200/70 dark:border-white/[0.06]">
             
-            {/* 1st Item: Your Story / Faith Note */}
+            {/* 1st Item: Your Faith Note */}
             <div 
               onClick={() => setIsFaithNoteModalOpen(true)}
               className="flex flex-col items-center shrink-0 w-16 cursor-pointer group text-center"
-              title="Tap to set your faith note or testimony"
+              title="Tap to set your note"
             >
               <div className="relative mb-1 flex flex-col items-center">
-                <div className="mb-1 px-2.5 py-0.5 rounded-full bg-white dark:bg-[#1B2030] text-[9.5px] text-slate-700 dark:text-stone-200 font-semibold max-w-[74px] truncate shadow-sm border border-stone-200 dark:border-white/15">
+                <div className="mb-1 px-2.5 py-0.5 rounded-full bg-stone-100 dark:bg-[#2C2729] text-[10px] text-slate-700 dark:text-[#F5F2F3]/80 font-medium max-w-[74px] truncate shadow-xs">
                   {userFaithNote || 'Note…'}
                 </div>
                 <div 
-                  className="relative rounded-full p-[2px] shrink-0 bg-gradient-to-tr from-[#DDA74F] via-amber-400 to-rose-400 shadow-xs group-hover:scale-105 transition-transform"
-                  style={{ width: '56px', height: '56px', minWidth: '56px', minHeight: '56px', maxWidth: '56px', maxHeight: '56px' }}
+                  className="relative rounded-full shrink-0 group-hover:scale-105 transition-transform"
+                  style={{ width: '52px', height: '52px', minWidth: '52px', minHeight: '52px', maxWidth: '52px', maxHeight: '52px' }}
                 >
                   <img 
                     src={currentUser.avatar || '/icons/church-logo.png'} 
                     alt="You" 
-                    className="w-full h-full rounded-full object-cover shrink-0 block border-2 border-white dark:border-[#0D1017]" 
+                    className="w-full h-full rounded-full object-cover shrink-0 block border border-stone-200 dark:border-white/15" 
                   />
-                  <span className="absolute bottom-0 right-0 w-[18px] h-[18px] rounded-full bg-gradient-to-tr from-[#2563EB] to-[#6366F1] text-white flex items-center justify-center text-[11px] font-black border-2 border-white dark:border-[#0D1017] shadow-xs">
+                  <span className="absolute -bottom-0.5 -right-0.5 w-[18px] h-[18px] rounded-full bg-[#302A2D] dark:bg-white text-white dark:text-[#141213] flex items-center justify-center text-[12px] font-bold border-2 border-white dark:border-[#1A1617]">
                     +
                   </span>
                 </div>
               </div>
-              <span className="text-[11px] font-semibold text-slate-700 dark:text-slate-200 group-hover:text-[#DDA74F] truncate max-w-[64px] transition-colors">
+              <span className="text-[11.5px] font-normal text-slate-600 dark:text-[#A09B9D] truncate max-w-[64px]">
                 Your note
               </span>
             </div>
 
-            {/* Other Active Members & Believers with Faith Notes */}
+            {/* Real Registered Members (Active First, Offline Next) */}
             {storyTrayMembers.map(member => {
               const note = getFaithNote(member);
               return (
@@ -2628,21 +2639,17 @@ export const CommunityView: React.FC<CommunityViewProps> = ({
                   key={member.id}
                   onClick={() => handleViewProfile(member.id, member.name, member.avatar, member.roleTitle)}
                   className="flex flex-col items-center shrink-0 w-16 cursor-pointer group text-center"
-                  title={`${member.name} (${member.roleTitle}) - ${member.isOnline ? 'Active now' : 'Offline'}`}
+                  title={`${member.name} — ${member.isOnline ? 'Active now' : PresenceService.getLastSeenText(member.id)}`}
                 >
                   <div className="relative mb-1 flex flex-col items-center">
                     {note && (
-                      <div className="mb-1 px-2.5 py-0.5 rounded-full bg-white dark:bg-[#1B2030] text-slate-800 dark:text-[#F4C978] text-[9.5px] font-semibold max-w-[74px] truncate shadow-sm border border-amber-300/70 dark:border-[#DDA74F]/35">
+                      <div className="mb-1 px-2.5 py-0.5 rounded-full bg-stone-100 dark:bg-[#2C2729] text-slate-800 dark:text-[#F5F2F3] text-[10px] font-medium max-w-[74px] truncate shadow-xs">
                         {note}
                       </div>
                     )}
                     <div 
-                      className={`relative rounded-full p-[2px] shrink-0 transition-transform group-hover:scale-105 ${
-                        member.isOnline || note
-                          ? 'bg-gradient-to-tr from-[#F59E0B] via-[#EC4899] to-[#6366F1] shadow-xs'
-                          : 'bg-stone-200 dark:bg-white/15'
-                      }`}
-                      style={{ width: '56px', height: '56px', minWidth: '56px', minHeight: '56px', maxWidth: '56px', maxHeight: '56px' }}
+                      className="relative rounded-full shrink-0 transition-transform group-hover:scale-105"
+                      style={{ width: '52px', height: '52px', minWidth: '52px', minHeight: '52px', maxWidth: '52px', maxHeight: '52px' }}
                     >
                       <img 
                         src={member.avatar || '/icons/church-logo.png'} 
@@ -2654,14 +2661,26 @@ export const CommunityView: React.FC<CommunityViewProps> = ({
                             img.src = '/icons/church-logo.png';
                           }
                         }}
-                        className="w-full h-full rounded-full object-cover border-2 border-white dark:border-[#0D1017] transition shadow-xs shrink-0 block" 
+                        className={`w-full h-full rounded-full object-cover border border-stone-200 dark:border-white/15 shrink-0 block transition ${
+                          member.isOnline ? '' : 'opacity-75'
+                        }`}
                       />
-                      {member.isOnline && (
-                        <span className="absolute bottom-0.5 right-0.5 w-3.5 h-3.5 rounded-full border-2 border-white dark:border-[#0D1017] bg-emerald-500 shadow-xs"></span>
+                      {member.isOnline ? (
+                        <span
+                          title="Active now"
+                          className="absolute bottom-0 right-0 w-3.5 h-3.5 rounded-full border-2 border-white dark:border-[#1A1617] bg-[#31A24C]"
+                        />
+                      ) : (
+                        <span
+                          title="Offline"
+                          className="absolute bottom-0 right-0 w-3 h-3 rounded-full border-2 border-white dark:border-[#1A1617] bg-slate-400 dark:bg-[#5E585B]"
+                        />
                       )}
                     </div>
                   </div>
-                  <span className="text-[11px] font-medium text-slate-700 dark:text-slate-300 group-hover:text-slate-950 dark:group-hover:text-white truncate max-w-[64px] transition-colors">
+                  <span className={`text-[11.5px] font-normal truncate max-w-[64px] transition-colors ${
+                    member.isOnline ? 'text-slate-900 dark:text-[#F5F2F3] font-medium' : 'text-slate-500 dark:text-[#8E898B]'
+                  }`}>
                     {member.name.split(' ')[0]}
                   </span>
                 </div>
@@ -2680,19 +2699,19 @@ export const CommunityView: React.FC<CommunityViewProps> = ({
               <button
                 key={tab.id}
                 onClick={() => setFilterTab(tab.id as any)}
-                className={`px-3 py-1.5 rounded-full font-semibold transition-all text-xs active:scale-95 flex items-center gap-1.5 shrink-0 cursor-pointer ${
+                className={`px-3 py-1.5 rounded-full font-semibold transition-all text-[12.5px] active:scale-95 flex items-center gap-1.5 shrink-0 cursor-pointer ${
                   filterTab === tab.id
-                    ? 'bg-slate-900 dark:bg-white text-white dark:text-slate-950 shadow-xs'
-                    : 'bg-stone-100 dark:bg-[#161B26] text-slate-600 dark:text-slate-300 hover:bg-stone-200/80 dark:hover:bg-[#1F2636]'
+                    ? 'bg-slate-900 dark:bg-white text-white dark:text-[#141213]'
+                    : 'bg-[#F1F1F3] dark:bg-[#2C2729] text-slate-600 dark:text-[#A8A3A5] hover:bg-stone-200 dark:hover:bg-[#383234]'
                 }`}
               >
-                {tab.id === 'members' && <Users className="w-3.5 h-3.5 text-[#DDA74F] shrink-0" />}
+                {tab.id === 'members' && <Users className="w-3.5 h-3.5 shrink-0" />}
                 <span>{tab.label}</span>
                 {tab.count > 0 && (
-                  <span className={`px-1.5 py-0.2 rounded-full text-[9px] font-bold ${
+                  <span className={`px-1.5 py-0.2 rounded-full text-[10px] font-bold ${
                     filterTab === tab.id
                       ? 'bg-[#2563EB] text-white'
-                      : 'bg-[#2563EB]/15 text-[#2563EB] dark:bg-[#3B82F6]/25 dark:text-[#60A5FA]'
+                      : 'bg-white/80 dark:bg-white/15 text-slate-800 dark:text-white'
                   }`}>
                     {tab.count > 99 ? '99+' : tab.count}
                   </span>
@@ -2704,102 +2723,137 @@ export const CommunityView: React.FC<CommunityViewProps> = ({
           {/* Conversations or Member Directory Scroll Area */}
           <div className="flex-1 min-h-0 overflow-y-auto py-1 px-1.5 space-y-0.5">
             {filterTab === 'members' ? (
-              /* All Church Members Directory View */
-              <div className="space-y-2 p-1">
-                <div className="flex items-center justify-between px-2 py-1 text-xs text-slate-500 dark:text-slate-400">
-                  <span className="font-bold flex items-center gap-1.5 text-slate-800 dark:text-slate-200">
-                    <Users className="w-3.5 h-3.5 text-gold" />
-                    <span>Church Members ({searchedMembers.length})</span>
-                  </span>
-                  <span className="text-[11px] font-semibold text-emerald-600 dark:text-emerald-400 flex items-center gap-1">
-                    <span className={`w-2 h-2 rounded-full ${onlineUserIds.size > 0 ? 'bg-emerald-500 animate-pulse' : 'bg-slate-400'}`}></span>
-                    <span>{onlineUserIds.size} Online Now</span>
-                  </span>
-                </div>
+              /* Active & Offline Church Members Directory View */
+              <div className="space-y-3 p-1">
+                {(() => {
+                  const activeMembers = searchedMembers.filter((m) => PresenceService.isUserOnline(m.id));
+                  const offlineMembers = searchedMembers.filter((m) => !PresenceService.isUserOnline(m.id));
 
-                {searchedMembers.length === 0 ? (
-                  <div className="p-8 text-center text-slate-400 space-y-2">
-                    <Users className="w-8 h-8 mx-auto text-slate-300 dark:text-slate-600" />
-                    <p className="text-xs font-semibold text-slate-600 dark:text-slate-300">
-                      {searchQuery.trim() ? `No members found matching "${searchQuery}"` : 'No registered members found.'}
-                    </p>
-                  </div>
-                ) : (
-                  <div className="space-y-1">
-                    {searchedMembers.map(member => {
-                      const isOnline = PresenceService.isUserOnline(member.id);
-                      const lastSeen = isOnline ? 'Active Now' : PresenceService.getLastSeenText(member.id);
-                      const note = getFaithNote(member);
-                      const isMe = member.id === currentUser.id;
+                  const renderMemberRow = (member: UserProfile, isOnline: boolean) => {
+                    const lastSeen = isOnline ? 'Active now' : PresenceService.getLastSeenText(member.id);
+                    const note = getFaithNote(member);
+                    const isMe = member.id === currentUser.id;
 
-                      return (
-                        <div
-                          key={member.id}
-                          className="p-2.5 rounded-2xl hover:bg-slate-50 dark:hover:bg-slate-800/50 transition flex items-center justify-between gap-3 group border border-transparent hover:border-slate-100 dark:hover:border-slate-800"
+                    return (
+                      <div
+                        key={member.id}
+                        className="p-2.5 rounded-2xl hover:bg-stone-100 dark:hover:bg-[#241F21] transition flex items-center justify-between gap-3 group"
+                      >
+                        <div 
+                          onClick={() => handleViewProfile(member.id, member.name, member.avatar, member.roleTitle)}
+                          className="flex items-center gap-3 min-w-0 flex-1 cursor-pointer"
                         >
-                          <div 
-                            onClick={() => handleViewProfile(member.id, member.name, member.avatar, member.roleTitle)}
-                            className="flex items-center gap-3 min-w-0 flex-1 cursor-pointer"
-                          >
-                            <div className="relative shrink-0">
-                              <img
-                                src={member.avatar || '/icons/church-logo.png'}
-                                alt={member.name}
-                                className="w-11 h-11 rounded-full object-cover border border-slate-200 dark:border-slate-700 shadow-xs"
-                              />
-                              <span className={`absolute bottom-0 right-0 w-3 h-3 rounded-full border-2 border-white dark:border-slate-900 shadow-xs ${
-                                isOnline ? 'bg-emerald-500 animate-pulse' : 'bg-slate-400'
-                              }`} />
-                            </div>
-
-                            <div className="min-w-0 flex-1">
-                              <div className="flex items-center gap-1.5 text-xs font-bold text-slate-900 dark:text-white truncate">
-                                <span className="truncate">{member.name}</span>
-                                {isMe && <span className="text-[10px] text-gold font-normal shrink-0">(You)</span>}
-                                {member.role === 'pastor' && (
-                                  <span className="px-1.5 py-0.2 rounded-full bg-gold/20 text-gold-dark text-[9px] font-bold shrink-0">PASTOR</span>
-                                )}
-                              </div>
-                              <div className="text-[11px] text-slate-500 dark:text-slate-400 truncate flex items-center gap-1.5">
-                                <span>@{member.username || 'member'}</span>
-                                <span>•</span>
-                                <span className={isOnline ? 'text-emerald-600 dark:text-emerald-400 font-semibold' : ''}>
-                                  {lastSeen}
-                                </span>
-                              </div>
-                              {note && (
-                                <div className="mt-1 inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-gold/10 text-gold-dark dark:text-gold text-[10px] font-medium max-w-full truncate border border-gold/20">
-                                  <span>💭</span>
-                                  <span className="truncate">{note}</span>
-                                </div>
-                              )}
-                            </div>
+                          <div className="relative shrink-0">
+                            <img
+                              src={member.avatar || '/icons/church-logo.png'}
+                              alt={member.name}
+                              onError={(e) => {
+                                const img = e.currentTarget;
+                                if (!img.dataset.fallbackApplied) {
+                                  img.dataset.fallbackApplied = '1';
+                                  img.src = '/icons/church-logo.png';
+                                }
+                              }}
+                              className={`w-11 h-11 rounded-full object-cover border border-stone-200 dark:border-white/10 ${
+                                isOnline ? '' : 'opacity-75'
+                              }`}
+                            />
+                            <span
+                              title={isOnline ? 'Active now' : 'Offline'}
+                              className={`absolute bottom-0 right-0 w-3 h-3 rounded-full border-2 border-white dark:border-[#1A1617] ${
+                                isOnline ? 'bg-[#31A24C]' : 'bg-slate-400 dark:bg-[#5E585B]'
+                              }`}
+                            />
                           </div>
 
-                          <div className="flex items-center gap-1.5 shrink-0">
-                            <button
-                              onClick={() => handleViewProfile(member.id, member.name, member.avatar, member.roleTitle)}
-                              className="px-2.5 py-1.5 rounded-xl border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-300 font-bold text-[11px] hover:bg-slate-100 dark:hover:bg-slate-800 transition flex items-center gap-1"
-                              title="View Profile and Study Notes"
-                            >
-                              <BookOpen className="w-3 h-3 text-gold" />
-                              <span>Notes</span>
-                            </button>
-                            {!isMe && (
-                              <button
-                                onClick={() => handleStartDirectMessage(member)}
-                                className="px-3 py-1.5 rounded-xl bg-gold text-slate-950 font-bold text-[11px] hover:bg-gold-dark hover:text-white transition shadow-2xs flex items-center gap-1"
-                              >
-                                <MessageSquare className="w-3 h-3" />
-                                <span>Chat</span>
-                              </button>
+                          <div className="min-w-0 flex-1">
+                            <div className="flex items-center gap-1.5 text-[14px] font-semibold text-slate-900 dark:text-[#F5F2F3] truncate">
+                              <span className="truncate">{member.name}</span>
+                              {isMe && <span className="text-[11px] text-slate-400 font-normal shrink-0">(You)</span>}
+                            </div>
+                            <div className="text-[12px] text-slate-500 dark:text-[#9D989A] truncate flex items-center gap-1.5">
+                              <span className={isOnline ? 'text-[#31A24C] font-medium' : ''}>
+                                {lastSeen}
+                              </span>
+                              {member.roleTitle && (
+                                <>
+                                  <span>•</span>
+                                  <span className="truncate">{member.roleTitle}</span>
+                                </>
+                              )}
+                            </div>
+                            {note && (
+                              <div className="mt-1 inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-stone-100 dark:bg-[#2C2729] text-slate-700 dark:text-[#F5F2F3]/80 text-[10.5px] max-w-full truncate">
+                                <span className="truncate">{note}</span>
+                              </div>
                             )}
                           </div>
                         </div>
-                      );
-                    })}
-                  </div>
-                )}
+
+                        <div className="flex items-center gap-1.5 shrink-0">
+                          {!isMe && (
+                            <button
+                              onClick={() => handleStartDirectMessage(member)}
+                              className="px-3 py-1.5 rounded-full bg-slate-900 dark:bg-white text-white dark:text-[#141213] font-semibold text-[12px] hover:opacity-90 transition flex items-center gap-1 cursor-pointer"
+                            >
+                              <MessageSquare className="w-3 h-3" />
+                              <span>Chat</span>
+                            </button>
+                          )}
+                        </div>
+                      </div>
+                    );
+                  };
+
+                  return (
+                    <>
+                      <div className="flex items-center justify-between px-2 py-1 text-[12px] text-slate-500 dark:text-[#9D989A]">
+                        <span className="font-semibold text-slate-800 dark:text-[#F5F2F3]">
+                          Members ({searchedMembers.length})
+                        </span>
+                        <div className="flex items-center gap-2.5 text-[11.5px]">
+                          <span className="flex items-center gap-1 text-[#31A24C] font-medium">
+                            <span className="w-2 h-2 rounded-full bg-[#31A24C]" />
+                            {activeMembers.length} active
+                          </span>
+                          <span className="flex items-center gap-1 text-slate-400 dark:text-[#8E898B]">
+                            <span className="w-2 h-2 rounded-full bg-slate-400 dark:bg-[#5E585B]" />
+                            {offlineMembers.length} offline
+                          </span>
+                        </div>
+                      </div>
+
+                      {searchedMembers.length === 0 ? (
+                        <div className="p-8 text-center text-slate-400 space-y-2">
+                          <Users className="w-8 h-8 mx-auto opacity-50" />
+                          <p className="text-[13px] font-medium">
+                            {searchQuery.trim() ? `No members found matching "${searchQuery}"` : 'No registered members found.'}
+                          </p>
+                        </div>
+                      ) : (
+                        <div className="space-y-3">
+                          {activeMembers.length > 0 && (
+                            <div className="space-y-0.5">
+                              <div className="px-2 text-[11px] font-semibold uppercase tracking-wider text-[#31A24C]">
+                                Active Now ({activeMembers.length})
+                              </div>
+                              {activeMembers.map((m) => renderMemberRow(m, true))}
+                            </div>
+                          )}
+
+                          {offlineMembers.length > 0 && (
+                            <div className="space-y-0.5">
+                              <div className="px-2 text-[11px] font-semibold uppercase tracking-wider text-slate-400 dark:text-[#8E898B]">
+                                Offline ({offlineMembers.length})
+                              </div>
+                              {offlineMembers.map((m) => renderMemberRow(m, false))}
+                            </div>
+                          )}
+                        </div>
+                      )}
+                    </>
+                  );
+                })()}
               </div>
             ) : (
               /* Regular Conversations + Search Results View */
@@ -2842,29 +2896,30 @@ export const CommunityView: React.FC<CommunityViewProps> = ({
                       }}
                       className={`px-3 py-2.5 rounded-2xl cursor-pointer transition-all flex items-center gap-3.5 select-none relative ${
                         isActive
-                          ? 'bg-stone-100/90 dark:bg-[#171C28] shadow-2xs'
+                          ? 'bg-stone-100/90 dark:bg-[#2C2729]'
                           : hasUnread
-                            ? 'bg-blue-500/[0.06] dark:bg-blue-500/[0.08] hover:bg-blue-500/[0.1] shadow-2xs'
-                            : 'hover:bg-stone-50 dark:hover:bg-white/[0.04]'
+                            ? 'bg-blue-500/[0.06] dark:bg-white/[0.05] hover:bg-blue-500/[0.1]'
+                            : 'hover:bg-stone-50 dark:hover:bg-[#241F21]'
                       }`}
                     >
-                      {/* Large circular avatar with Instagram gradient unread ring */}
+                      {/* Circular avatar with live Active (#31A24C) / Offline status dot */}
                       <div className="relative shrink-0">
-                        <div className={`w-12 h-12 sm:w-14 sm:h-14 rounded-full p-[2px] ${
-                          hasUnread
-                            ? 'bg-gradient-to-tr from-[#F59E0B] via-[#EC4899] to-[#6366F1]'
-                            : 'bg-transparent'
-                        }`}>
-                          <img
-                            src={conv.avatar}
-                            alt={conv.title}
-                            className={`w-full h-full rounded-full object-cover transition-all ${
-                              hasUnread
-                                ? 'border-2 border-white dark:border-[#0D1017]'
-                                : 'border border-stone-200/80 dark:border-white/[0.08] shadow-xs'
-                            }`}
-                          />
-                        </div>
+                        <img
+                          src={conv.avatar}
+                          alt={conv.title}
+                          onError={(e) => {
+                            const img = e.currentTarget;
+                            if (!img.dataset.fallbackApplied) {
+                              img.dataset.fallbackApplied = '1';
+                              img.src = '/icons/church-logo.png';
+                            }
+                          }}
+                          className={`w-12 h-12 rounded-full object-cover transition-all ${
+                            hasUnread
+                              ? 'ring-2 ring-[#31A24C] ring-offset-2 ring-offset-white dark:ring-offset-[#1A1617]'
+                              : 'border border-stone-200/80 dark:border-white/[0.08]'
+                          }`}
+                        />
                         {(() => {
                           const directId = conv.type === 'direct'
                             ? (conv.otherUserId || conv.id.replace('dm_', '').split('_').find(id => id !== currentUser.id))
@@ -2872,25 +2927,30 @@ export const CommunityView: React.FC<CommunityViewProps> = ({
                           const isOnline = conv.type === 'direct'
                             ? PresenceService.isUserOnline(directId)
                             : PresenceService.isAnyOtherMemberOnline(conv.id === 'fellowship' ? null : conv.memberIds, currentUser.id);
-                          return isOnline ? (
-                            <span className="absolute bottom-0.5 right-0.5 w-3.5 h-3.5 rounded-full bg-emerald-500 border-2 border-white dark:border-[#0D1017] shadow-xs"></span>
-                          ) : null;
+                          return (
+                            <span
+                              title={isOnline ? 'Active now' : 'Offline'}
+                              className={`absolute bottom-0 right-0 w-3.5 h-3.5 rounded-full border-2 border-white dark:border-[#1A1617] ${
+                                isOnline ? 'bg-[#31A24C]' : 'bg-slate-400 dark:bg-[#5E585B]'
+                              }`}
+                            />
+                          );
                         })()}
                       </div>
 
                       {/* Conversation Title & Preview */}
                       <div className="flex-1 min-w-0">
                         <div className="flex items-center justify-between text-xs mb-0.5">
-                          <div className={`flex items-center gap-1.5 text-sm truncate ${
-                            hasUnread ? 'font-bold text-slate-950 dark:text-white' : 'font-semibold text-slate-800 dark:text-slate-100'
+                          <div className={`flex items-center gap-1.5 text-[15px] truncate ${
+                            hasUnread ? 'font-bold text-slate-950 dark:text-[#F5F2F3]' : 'font-semibold text-slate-800 dark:text-[#F5F2F3]'
                           }`}>
                             <span className="truncate">{conv.title}</span>
                             {conv.id === 'fellowship' && (
-                              <Pin className="w-3.5 h-3.5 text-[#DDA74F] shrink-0 rotate-45" />
+                              <Pin className="w-3 h-3 text-slate-400 dark:text-[#A09B9D] shrink-0 rotate-45" />
                             )}
                           </div>
-                          <span className={`text-[11px] shrink-0 ml-1 transition-colors ${
-                            hasUnread ? 'font-bold text-[#2563EB] dark:text-[#60A5FA]' : 'text-slate-400 font-medium'
+                          <span className={`text-[12px] shrink-0 ml-1 transition-colors ${
+                            hasUnread ? 'font-semibold text-[#2563EB] dark:text-white' : 'text-slate-400 dark:text-[#8E898B] font-normal'
                           }`}>
                             {conv.timestamp}
                           </span>
@@ -2924,24 +2984,24 @@ export const CommunityView: React.FC<CommunityViewProps> = ({
 
                 {/* 2. If actively searching, show matching Church Members directly below */}
                 {searchQuery.trim() && searchedMembers.length > 0 && (
-                  <div className="mt-3 pt-3 border-t border-slate-100 dark:border-slate-800/80 space-y-1">
-                    <div className="px-3 py-1 text-[10px] font-bold text-slate-400 uppercase tracking-wider flex items-center justify-between">
+                  <div className="mt-3 pt-3 border-t border-stone-200/70 dark:border-white/[0.06] space-y-1">
+                    <div className="px-3 py-1 text-[11px] font-semibold text-slate-400 dark:text-[#8E898B] uppercase tracking-wider flex items-center justify-between">
                       <span>Church Members ({searchedMembers.length})</span>
-                      <span className="text-emerald-600 dark:text-emerald-400 font-semibold lowercase">
-                        {onlineUserIds.size} online
+                      <span className="text-[#31A24C] font-medium lowercase">
+                        {onlineUserIds.size} active
                       </span>
                     </div>
 
                     {searchedMembers.map(member => {
                       const isOnline = PresenceService.isUserOnline(member.id);
-                      const lastSeen = isOnline ? 'Active Now' : PresenceService.getLastSeenText(member.id);
+                      const lastSeen = isOnline ? 'Active now' : PresenceService.getLastSeenText(member.id);
                       const note = getFaithNote(member);
                       const isMe = member.id === currentUser.id;
 
                       return (
                         <div
                           key={member.id}
-                          className="p-2.5 rounded-2xl hover:bg-slate-50 dark:hover:bg-slate-800/50 transition flex items-center justify-between gap-3 group"
+                          className="p-2.5 rounded-2xl hover:bg-stone-50 dark:hover:bg-[#241F21] transition flex items-center justify-between gap-3 group"
                         >
                           <div 
                             onClick={() => handleViewProfile(member.id, member.name, member.avatar, member.roleTitle)}
@@ -2951,27 +3011,40 @@ export const CommunityView: React.FC<CommunityViewProps> = ({
                               <img
                                 src={member.avatar || '/icons/church-logo.png'}
                                 alt={member.name}
-                                className="w-10 h-10 rounded-full object-cover border border-slate-200 dark:border-slate-700 shadow-xs"
+                                onError={(e) => {
+                                  const img = e.currentTarget;
+                                  if (!img.dataset.fallbackApplied) {
+                                    img.dataset.fallbackApplied = '1';
+                                    img.src = '/icons/church-logo.png';
+                                  }
+                                }}
+                                className={`w-10 h-10 rounded-full object-cover border border-stone-200 dark:border-white/10 ${
+                                  isOnline ? '' : 'opacity-75'
+                                }`}
                               />
-                              <span className={`absolute bottom-0 right-0 w-2.5 h-2.5 rounded-full border-2 border-white dark:border-slate-900 shadow-xs ${
-                                isOnline ? 'bg-emerald-500 animate-pulse' : 'bg-slate-400'
-                              }`} />
+                              <span
+                                title={isOnline ? 'Active now' : 'Offline'}
+                                className={`absolute bottom-0 right-0 w-2.5 h-2.5 rounded-full border-2 border-white dark:border-[#1A1617] ${
+                                  isOnline ? 'bg-[#31A24C]' : 'bg-slate-400 dark:bg-[#5E585B]'
+                                }`}
+                              />
                             </div>
 
                             <div className="min-w-0 flex-1">
-                              <div className="flex items-center gap-1.5 text-xs font-bold text-slate-900 dark:text-white truncate">
+                              <div className="flex items-center gap-1.5 text-[14px] font-semibold text-slate-900 dark:text-[#F5F2F3] truncate">
                                 <span className="truncate">{member.name}</span>
-                                {isMe && <span className="text-[10px] text-gold font-normal shrink-0">(You)</span>}
-                                {member.role === 'pastor' && (
-                                  <span className="px-1.5 py-0.2 rounded-full bg-gold/20 text-gold-dark text-[9px] font-bold shrink-0">PASTOR</span>
-                                )}
+                                {isMe && <span className="text-[11px] text-slate-400 font-normal shrink-0">(You)</span>}
                               </div>
-                              <div className="text-[11px] text-slate-500 dark:text-slate-400 truncate flex items-center gap-1.5">
-                                <span>@{member.username || 'member'}</span>
-                                <span>•</span>
-                                <span className={isOnline ? 'text-emerald-600 dark:text-emerald-400 font-semibold' : ''}>
+                              <div className="text-[12px] text-slate-500 dark:text-[#9D989A] truncate flex items-center gap-1.5">
+                                <span className={isOnline ? 'text-[#31A24C] font-medium' : ''}>
                                   {lastSeen}
                                 </span>
+                                {member.username && (
+                                  <>
+                                    <span>•</span>
+                                    <span className="truncate">@{member.username}</span>
+                                  </>
+                                )}
                               </div>
                               {note && (
                                 <div className="mt-1 inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-gold/10 text-gold-dark dark:text-gold text-[10px] font-medium max-w-full truncate border border-gold/20">
@@ -3054,7 +3127,7 @@ export const CommunityView: React.FC<CommunityViewProps> = ({
         </div>
 
         {/* ============================================================ */}
-        {/* RIGHT COLUMN: MESSENGER CHAT ROOM (Exact Match to Image 2)  */}
+        {/* RIGHT COLUMN: MESSENGER CHAT ROOM                            */}
         {/* ============================================================ */}
         <div 
           id="bjc-fellowship-conversation"
@@ -3062,24 +3135,24 @@ export const CommunityView: React.FC<CommunityViewProps> = ({
           style={mobileActiveView === 'chat' && typeof window !== 'undefined' && window.innerWidth < 768 ? chatViewportStyle : undefined}
           className={`${
             mobileActiveView === 'list' ? 'hidden md:flex' : 'flex'
-          } md:col-span-7 lg:col-span-7 xl:col-span-8 flex-col h-full min-h-0 overflow-hidden bg-[#FAFAFA] dark:bg-[#090B10] ${
+          } md:col-span-7 lg:col-span-7 xl:col-span-8 flex-col h-full min-h-0 overflow-hidden bg-white dark:bg-[#1A1617] ${
             mobileActiveView === 'chat' ? 'fixed inset-0 z-50 md:relative md:inset-auto md:z-auto' : ''
           }`}
         >
           
           {!activeConversation ? (
             <div className="flex-1 flex flex-col items-center justify-center p-8 text-center text-slate-400 my-auto">
-              <div className="w-16 h-16 rounded-full bg-gold/10 text-gold flex items-center justify-center mb-4">
+              <div className="w-16 h-16 rounded-full bg-stone-100 dark:bg-[#2C2729] text-slate-600 dark:text-[#F5F2F3] flex items-center justify-center mb-4">
                 <Users className="w-8 h-8" />
               </div>
-              <h3 className="text-lg font-serif font-bold text-slate-800 dark:text-white mb-2">Beholding Jesus Church Community</h3>
-              <p className="text-sm text-slate-500 max-w-md mb-6">Connect, fellowship, and encourage one another in the faith.</p>
+              <h3 className="text-[17px] font-semibold text-slate-800 dark:text-[#F5F2F3] mb-1.5">Beholding Jesus Church Community</h3>
+              <p className="text-[14px] text-slate-500 dark:text-[#9D989A] max-w-md mb-5">Connect, fellowship, and encourage one another in the faith.</p>
               <button 
                 onClick={() => {
                   setComposeTab('direct');
                   setIsComposeModalOpen(true);
                 }}
-                className="px-5 py-2.5 rounded-xl bg-gold text-slate-950 font-bold text-xs shadow-gold hover:bg-gold-dark hover:text-white transition flex items-center gap-2"
+                className="px-5 py-2.5 rounded-full bg-slate-900 dark:bg-white text-white dark:text-[#141213] font-semibold text-[13px] hover:opacity-90 transition flex items-center gap-2 cursor-pointer"
               >
                 <Plus className="w-4 h-4" />
                 <span>Start New Conversation</span>
@@ -3087,18 +3160,23 @@ export const CommunityView: React.FC<CommunityViewProps> = ({
             </div>
           ) : (
             <>
-          {/* Top Chat Header */}
-          <div id="bjc-fellowship-chat-header" className="shrink-0 px-3 py-2.5 sm:px-6 pt-[max(env(safe-area-inset-top),10px)] bg-white/95 dark:bg-[#0D1017]/95 backdrop-blur-xl border-b border-stone-200/75 dark:border-white/[0.07] flex items-center justify-between z-20">
-            <div className="flex items-center gap-2.5 sm:gap-3 min-w-0">
+          {/* Top Chat Header matching Messenger font, sizing & Active/Offline indicator */}
+          <div id="bjc-fellowship-chat-header" className="shrink-0 px-3 py-2.5 sm:px-5 pt-[max(env(safe-area-inset-top),10px)] bg-white/95 dark:bg-[#1A1617]/95 backdrop-blur-xl border-b border-stone-200/75 dark:border-white/[0.06] flex items-center justify-between z-20">
+            <div className="flex items-center gap-2.5 min-w-0">
               
-              {/* Back button on mobile */}
+              {/* Back button on mobile with optional unread count pill */}
               <button
                 onClick={() => setMobileActiveView('list')}
-                className="md:hidden p-1.5 -ml-1 rounded-xl text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 transition shrink-0 flex items-center gap-1 cursor-pointer"
+                className="md:hidden py-1 px-1 -ml-1 rounded-full text-slate-900 dark:text-white hover:bg-stone-100 dark:hover:bg-white/10 transition shrink-0 flex items-center gap-0.5 cursor-pointer"
                 title="Back to conversations"
+                aria-label="Back to conversations"
               >
-                <ChevronLeft className="w-5 h-5 text-gold" />
-                <span className="text-xs font-semibold text-slate-700 dark:text-slate-200">Back</span>
+                <ChevronLeft className="w-6 h-6 stroke-[2.2]" />
+                {totalUnreadCount > 0 && (
+                  <span className="min-w-[20px] h-5 px-1.5 rounded-full bg-slate-900 dark:bg-white text-white dark:text-[#141213] text-[12px] font-bold flex items-center justify-center leading-none">
+                    {totalUnreadCount > 99 ? '99+' : totalUnreadCount}
+                  </span>
+                )}
               </button>
 
               <div className="relative shrink-0">
@@ -3116,7 +3194,7 @@ export const CommunityView: React.FC<CommunityViewProps> = ({
                       setIsGroupDetailsOpen(true);
                     }
                   }}
-                  className="w-9 h-9 sm:w-10 sm:h-10 rounded-full object-cover border border-slate-200 dark:border-slate-700 shadow-xs cursor-pointer hover:ring-2 hover:ring-gold/40 transition"
+                  className="w-9 h-9 sm:w-10 sm:h-10 rounded-full object-cover border border-stone-200 dark:border-white/15 cursor-pointer hover:opacity-90 transition"
                 />
                 {(() => {
                   const directId = activeConversation.type === 'direct'
@@ -3129,121 +3207,103 @@ export const CommunityView: React.FC<CommunityViewProps> = ({
                         currentUser.id
                       );
                   return (
-                    <span className={`absolute bottom-0 right-0 w-2.5 h-2.5 rounded-full border-2 border-white dark:border-slate-900 ${
-                      isOnline ? 'bg-emerald-500' : 'bg-slate-400'
-                    }`}></span>
+                    <span
+                      title={isOnline ? 'Active now' : 'Offline'}
+                      className={`absolute bottom-0 right-0 w-3 h-3 rounded-full border-2 border-white dark:border-[#1A1617] ${
+                        isOnline ? 'bg-[#31A24C]' : 'bg-slate-400 dark:bg-[#5E585B]'
+                      }`}
+                    />
                   );
                 })()}
               </div>
 
-              <div className="truncate">
-                <div className="flex items-center gap-1.5">
-                  <h2 
-                    onClick={() => {
-                      if (activeConversation.type === 'direct') {
-                        const memberId = activeConversation.otherUserId || activeConversation.id.replace('dm_', '').split('_').find(id => id !== currentUser.id);
-                        if (memberId) {
-                          const u = registeredUsers.find(ru => ru.id === memberId);
-                          if (u) setViewingProfileUser(u);
-                        }
-                      } else if (activeConversation.type === 'group') {
-                        setIsGroupDetailsOpen(true);
+              <div className="min-w-0">
+                <h2 
+                  onClick={() => {
+                    if (activeConversation.type === 'direct') {
+                      const memberId = activeConversation.otherUserId || activeConversation.id.replace('dm_', '').split('_').find(id => id !== currentUser.id);
+                      if (memberId) {
+                        const u = registeredUsers.find(ru => ru.id === memberId);
+                        if (u) setViewingProfileUser(u);
                       }
-                    }}
-                    className="font-bold text-xs sm:text-base text-slate-900 dark:text-white truncate cursor-pointer hover:text-gold transition"
-                  >
-                    {activeConversation.title}
-                  </h2>
-                  {activeConversation.type === 'group' && (
-                    <CheckCircle2 className="w-3.5 h-3.5 sm:w-4 sm:h-4 text-[#C5A46D] shrink-0" />
-                  )}
-                  {activeConversation.type === 'direct' && (
-                    <span className="px-1.5 py-0.5 rounded-full bg-emerald-100 dark:bg-emerald-950/60 text-emerald-600 dark:text-emerald-400 text-[9px] font-bold tracking-wide uppercase shrink-0">
-                      Direct
-                    </span>
-                  )}
-                </div>
+                    } else if (activeConversation.type === 'group') {
+                      setIsGroupDetailsOpen(true);
+                    }
+                  }}
+                  className="font-semibold text-[15.5px] sm:text-[16px] leading-tight tracking-[-0.01em] text-slate-900 dark:text-[#F5F2F3] truncate cursor-pointer hover:opacity-80 transition"
+                >
+                  {activeConversation.title}
+                </h2>
                 {(() => {
                   const directId = activeConversation.type === 'direct'
                     ? (activeConversation.otherUserId || activeConversation.id.replace('dm_', '').split('_').find(id => id !== currentUser.id))
                     : null;
+                  const directUser = directId ? registeredUsers.find((u) => u.id === directId) : null;
                   const roomMemberIds = activeConversation.id === 'fellowship' ? null : activeConversation.memberIds;
-                  const otherGroupOnlineCount = activeConversation.type === 'group'
-                    ? PresenceService.getRoomOnlineCount(roomMemberIds, false)
-                    : 0;
-                  const totalGroupOnlineCount = activeConversation.type === 'group'
-                    ? PresenceService.getRoomOnlineCount(roomMemberIds, true)
-                    : 0;
+                  const onlineFirstNames = activeConversation.type === 'group'
+                    ? PresenceService.getOnlineOtherFirstNames(roomMemberIds, registeredUsers)
+                    : [];
                   const isOnline = activeConversation.type === 'direct'
                     ? PresenceService.isUserOnline(directId)
-                    : otherGroupOnlineCount > 0;
-                  const statusText = activeConversation.type === 'direct'
-                    ? (isOnline ? 'Active Now' : PresenceService.getLastSeenText(directId))
-                    : (isOnline
-                        ? `${totalGroupOnlineCount} Active Now • ${otherGroupOnlineCount} member${otherGroupOnlineCount > 1 ? 's' : ''} online`
-                        : 'No other members active right now');
+                    : onlineFirstNames.length > 0;
+
+                  let statusText = 'Offline';
+                  if (activeConversation.type === 'direct') {
+                    if (isOnline) {
+                      const fn = directUser?.name?.trim().split(/\s+/)[0];
+                      statusText = fn ? `${fn} is active now` : 'Active now';
+                    } else {
+                      statusText = PresenceService.getLastSeenText(directId);
+                    }
+                  } else {
+                    if (onlineFirstNames.length === 1) {
+                      statusText = `${onlineFirstNames[0]} is active now`;
+                    } else if (onlineFirstNames.length === 2) {
+                      statusText = `${onlineFirstNames[0]} & ${onlineFirstNames[1]} are active now`;
+                    } else if (onlineFirstNames.length > 2) {
+                      statusText = `${onlineFirstNames[0]}, ${onlineFirstNames[1]} +${onlineFirstNames.length - 2} active now`;
+                    } else {
+                      statusText = 'No members active now';
+                    }
+                  }
 
                   return (
-                    <p className="text-[10px] sm:text-[11px] text-slate-500 dark:text-slate-400 truncate flex items-center gap-1.5">
-                      <span className={`w-1.5 h-1.5 rounded-full ${isOnline ? 'bg-emerald-500 animate-pulse' : 'bg-slate-400'}`}></span>
-                      <span>{statusText}</span>
+                    <p className={`text-[12px] leading-tight mt-0.5 truncate ${
+                      isOnline ? 'text-slate-600 dark:text-[#A8A3A5]' : 'text-slate-400 dark:text-[#7E797B]'
+                    }`}>
+                      {statusText}
                     </p>
                   );
                 })()}
               </div>
             </div>
 
-            {/* Right Action Icons: Notification Bell, Profile, Video Call */}
-            <div className="flex items-center gap-1 sm:gap-2 shrink-0">
-              {/* Lock screen alert quick toggle */}
-              <button
-                onClick={handleEnableNotifications}
-                className={`p-2 rounded-full transition flex items-center gap-1 ${
-                  notifPermission === 'granted'
-                    ? 'text-emerald-600 dark:text-emerald-400 hover:bg-emerald-50 dark:hover:bg-emerald-950/50'
-                    : 'text-amber-600 dark:text-amber-400 hover:bg-amber-50 dark:hover:bg-amber-950/50'
-                }`}
-                title={notifPermission === 'granted' ? 'Lock Screen Alerts are active' : 'Click to enable lock screen notifications'}
-              >
-                {notifPermission === 'granted' ? (
-                  <BellRing className="w-4 h-4" />
-                ) : (
-                  <Bell className="w-4 h-4 animate-bounce" />
-                )}
-              </button>
-
-              {activeConversation.type === 'direct' && (
-                <button
-                  onClick={() => {
-                    const memberId = activeConversation.id.replace('dm_', '').split('_').find(id => id !== currentUser.id);
-                    if (memberId) {
-                      const u = registeredUsers.find(ru => ru.id === memberId);
-                      if (u) setViewingProfileUser(u);
-                    }
-                  }}
-                  className="p-2 rounded-full text-slate-500 hover:text-slate-900 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-slate-800 transition"
-                  title="View Member Profile"
-                >
-                  <User className="w-4 h-4 text-gold" />
-                </button>
-              )}
-
+            {/* Right Action Icons (Clean solid icons matching reference UI) */}
+            <div className="flex items-center gap-0.5 sm:gap-1 shrink-0">
               {activeConversation.type === 'group' && (
                 <button
                   onClick={() => setIsGroupDetailsOpen(true)}
-                  className="p-2 rounded-full text-slate-500 hover:text-slate-900 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-slate-800 transition"
+                  className="p-2 rounded-full text-slate-700 dark:text-white hover:bg-stone-100 dark:hover:bg-white/10 transition cursor-pointer"
                   title="Group Details & Participants"
                 >
-                  <Users className="w-4 h-4 text-gold" />
+                  <Users className="w-[18px] h-[18px]" />
                 </button>
               )}
 
               <button
                 onClick={() => setIsVideoModalOpen(true)}
-                className="p-2 rounded-full text-slate-500 hover:text-slate-900 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-slate-800 transition"
-                title="Fellowship Video Call"
+                className="p-2 rounded-full text-slate-700 dark:text-white hover:bg-stone-100 dark:hover:bg-white/10 transition cursor-pointer"
+                title="Voice Call"
               >
-                <Video className="w-4 h-4" />
+                <PhoneCall className="w-[18px] h-[18px] fill-current" />
+              </button>
+
+              <button
+                onClick={() => setIsVideoModalOpen(true)}
+                className="p-2 rounded-full text-slate-700 dark:text-white hover:bg-stone-100 dark:hover:bg-white/10 transition cursor-pointer"
+                title="Video Call"
+              >
+                <Video className="w-5 h-5 fill-current" />
               </button>
             </div>
           </div>
@@ -3262,35 +3322,27 @@ export const CommunityView: React.FC<CommunityViewProps> = ({
           )}
 
           {/* ============================================================ */}
-          {/* MESSENGER PINNED ANNOUNCEMENT / EXHORTATION BANNER           */}
+          {/* PINNED ANNOUNCEMENT / EXHORTATION BANNER                     */}
           {/* ============================================================ */}
-          <div className="shrink-0 px-4 py-2 bg-gradient-to-r from-[#0F172A] via-[#152038] to-[#0F172A] border-b border-[#C5A46D]/25 flex items-center justify-between text-xs text-stone-200 shadow-xs">
-            <div className="flex items-center gap-2.5 truncate">
-              <span className="w-6 h-6 rounded-full bg-gold/15 border border-gold/40 flex items-center justify-center text-gold shrink-0 shadow-xs">
-                <Pin className="w-3.5 h-3.5 text-gold rotate-45" />
-              </span>
-              <span className="truncate font-semibold text-[#EADBB8]">
+          <div className="shrink-0 px-4 py-1.5 bg-stone-100/90 dark:bg-[#241F21] border-b border-stone-200/75 dark:border-white/[0.06] flex items-center justify-between text-[12px] text-slate-600 dark:text-[#C5C0C2]">
+            <div className="flex items-center gap-2 truncate">
+              <Pin className="w-3.5 h-3.5 text-[#DDA74F] shrink-0 rotate-45" />
+              <span className="truncate font-medium">
                 {activeConversation.type === 'direct'
-                  ? `Direct message thread • ${activeConversation.title}`
+                  ? `Direct message • ${activeConversation.title}`
                   : 'Weekly Sunday Grace Service @ 10:00 AM • "Beholding the Glory of Christ"'}
               </span>
             </div>
-            <button 
-              className="p-1 rounded-full text-[#EADBB8]/70 hover:text-white hover:bg-white/10 transition cursor-pointer"
-              title="Pinned notice options"
-            >
-              <ChevronDown className="w-4 h-4" />
-            </button>
           </div>
 
           {/* ============================================================ */}
-          {/* MESSAGES SCROLL FEED (Messenger Theme)                       */}
+          {/* MESSAGES SCROLL FEED (Messenger Font, Size & Grouping)       */}
           {/* ============================================================ */}
-          <div id="bjc-fellowship-chat-messages" className="flex-1 min-h-0 overflow-y-auto overscroll-y-contain p-4 sm:p-6 space-y-3" style={{ WebkitOverflowScrolling: 'touch' }}>
+          <div id="bjc-fellowship-chat-messages" className="flex-1 min-h-0 overflow-y-auto overscroll-y-contain px-3 sm:px-5 py-4 bg-white dark:bg-[#1A1617]" style={{ WebkitOverflowScrolling: 'touch' }}>
             
-            {/* Centered Date Divider */}
-            <div className="flex justify-center my-2">
-              <span className="px-4 py-1 rounded-full bg-slate-200/70 dark:bg-slate-800/80 text-[10px] sm:text-[11px] font-semibold text-slate-600 dark:text-slate-300 tracking-wider uppercase shadow-2xs">
+            {/* Centered Room Context Header */}
+            <div className="flex justify-center mb-3">
+              <span className="px-3 py-1 rounded-full bg-stone-100 dark:bg-[#2C2729] text-[11px] font-medium text-slate-500 dark:text-[#A09B9D] tracking-wide">
                 {activeConversation.type === 'direct' ? `Direct Conversation with ${activeConversation.title}` : 'Church Community Fellowship'}
               </span>
             </div>
@@ -3298,70 +3350,83 @@ export const CommunityView: React.FC<CommunityViewProps> = ({
             {/* Empty Room State */}
             {currentMessages.length === 0 && (
               <div className="py-12 text-center text-slate-400 space-y-2">
-                <div className="w-12 h-12 rounded-full bg-slate-100 dark:bg-slate-800 flex items-center justify-center mx-auto text-slate-400">
+                <div className="w-12 h-12 rounded-full bg-stone-100 dark:bg-[#2C2729] flex items-center justify-center mx-auto text-slate-400">
                   <MessageSquare className="w-5 h-5" />
                 </div>
-                <p className="text-xs font-medium">No messages yet. Send a greeting, photo, or video to start connecting!</p>
+                <p className="text-[13.5px] font-normal">No messages yet. Say hello to start connecting!</p>
               </div>
             )}
 
-            {/* Render Current Room Messages */}
+            {/* Render Current Room Messages with Consecutive Grouping */}
             {currentMessages.map((msg, index) => {
               const parsed = parseMessageContent(msg.content);
-              const canDelete = msg.isMe || ['super_admin', 'church_admin', 'pastor'].includes(currentUser.role);
               const isReactionPickerOpen = activeReactionMsgId === msg.id;
               const isSingleEmoji = parsed.caption && !parsed.photoUrl && !parsed.videoUrl && !parsed.reply && /^[\p{Emoji}\u200d\uFE0F\s]{1,4}$/u.test(parsed.caption.trim());
               const urlMatch = parsed.caption ? parsed.caption.match(/https?:\/\/[^\s]+/) : null;
-              const showTimestampDivider = index === 0 || (index > 0 && currentMessages[index - 1].timestamp !== msg.timestamp);
+              const prevMsg = index > 0 ? currentMessages[index - 1] : null;
+              const nextMsg = index < currentMessages.length - 1 ? currentMessages[index + 1] : null;
+              const showTimestampDivider = !prevMsg || prevMsg.timestamp !== msg.timestamp;
+              const isSamePrevSender = Boolean(
+                prevMsg && !showTimestampDivider && prevMsg.isMe === msg.isMe && prevMsg.senderId === msg.senderId
+              );
+              const isSameNextSender = Boolean(
+                nextMsg && nextMsg.timestamp === msg.timestamp && nextMsg.isMe === msg.isMe && nextMsg.senderId === msg.senderId
+              );
+              const hasReactions = Boolean(msg.reactions && msg.reactions.length > 0);
 
               return (
                 <React.Fragment key={msg.id}>
-                  {/* Centered Messenger Timestamp Divider (e.g. WED 9:27 PM) */}
+                  {/* Centered Messenger Timestamp Divider */}
                   {showTimestampDivider && (
-                    <div className="flex justify-center my-3">
-                      <span className="text-[10px] font-bold text-slate-400 dark:text-slate-500 uppercase tracking-widest">
-                        {msg.timestamp.toUpperCase()}
+                    <div className="flex justify-center my-3.5">
+                      <span className="text-[11px] font-normal text-slate-400 dark:text-[#8E898B] tracking-wide">
+                        {msg.timestamp}
                       </span>
                     </div>
                   )}
 
                   {msg.isMe ? (
-                    // OUTGOING BUBBLE (Messenger Style: Deep Slate #1E293B, curved rounded-[22px] rounded-br-[4px])
-                    <div id={`msg-${msg.id}`} className="flex justify-end items-end gap-2 my-2 group relative animate-slide-up">
+                    // OUTGOING MESSAGE (Messenger White Pill on Dark / High-Contrast Pill on Light + Stacked Reply)
+                    <div
+                      id={`msg-${msg.id}`}
+                      className={`flex justify-end items-end gap-1.5 group relative animate-slide-up ${
+                        isSamePrevSender ? 'mt-[3px]' : 'mt-3'
+                      } ${hasReactions ? 'mb-3.5' : ''}`}
+                    >
                       
-                      {/* Messenger Forward Share Button for Links/Media */}
+                      {/* Forward Share Button for Links/Media */}
                       {(urlMatch || parsed.photoUrl || parsed.videoUrl) && (
                         <button
                           onClick={() => {
                             navigator.clipboard.writeText(urlMatch ? urlMatch[0] : (parsed.photoUrl || parsed.videoUrl || ''));
                             alert('Link copied to clipboard!');
                           }}
-                          className="p-1.5 rounded-full bg-slate-100 dark:bg-slate-800/80 text-slate-400 hover:text-white hover:bg-slate-700 transition self-center opacity-0 group-hover:opacity-100 shadow-xs"
+                          className="p-1.5 rounded-full bg-stone-100 dark:bg-[#2C2729] text-slate-500 dark:text-[#D5D0D2] hover:bg-stone-200 dark:hover:bg-[#3A3437] transition self-center opacity-0 group-hover:opacity-100 cursor-pointer"
                           title="Share / Forward Link"
                         >
-                          <Forward className="w-4 h-4" />
+                          <Forward className="w-3.5 h-3.5" />
                         </button>
                       )}
 
                       {/* Action Toolbar on Hover (Reaction, Reply, Delete) */}
-                      <div className="opacity-0 group-hover:opacity-100 transition-opacity flex items-center gap-1 self-center bg-white/90 dark:bg-slate-800/90 backdrop-blur-sm border border-slate-200 dark:border-slate-700 rounded-full px-1.5 py-0.5 shadow-sm">
+                      <div className="opacity-0 group-hover:opacity-100 transition-opacity flex items-center gap-0.5 self-center bg-white/95 dark:bg-[#2C2729] border border-stone-200 dark:border-white/10 rounded-full px-1.5 py-0.5 shadow-sm">
                         <button
                           onClick={() => setActiveReactionMsgId(isReactionPickerOpen ? null : msg.id)}
-                          className="p-1 rounded-full text-slate-500 hover:text-gold transition hover:scale-115"
+                          className="p-1 rounded-full text-slate-500 dark:text-[#C5C0C2] hover:text-slate-900 dark:hover:text-white transition cursor-pointer"
                           title="Add Reaction"
                         >
                           <Smile className="w-3.5 h-3.5" />
                         </button>
                         <button
                           onClick={() => handleInitiateReply(msg)}
-                          className="p-1 rounded-full text-slate-500 hover:text-gold transition hover:scale-115"
+                          className="p-1 rounded-full text-slate-500 dark:text-[#C5C0C2] hover:text-slate-900 dark:hover:text-white transition cursor-pointer"
                           title="Reply to message"
                         >
                           <CornerUpLeft className="w-3.5 h-3.5" />
                         </button>
                         <button
                           onClick={() => handleDeleteMessage(msg)}
-                          className="p-1 rounded-full text-slate-400 hover:text-rose-500 transition hover:scale-115"
+                          className="p-1 rounded-full text-slate-400 hover:text-rose-500 transition cursor-pointer"
                           title="Delete Message"
                         >
                           <Trash2 className="w-3.5 h-3.5" />
@@ -3370,12 +3435,12 @@ export const CommunityView: React.FC<CommunityViewProps> = ({
 
                       {/* Floating Reaction Bar popover */}
                       {isReactionPickerOpen && (
-                        <div className="absolute right-12 bottom-full mb-1.5 p-1.5 bg-white dark:bg-slate-800 rounded-2xl shadow-elevated border border-slate-200 dark:border-slate-700 flex items-center gap-1 z-30 animate-in fade-in zoom-in-95">
+                        <div className="absolute right-4 bottom-full mb-1.5 p-1.5 bg-white dark:bg-[#2C2729] rounded-full shadow-xl border border-stone-200 dark:border-white/15 flex items-center gap-1 z-30 animate-in fade-in zoom-in-95">
                           {COMMUNITY_EMOJIS.map(em => (
                             <button
                               key={em.emoji}
                               onClick={() => handleToggleReaction(msg.id, em.emoji)}
-                              className="p-1.5 text-base hover:scale-130 transition rounded-lg hover:bg-slate-100 dark:hover:bg-slate-700"
+                              className="p-1.5 text-base hover:scale-125 transition rounded-full hover:bg-stone-100 dark:hover:bg-white/10 cursor-pointer"
                               title={em.label}
                             >
                               {em.emoji}
@@ -3384,314 +3449,342 @@ export const CommunityView: React.FC<CommunityViewProps> = ({
                         </div>
                       )}
 
-                      <div className="flex flex-col items-end max-w-[85%] sm:max-w-[70%]">
+                      <div className="flex flex-col items-end max-w-[76%] sm:max-w-[65%]">
+                        {/* Messenger Layered Reply Preview stacked above outgoing bubble */}
+                        {parsed.reply && (
+                          <div className="flex flex-col items-end max-w-full">
+                            <span className="text-[11px] text-slate-400 dark:text-[#9D989A] flex items-center gap-1 mb-0.5 pr-1">
+                              <CornerUpLeft className="w-2.5 h-2.5" />
+                              <span>You replied to {parsed.reply.senderName}</span>
+                            </span>
+                            <button
+                              type="button"
+                              onClick={() => scrollToMessage(parsed.reply!.id)}
+                              className="max-w-full text-left px-3.5 pt-2 pb-3.5 -mb-2.5 rounded-[18px] bg-stone-200/80 dark:bg-[#2B2628] text-slate-600 dark:text-white/65 text-[13.5px] leading-snug truncate hover:opacity-90 transition cursor-pointer"
+                              title="View replied message"
+                            >
+                              {parsed.reply.text}
+                            </button>
+                          </div>
+                        )}
+
                         {isSingleEmoji ? (
-                          /* Messenger Giant Emoji Render */
-                          <div className="text-4xl sm:text-5xl my-1 select-none hover:scale-110 transition duration-150">
+                          <div className="relative text-4xl sm:text-5xl my-0.5 select-none hover:scale-110 transition duration-150">
                             {parsed.caption}
+                            {hasReactions && (
+                              <div className="absolute -bottom-2 right-0 flex items-center gap-0.5 bg-white dark:bg-[#2A2527] border-2 border-white dark:border-[#1A1617] rounded-full px-1.5 py-0.5 text-[11px] leading-none shadow-sm">
+                                {msg.reactions!.map((react, idx) => (
+                                  <button
+                                    key={idx}
+                                    onClick={() => handleToggleReaction(msg.id, react.emoji)}
+                                    className="inline-flex items-center gap-0.5 cursor-pointer"
+                                  >
+                                    <span>{react.emoji}</span>
+                                    {react.count > 1 && <span className="text-[10px] font-semibold text-slate-700 dark:text-[#F5F2F3]">{react.count}</span>}
+                                  </button>
+                                ))}
+                              </div>
+                            )}
                           </div>
                         ) : (
-                          /* Instagram DM Gradient Bubble */
-                          <div className="bg-gradient-to-br from-[#4F46E5] via-[#3B82F6] to-[#2563EB] text-white rounded-[22px] rounded-br-[6px] p-3 sm:px-4 sm:py-2.5 shadow-[0_4px_14px_rgba(37,99,235,0.22)] text-xs sm:text-[13.5px] leading-relaxed space-y-2 border border-white/15 font-medium">
-                            
-                            {/* Quoted Reply Preview Bar */}
-                            {parsed.reply && (
-                              <div 
-                                onClick={() => scrollToMessage(parsed.reply!.id)}
-                                className="mb-2 p-2 rounded-xl bg-white/10 border-l-3 border-[#C5A46D] text-xs cursor-pointer hover:bg-white/15 transition text-left"
-                                title="Click to view original message"
-                              >
-                                <div className="flex items-center gap-1 font-bold text-[11px] text-[#C5A46D]">
-                                  <CornerUpLeft className="w-3 h-3" />
-                                  <span>{parsed.reply.senderName}</span>
+                          <div className="relative max-w-full">
+                            <div
+                              className={`relative z-10 ${
+                                !parsed.caption && !parsed.sharedPost && (parsed.photoUrl || parsed.videoUrl)
+                                  ? 'rounded-[18px] overflow-hidden'
+                                  : `bg-[#141213] dark:bg-white text-white dark:text-[#141213] px-3.5 py-2 text-[15px] leading-[1.35] font-normal shadow-xs ${
+                                      isSamePrevSender && isSameNextSender
+                                        ? 'rounded-[20px] rounded-r-[6px]'
+                                        : isSamePrevSender
+                                        ? 'rounded-[20px] rounded-tr-[6px]'
+                                        : isSameNextSender
+                                        ? 'rounded-[20px] rounded-br-[6px]'
+                                        : 'rounded-[20px]'
+                                    }`
+                              }`}
+                            >
+                              {/* Attached Photo */}
+                              {parsed.photoUrl && (
+                                <div 
+                                  onClick={() => {
+                                    setLightboxImage(parsed.photoUrl);
+                                    setLightboxZoom(1);
+                                  }}
+                                  className={`rounded-[16px] overflow-hidden cursor-pointer group/photo relative max-w-[260px] sm:max-w-[300px] ${
+                                    parsed.caption ? 'mb-1.5' : ''
+                                  }`}
+                                  title="Click for full-screen photo view"
+                                >
+                                  <img
+                                    src={parsed.photoUrl}
+                                    alt="Attached photo"
+                                    className="w-full max-h-72 object-cover group-hover/photo:scale-102 transition duration-200 block"
+                                  />
                                 </div>
-                                <p className="text-[11px] opacity-85 truncate mt-0.5">{parsed.reply.text}</p>
-                              </div>
-                            )}
+                              )}
 
-                            {/* Attached Photo */}
-                            {parsed.photoUrl && (
-                              <div 
-                                onClick={() => {
-                                  setLightboxImage(parsed.photoUrl);
-                                  setLightboxZoom(1);
-                                }}
-                                className="rounded-xl overflow-hidden cursor-pointer group/photo relative max-w-sm border border-slate-700 shadow-sm"
-                                title="Click for full-screen photo view"
-                              >
-                                <img
-                                  src={parsed.photoUrl}
-                                  alt="Attached photo"
-                                  className="w-full max-h-72 object-cover rounded-xl group-hover/photo:scale-102 transition duration-200"
-                                />
-                                <div className="absolute inset-0 bg-black/30 opacity-0 group-hover/photo:opacity-100 transition flex items-center justify-center gap-1 text-white text-xs font-semibold">
-                                  <span className="p-1.5 rounded-full bg-black/60">
-                                    <Maximize2 className="w-4 h-4" />
-                                  </span>
-                                  <span>Full View</span>
+                              {/* Shared Community Post Preview Card */}
+                              {parsed.sharedPost && renderSharedPostCard(parsed.sharedPost, true)}
+
+                              {/* Attached Video Player */}
+                              {parsed.videoUrl && (
+                                <div className={`rounded-[16px] overflow-hidden max-w-[260px] sm:max-w-[300px] bg-black ${parsed.caption ? 'mb-1.5' : ''}`}>
+                                  <video
+                                    src={parsed.videoUrl}
+                                    controls
+                                    playsInline
+                                    preload="metadata"
+                                    className="w-full max-h-80"
+                                  />
                                 </div>
-                              </div>
-                            )}
+                              )}
 
-                            {/* Shared Community Post Preview Card */}
-                            {parsed.sharedPost && renderSharedPostCard(parsed.sharedPost, true)}
+                              {/* Text Caption or Content */}
+                              {parsed.caption && (
+                                <div className="break-words whitespace-pre-wrap">
+                                  {parsed.caption}
+                                </div>
+                              )}
 
-                            {/* Attached Video Player */}
-                            {parsed.videoUrl && (
-                              <div className="rounded-xl overflow-hidden max-w-sm border border-slate-700 bg-black shadow-md">
-                                <video
-                                  src={parsed.videoUrl}
-                                  controls
-                                  playsInline
-                                  preload="metadata"
-                                  className="w-full max-h-80 rounded-xl"
-                                />
-                              </div>
-                            )}
-
-                            {/* Text Caption or Content */}
-                            {parsed.caption && (
-                              <div className="break-words">
-                                {parsed.caption}
-                              </div>
-                            )}
-
-                            {/* Messenger URL Preview Card */}
-                            {urlMatch && (
-                              <div className="mt-2 rounded-xl overflow-hidden bg-slate-900/90 border border-slate-700/80 shadow-inner">
+                              {/* URL Preview */}
+                              {urlMatch && (
                                 <a 
                                   href={urlMatch[0]} 
                                   target="_blank" 
                                   rel="noopener noreferrer" 
-                                  className="p-2.5 block hover:bg-slate-800/80 transition"
+                                  className="mt-1.5 p-2 block rounded-xl bg-white/10 dark:bg-black/5 hover:opacity-80 transition text-[12px] underline truncate"
                                 >
-                                  <div className="text-[11px] font-bold text-slate-200 truncate">
-                                    {urlMatch[0].replace(/^https?:\/\//, '')}
-                                  </div>
-                                  <div className="text-[9.5px] text-slate-400 truncate mt-0.5">
-                                    Tap to open secure link
-                                  </div>
+                                  {urlMatch[0].replace(/^https?:\/\//, '')}
                                 </a>
+                              )}
+                            </div>
+
+                            {/* Corner Overlapping Reaction Pill (matching ❤️ / 😆2 in screenshot) */}
+                            {hasReactions && (
+                              <div className="absolute -bottom-2.5 right-2 z-20 flex items-center gap-1 bg-white dark:bg-[#2A2527] border-2 border-white dark:border-[#1A1617] rounded-full px-1.5 py-0.5 text-[11.5px] leading-none shadow-sm">
+                                {msg.reactions!.map((react, idx) => (
+                                  <button
+                                    key={idx}
+                                    onClick={() => handleToggleReaction(msg.id, react.emoji)}
+                                    className="inline-flex items-center gap-0.5 cursor-pointer hover:scale-110 transition"
+                                    title={react.reacted ? 'Remove reaction' : 'React'}
+                                  >
+                                    <span>{react.emoji}</span>
+                                    {react.count > 1 && (
+                                      <span className="text-[10.5px] font-semibold text-slate-700 dark:text-[#F5F2F3]">{react.count}</span>
+                                    )}
+                                  </button>
+                                ))}
                               </div>
                             )}
                           </div>
                         )}
-
-                        {/* Messenger "Sent" status indicator under outgoing bubble */}
-                        <div className="flex items-center gap-1 text-[10px] text-slate-400 font-medium pr-1 pt-1">
-                          <span>Sent {msg.timestamp}</span>
-                          <CheckCheck className="w-3 h-3 text-gold inline" />
-                        </div>
-
-                        {/* Reaction Pills below bubble */}
-                        {msg.reactions && msg.reactions.length > 0 && (
-                          <div className="flex items-center gap-1.5 pr-1 pt-1 flex-wrap justify-end">
-                            {msg.reactions.map((react, idx) => (
-                              <button
-                                key={idx}
-                                onClick={() => handleToggleReaction(msg.id, react.emoji)}
-                                className={`px-2 py-0.5 rounded-full text-xs border flex items-center gap-1 shadow-2xs transition ${
-                                  react.reacted
-                                    ? 'bg-[#C5A46D]/25 border-[#C5A46D] text-slate-900 dark:text-white font-bold ring-1 ring-[#C5A46D]/40'
-                                    : 'bg-white dark:bg-slate-800 border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-300 hover:bg-slate-50'
-                                }`}
-                                title={react.reacted ? 'Click to remove reaction' : 'Click to react'}
-                              >
-                                <span>{react.emoji}</span>
-                                <span className="text-[10px] font-semibold">{react.count}</span>
-                              </button>
-                            ))}
-                          </div>
+                      </div>
+                    </div>
+                  ) : (
+                    // INCOMING MESSAGE (Messenger Font, Taupe-Charcoal Pill #302A2D, Bottom-Left Avatar & Single Sender Label)
+                    <div
+                      id={`msg-${msg.id}`}
+                      className={`flex items-end gap-2 group relative animate-slide-up ${
+                        isSamePrevSender ? 'mt-[3px]' : 'mt-3'
+                      } ${hasReactions ? 'mb-3.5' : ''}`}
+                    >
+                      
+                      {/* Bottom-Aligned Sender Avatar (only visible on last bubble of consecutive run) */}
+                      <div className="w-7 h-7 shrink-0">
+                        {!isSameNextSender && (
+                          <img
+                            src={msg.senderAvatar}
+                            alt={msg.senderName}
+                            onError={(e) => {
+                              const img = e.currentTarget;
+                              if (!img.dataset.fallbackApplied) {
+                                img.dataset.fallbackApplied = '1';
+                                img.src = '/icons/church-logo.png';
+                              }
+                            }}
+                            onClick={() => handleViewProfile(msg.senderId, msg.senderName, msg.senderAvatar, msg.senderRole)}
+                            className="w-7 h-7 rounded-full object-cover border border-stone-200 dark:border-white/10 cursor-pointer hover:opacity-85 transition"
+                            title="View Profile"
+                          />
                         )}
                       </div>
 
-                      {/* Sender Avatar */}
-                      <img
-                        src={msg.senderAvatar}
-                        alt={msg.senderName}
-                        onClick={() => handleViewProfile(msg.senderId, msg.senderName, msg.senderAvatar, msg.senderRole)}
-                        className="w-8 h-8 rounded-full object-cover border border-slate-200 dark:border-slate-700 shadow-xs shrink-0 cursor-pointer hover:ring-2 hover:ring-gold/40 transition"
-                        title="View Profile"
-                      />
-                    </div>
-                  ) : (
-                    // INCOMING BUBBLE (Messenger Style: White/Dark Slate, curved rounded-[22px] rounded-bl-[4px])
-                    <div id={`msg-${msg.id}`} className="flex items-start gap-2.5 my-2 group relative animate-slide-up">
-                      
-                      {/* Sender Avatar */}
-                      <div className="relative shrink-0 mt-1">
-                        <img
-                          src={msg.senderAvatar}
-                          alt={msg.senderName}
-                          onClick={() => handleViewProfile(msg.senderId, msg.senderName, msg.senderAvatar, msg.senderRole)}
-                          className="w-8 h-8 rounded-full object-cover border border-slate-200 dark:border-slate-700 shadow-xs cursor-pointer hover:ring-2 hover:ring-gold/40 transition"
-                          title="View Profile"
-                        />
-                      </div>
-
-                      <div className="flex flex-col items-start max-w-[85%] sm:max-w-[70%] space-y-1">
-                        {/* Sender Name */}
-                        <div className="flex items-center gap-2 pl-1">
+                      <div className="flex flex-col items-start max-w-[76%] sm:max-w-[65%]">
+                        {/* Small Sender Name above first bubble of consecutive incoming run */}
+                        {!isSamePrevSender && (
                           <span 
                             onClick={() => handleViewProfile(msg.senderId, msg.senderName, msg.senderAvatar, msg.senderRole)}
-                            className="text-xs font-bold text-slate-700 dark:text-slate-300 cursor-pointer hover:underline"
+                            className="text-[11.5px] font-normal text-slate-500 dark:text-[#9D989A] pl-2.5 mb-0.5 cursor-pointer hover:underline"
                           >
                             {msg.senderName}
                           </span>
-                          {msg.senderRole && (
-                            <span className="text-[10px] text-slate-400 font-medium">
-                              • {msg.senderRole}
+                        )}
+
+                        {/* Layered Reply Preview if replying */}
+                        {parsed.reply && (
+                          <div className="flex flex-col items-start max-w-full">
+                            <span className="text-[11px] text-slate-400 dark:text-[#9D989A] flex items-center gap-1 mb-0.5 pl-2">
+                              <CornerUpLeft className="w-2.5 h-2.5" />
+                              <span>Replied to {parsed.reply.senderName}</span>
                             </span>
-                          )}
-                        </div>
+                            <button
+                              type="button"
+                              onClick={() => scrollToMessage(parsed.reply!.id)}
+                              className="max-w-full text-left px-3.5 pt-2 pb-3.5 -mb-2.5 rounded-[18px] bg-stone-200/75 dark:bg-[#262123] text-slate-600 dark:text-white/65 text-[13.5px] leading-snug truncate hover:opacity-90 transition cursor-pointer"
+                              title="View replied message"
+                            >
+                              {parsed.reply.text}
+                            </button>
+                          </div>
+                        )}
 
                         {isSingleEmoji ? (
-                          /* Messenger Giant Emoji Render */
-                          <div className="text-4xl sm:text-5xl my-1 select-none hover:scale-110 transition duration-150">
+                          <div className="relative text-4xl sm:text-5xl my-0.5 select-none hover:scale-110 transition duration-150">
                             {parsed.caption}
+                            {hasReactions && (
+                              <div className="absolute -bottom-2 right-0 flex items-center gap-0.5 bg-white dark:bg-[#2A2527] border-2 border-white dark:border-[#1A1617] rounded-full px-1.5 py-0.5 text-[11px] leading-none shadow-sm">
+                                {msg.reactions!.map((react, idx) => (
+                                  <button
+                                    key={idx}
+                                    onClick={() => handleToggleReaction(msg.id, react.emoji)}
+                                    className="inline-flex items-center gap-0.5 cursor-pointer"
+                                  >
+                                    <span>{react.emoji}</span>
+                                    {react.count > 1 && <span className="text-[10px] font-semibold text-slate-700 dark:text-[#F5F2F3]">{react.count}</span>}
+                                  </button>
+                                ))}
+                              </div>
+                            )}
                           </div>
                         ) : (
-                          /* Instagram DM Incoming Bubble */
-                          <div className="bg-white dark:bg-[#171C28] text-slate-900 dark:text-stone-100 rounded-[22px] rounded-bl-[6px] p-3 sm:px-4 sm:py-2.5 shadow-2xs border border-stone-200/80 dark:border-white/[0.08] text-xs sm:text-[13.5px] leading-relaxed space-y-2">
-                            
-                            {/* Quoted Reply Preview Bar */}
-                            {parsed.reply && (
-                              <div 
-                                onClick={() => scrollToMessage(parsed.reply!.id)}
-                                className="mb-2 p-2 rounded-xl bg-slate-100 dark:bg-slate-800 border-l-3 border-[#C5A46D] text-xs cursor-pointer hover:bg-slate-200 dark:hover:bg-slate-700 transition text-left"
-                                title="Click to view original message"
-                              >
-                                <div className="flex items-center gap-1 font-bold text-[11px] text-[#C5A46D]">
-                                  <CornerUpLeft className="w-3 h-3" />
-                                  <span>{parsed.reply.senderName}</span>
+                          <div className="relative max-w-full">
+                            <div
+                              className={`relative z-10 ${
+                                !parsed.caption && !parsed.sharedPost && (parsed.photoUrl || parsed.videoUrl)
+                                  ? 'rounded-[18px] overflow-hidden'
+                                  : `bg-[#EFEFEF] dark:bg-[#302A2D] text-[#141213] dark:text-[#F5F2F3] px-3.5 py-2 text-[15px] leading-[1.35] font-normal ${
+                                      isSamePrevSender && isSameNextSender
+                                        ? 'rounded-[20px] rounded-l-[6px]'
+                                        : isSamePrevSender
+                                        ? 'rounded-[20px] rounded-tl-[6px]'
+                                        : isSameNextSender
+                                        ? 'rounded-[20px] rounded-bl-[6px]'
+                                        : 'rounded-[20px]'
+                                    }`
+                              }`}
+                            >
+                              {/* Attached Photo */}
+                              {parsed.photoUrl && (
+                                <div 
+                                  onClick={() => {
+                                    setLightboxImage(parsed.photoUrl);
+                                    setLightboxZoom(1);
+                                  }}
+                                  className={`rounded-[16px] overflow-hidden cursor-pointer group/photo relative max-w-[260px] sm:max-w-[300px] ${
+                                    parsed.caption ? 'mb-1.5' : ''
+                                  }`}
+                                  title="Click for full-screen photo view"
+                                >
+                                  <img
+                                    src={parsed.photoUrl}
+                                    alt="Attached photo"
+                                    className="w-full max-h-72 object-cover group-hover/photo:scale-102 transition duration-200 block"
+                                  />
                                 </div>
-                                <p className="text-[11px] text-slate-500 dark:text-slate-400 truncate mt-0.5">{parsed.reply.text}</p>
-                              </div>
-                            )}
+                              )}
 
-                            {/* Attached Photo */}
-                            {parsed.photoUrl && (
-                              <div 
-                                onClick={() => {
-                                  setLightboxImage(parsed.photoUrl);
-                                  setLightboxZoom(1);
-                                }}
-                                className="rounded-xl overflow-hidden cursor-pointer group/photo relative max-w-sm border border-slate-200 dark:border-slate-700 shadow-sm"
-                                title="Click for full-screen photo view"
-                              >
-                                <img
-                                  src={parsed.photoUrl}
-                                  alt="Attached photo"
-                                  className="w-full max-h-72 object-cover rounded-xl group-hover/photo:scale-102 transition duration-200"
-                                />
-                                <div className="absolute inset-0 bg-black/30 opacity-0 group-hover/photo:opacity-100 transition flex items-center justify-center gap-1 text-white text-xs font-semibold">
-                                  <span className="p-1.5 rounded-full bg-black/60">
-                                    <Maximize2 className="w-4 h-4" />
-                                  </span>
-                                  <span>Full View</span>
+                              {/* Attached Video Player */}
+                              {parsed.videoUrl && (
+                                <div className={`rounded-[16px] overflow-hidden max-w-[260px] sm:max-w-[300px] bg-black ${parsed.caption ? 'mb-1.5' : ''}`}>
+                                  <video
+                                    src={parsed.videoUrl}
+                                    controls
+                                    playsInline
+                                    preload="metadata"
+                                    className="w-full max-h-80"
+                                  />
                                 </div>
-                              </div>
-                            )}
+                              )}
 
-                            {/* Attached Video Player */}
-                            {parsed.videoUrl && (
-                              <div className="rounded-xl overflow-hidden max-w-sm border border-slate-200 dark:border-slate-700 bg-black shadow-md">
-                                <video
-                                  src={parsed.videoUrl}
-                                  controls
-                                  playsInline
-                                  preload="metadata"
-                                  className="w-full max-h-80 rounded-xl"
-                                />
-                              </div>
-                            )}
+                              {/* Shared Community Post Preview Card */}
+                              {parsed.sharedPost && renderSharedPostCard(parsed.sharedPost, false)}
 
-                            {/* Shared Community Post Preview Card */}
-                            {parsed.sharedPost && renderSharedPostCard(parsed.sharedPost, false)}
+                              {/* Text Content */}
+                              {parsed.caption && (
+                                <div className="break-words whitespace-pre-wrap">
+                                  {parsed.caption}
+                                </div>
+                              )}
 
-                            {/* Text Content */}
-                            {parsed.caption && (
-                              <div className="break-words">
-                                {parsed.caption}
-                              </div>
-                            )}
-
-                            {/* Messenger URL Preview Card */}
-                            {urlMatch && (
-                              <div className="mt-2 rounded-xl overflow-hidden bg-slate-100 dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-inner">
+                              {/* URL Preview */}
+                              {urlMatch && (
                                 <a 
                                   href={urlMatch[0]} 
                                   target="_blank" 
                                   rel="noopener noreferrer" 
-                                  className="p-2.5 block hover:bg-slate-200 dark:hover:bg-slate-800/80 transition"
+                                  className="mt-1.5 p-2 block rounded-xl bg-black/5 dark:bg-white/10 hover:opacity-80 transition text-[12px] underline truncate"
                                 >
-                                  <div className="text-[11px] font-bold text-slate-800 dark:text-slate-200 truncate">
-                                    {urlMatch[0].replace(/^https?:\/\//, '')}
-                                  </div>
-                                  <div className="text-[9.5px] text-slate-500 dark:text-slate-400 truncate mt-0.5">
-                                    Tap to open secure link
-                                  </div>
+                                  {urlMatch[0].replace(/^https?:\/\//, '')}
                                 </a>
+                              )}
+                            </div>
+
+                            {/* Corner Overlapping Reaction Pill */}
+                            {hasReactions && (
+                              <div className="absolute -bottom-2.5 right-2 z-20 flex items-center gap-1 bg-white dark:bg-[#2A2527] border-2 border-white dark:border-[#1A1617] rounded-full px-1.5 py-0.5 text-[11.5px] leading-none shadow-sm">
+                                {msg.reactions!.map((react, idx) => (
+                                  <button
+                                    key={idx}
+                                    onClick={() => handleToggleReaction(msg.id, react.emoji)}
+                                    className="inline-flex items-center gap-0.5 cursor-pointer hover:scale-110 transition"
+                                    title={react.reacted ? 'Remove reaction' : 'React'}
+                                  >
+                                    <span>{react.emoji}</span>
+                                    {react.count > 1 && (
+                                      <span className="text-[10.5px] font-semibold text-slate-700 dark:text-[#F5F2F3]">{react.count}</span>
+                                    )}
+                                  </button>
+                                ))}
                               </div>
                             )}
                           </div>
                         )}
-
-                        {/* Reaction Pills below bubble */}
-                        {msg.reactions && msg.reactions.length > 0 && (
-                          <div className="flex items-center gap-1.5 pl-1 pt-1 flex-wrap">
-                            {msg.reactions.map((react, idx) => (
-                              <button
-                                key={idx}
-                                onClick={() => handleToggleReaction(msg.id, react.emoji)}
-                                className={`px-2 py-0.5 rounded-full text-xs border flex items-center gap-1 shadow-2xs transition ${
-                                  react.reacted
-                                    ? 'bg-gold/25 border-[#C5A46D] text-slate-900 dark:text-white font-bold ring-1 ring-[#C5A46D]/40'
-                                    : 'bg-white dark:bg-slate-800 border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-300 hover:bg-slate-50'
-                                }`}
-                                title={react.reacted ? 'Click to remove reaction' : 'Click to react'}
-                              >
-                                <span>{react.emoji}</span>
-                                <span className="text-[10px] font-semibold">{react.count}</span>
-                              </button>
-                            ))}
-                          </div>
-                        )}
                       </div>
 
-                      {/* Messenger Forward Share Button for Links/Media */}
+                      {/* Messenger Forward Share Button beside Media */}
                       {(urlMatch || parsed.photoUrl || parsed.videoUrl) && (
                         <button
                           onClick={() => {
                             navigator.clipboard.writeText(urlMatch ? urlMatch[0] : (parsed.photoUrl || parsed.videoUrl || ''));
                             alert('Link copied to clipboard!');
                           }}
-                          className="p-1.5 rounded-full bg-slate-100 dark:bg-slate-800/80 text-slate-400 hover:text-white hover:bg-slate-700 transition self-center opacity-0 group-hover:opacity-100 shadow-xs"
-                          title="Share / Forward Link"
+                          className="p-1.5 rounded-full bg-stone-100 dark:bg-[#2C2729] text-slate-500 dark:text-[#D5D0D2] hover:bg-stone-200 dark:hover:bg-[#3A3437] transition self-center cursor-pointer"
+                          title="Forward / Copy Link"
                         >
-                          <Forward className="w-4 h-4" />
+                          <Forward className="w-3.5 h-3.5" />
                         </button>
                       )}
 
-                      {/* Incoming Action Toolbar on Hover (Reaction, Reply) */}
-                      <div className="opacity-0 group-hover:opacity-100 transition-opacity flex items-center gap-1 self-center bg-white/90 dark:bg-slate-800/90 backdrop-blur-sm border border-slate-200 dark:border-slate-700 rounded-full px-1.5 py-0.5 shadow-sm">
+                      {/* Incoming Action Toolbar on Hover */}
+                      <div className="opacity-0 group-hover:opacity-100 transition-opacity flex items-center gap-0.5 self-center bg-white/95 dark:bg-[#2C2729] border border-stone-200 dark:border-white/10 rounded-full px-1.5 py-0.5 shadow-sm">
                         <button
                           onClick={() => setActiveReactionMsgId(isReactionPickerOpen ? null : msg.id)}
-                          className="p-1 rounded-full text-slate-500 hover:text-gold transition hover:scale-115"
+                          className="p-1 rounded-full text-slate-500 dark:text-[#C5C0C2] hover:text-slate-900 dark:hover:text-white transition cursor-pointer"
                           title="Add Reaction"
                         >
                           <Smile className="w-3.5 h-3.5" />
                         </button>
                         <button
                           onClick={() => handleInitiateReply(msg)}
-                          className="p-1 rounded-full text-slate-500 hover:text-gold transition hover:scale-115"
+                          className="p-1 rounded-full text-slate-500 dark:text-[#C5C0C2] hover:text-slate-900 dark:hover:text-white transition cursor-pointer"
                           title="Reply to message"
                         >
                           <CornerUpLeft className="w-3.5 h-3.5" />
                         </button>
                         <button
                           onClick={() => handleDeleteMessage(msg)}
-                          className="p-1 rounded-full text-slate-400 hover:text-rose-500 transition hover:scale-115"
+                          className="p-1 rounded-full text-slate-400 hover:text-rose-500 transition cursor-pointer"
                           title="Delete Message"
                         >
                           <Trash2 className="w-3.5 h-3.5" />
@@ -3700,12 +3793,12 @@ export const CommunityView: React.FC<CommunityViewProps> = ({
 
                       {/* Floating Reaction Bar popover */}
                       {isReactionPickerOpen && (
-                        <div className="absolute left-12 bottom-full mb-1.5 p-1.5 bg-white dark:bg-slate-800 rounded-2xl shadow-elevated border border-slate-200 dark:border-slate-700 flex items-center gap-1 z-30 animate-in fade-in zoom-in-95">
+                        <div className="absolute left-12 bottom-full mb-1.5 p-1.5 bg-white dark:bg-[#2C2729] rounded-full shadow-xl border border-stone-200 dark:border-white/15 flex items-center gap-1 z-30 animate-in fade-in zoom-in-95">
                           {COMMUNITY_EMOJIS.map(em => (
                             <button
                               key={em.emoji}
                               onClick={() => handleToggleReaction(msg.id, em.emoji)}
-                              className="p-1.5 text-base hover:scale-130 transition rounded-lg hover:bg-slate-100 dark:hover:bg-slate-700"
+                              className="p-1.5 text-base hover:scale-125 transition rounded-full hover:bg-stone-100 dark:hover:bg-white/10 cursor-pointer"
                               title={em.label}
                             >
                               {em.emoji}
@@ -3724,9 +3817,9 @@ export const CommunityView: React.FC<CommunityViewProps> = ({
           </div>
 
           {/* ============================================================ */}
-          {/* BOTTOM CHAT INPUT BAR (IG DM / MESSENGER CAPSULE LAYOUT)     */}
+          {/* BOTTOM CHAT INPUT BAR (Matching Reference Messenger Pill)    */}
           {/* ============================================================ */}
-          <div id="bjc-fellowship-chat-input" className="shrink-0 p-2.5 sm:p-3 sm:px-4 pb-[max(env(safe-area-inset-bottom),10px)] bg-white/95 dark:bg-[#0D1017]/95 backdrop-blur-xl border-t border-stone-200/75 dark:border-white/[0.07] relative z-20">
+          <div id="bjc-fellowship-chat-input" className="shrink-0 px-3 py-2.5 sm:px-4 pb-[max(env(safe-area-inset-bottom),10px)] bg-white dark:bg-[#1A1617] border-t border-stone-200/70 dark:border-white/[0.06] relative z-20">
             {msgRestriction ? (
               <div className="p-3 rounded-2xl bg-rose-50 dark:bg-rose-950/50 border border-rose-200 dark:border-rose-900 flex items-center gap-3 text-xs">
                 <div className="w-8 h-8 rounded-xl bg-rose-100 dark:bg-rose-900/70 text-rose-600 dark:text-rose-300 flex items-center justify-center shrink-0">
@@ -3859,88 +3952,66 @@ export const CommunityView: React.FC<CommunityViewProps> = ({
               onChange={handleVideoSelect}
             />
 
-            {/* Messenger Capsule Form */}
-            <form onSubmit={handleSendMessage} className="flex items-center gap-1.5 sm:gap-2 relative">
+            {/* Messenger Capsule Form (Single Unified Pill + Right Action Button) */}
+            <form onSubmit={handleSendMessage} className="flex items-center gap-2 relative">
               
-              {/* Left Action: Messenger '+' Expand Menu for Camera / Video */}
-              <div className="flex items-center gap-1 shrink-0 relative">
-                {/* '+' Expand Toggle */}
-                <button
-                  type="button"
-                  onClick={() => setIsAttachMenuOpen(!isAttachMenuOpen)}
-                  className={`w-8 h-8 sm:w-9 sm:h-9 rounded-full flex items-center justify-center transition shrink-0 ${
-                    isAttachMenuOpen 
-                      ? 'bg-gold text-slate-950 rotate-45 shadow-md' 
-                      : 'bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-600 dark:text-slate-300'
-                  }`}
-                  title="Attach media or voice note"
-                >
-                  <Plus className="w-4 h-4 stroke-[2.5] transition-transform duration-200" />
-                </button>
+              {/* Unified Input Capsule Pill matching attached Messenger UI */}
+              <div className="flex-1 min-w-0 flex items-center bg-[#F1F1F3] dark:bg-[#2C2729] rounded-full px-1.5 py-1 gap-1 relative">
+                {/* Inside Left: '+' Media / Camera / Video / Voice Menu */}
+                <div className="relative shrink-0">
+                  <button
+                    type="button"
+                    onClick={() => setIsAttachMenuOpen(!isAttachMenuOpen)}
+                    className={`w-8 h-8 rounded-full flex items-center justify-center transition cursor-pointer ${
+                      isAttachMenuOpen 
+                        ? 'bg-slate-900 dark:bg-white text-white dark:text-[#141213] rotate-45' 
+                        : 'text-slate-700 dark:text-[#F5F2F3] hover:bg-black/5 dark:hover:bg-white/10'
+                    }`}
+                    title="Attach photo, video, or voice note"
+                  >
+                    <Plus className="w-5 h-5 stroke-[2.2] transition-transform duration-200" />
+                  </button>
 
-                {/* Direct Camera Button (Always visible on mobile & desktop) */}
-                <button
-                  type="button"
-                  onClick={() => fileInputRef.current?.click()}
-                  className="w-8 h-8 sm:w-9 sm:h-9 rounded-full bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-500 dark:text-slate-300 flex items-center justify-center transition shrink-0"
-                  title="Send Photo"
-                >
-                  <Camera className="w-4 h-4 text-slate-500 dark:text-slate-300" />
-                </button>
+                  {isAttachMenuOpen && (
+                    <div className="absolute bottom-full left-0 mb-2 p-1.5 bg-white dark:bg-[#2C2729] rounded-2xl shadow-xl border border-stone-200 dark:border-white/15 flex flex-col gap-1 z-30 min-w-[180px] animate-in fade-in zoom-in-95">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          fileInputRef.current?.click();
+                          setIsAttachMenuOpen(false);
+                        }}
+                        className="flex items-center gap-2.5 px-3 py-2 rounded-xl text-[13px] font-medium text-slate-700 dark:text-[#F5F2F3] hover:bg-stone-100 dark:hover:bg-white/10 transition text-left cursor-pointer"
+                      >
+                        <Camera className="w-4 h-4 text-[#DDA74F]" />
+                        <span>Take / Send Photo</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          videoInputRef.current?.click();
+                          setIsAttachMenuOpen(false);
+                        }}
+                        className="flex items-center gap-2.5 px-3 py-2 rounded-xl text-[13px] font-medium text-slate-700 dark:text-[#F5F2F3] hover:bg-stone-100 dark:hover:bg-white/10 transition text-left cursor-pointer"
+                      >
+                        <Film className="w-4 h-4 text-sky-400" />
+                        <span>Send Video Clip</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setInputText(prev => prev + ' 🎙️ [Voice note: God bless you]');
+                          setIsAttachMenuOpen(false);
+                          textareaRef.current?.focus();
+                        }}
+                        className="flex items-center gap-2.5 px-3 py-2 rounded-xl text-[13px] font-medium text-slate-700 dark:text-[#F5F2F3] hover:bg-stone-100 dark:hover:bg-white/10 transition text-left cursor-pointer"
+                      >
+                        <Mic className="w-4 h-4 text-emerald-400" />
+                        <span>Send Voice Note</span>
+                      </button>
+                    </div>
+                  )}
+                </div>
 
-                {/* Direct Video Button (Always visible on mobile & desktop) */}
-                <button
-                  type="button"
-                  onClick={() => videoInputRef.current?.click()}
-                  className="w-8 h-8 sm:w-9 sm:h-9 rounded-full bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-500 dark:text-slate-300 flex items-center justify-center transition shrink-0"
-                  title="Send Video Clip"
-                >
-                  <Film className="w-4 h-4 text-slate-500 dark:text-slate-300" />
-                </button>
-
-                {/* Attachment Menu Popover when '+' is clicked */}
-                {isAttachMenuOpen && (
-                  <div className="absolute bottom-full left-0 mb-2 p-1.5 bg-white dark:bg-slate-800 rounded-2xl shadow-elevated border border-slate-200 dark:border-slate-700 flex flex-col gap-1 z-30 min-w-[175px] animate-in fade-in zoom-in-95">
-                    <button
-                      type="button"
-                      onClick={() => {
-                        fileInputRef.current?.click();
-                        setIsAttachMenuOpen(false);
-                      }}
-                      className="flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-700 transition text-left"
-                    >
-                      <Camera className="w-4 h-4 text-gold" />
-                      <span>Take / Send Photo</span>
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        videoInputRef.current?.click();
-                        setIsAttachMenuOpen(false);
-                      }}
-                      className="flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-700 transition text-left"
-                    >
-                      <Film className="w-4 h-4 text-sky-500" />
-                      <span>Send Video Clip</span>
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setInputText(prev => prev + ' 🎙️ [Voice note: God bless you]');
-                        setIsAttachMenuOpen(false);
-                        textareaRef.current?.focus();
-                      }}
-                      className="flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-700 transition text-left"
-                    >
-                      <Mic className="w-4 h-4 text-emerald-500" />
-                      <span>Send Voice Note</span>
-                    </button>
-                  </div>
-                )}
-              </div>
-
-              {/* Center Pill Capsule with Aa placeholder & inside action icons */}
-              <div className="flex-1 min-w-0 flex items-center bg-stone-100/90 dark:bg-[#161B26] rounded-full px-3.5 sm:px-4 py-1 sm:py-1.5 border border-stone-200/80 dark:border-white/[0.08] focus-within:border-[#3B82F6]/50 focus-within:ring-2 focus-within:ring-[#3B82F6]/20 transition shadow-inner">
                 <textarea
                   ref={textareaRef}
                   rows={1}
@@ -3956,18 +4027,18 @@ export const CommunityView: React.FC<CommunityViewProps> = ({
                       ? "Add a caption for this photo..."
                       : "Aa"
                   }
-                  className="flex-1 bg-transparent py-1 text-[16px] sm:text-sm text-slate-900 dark:text-white placeholder:text-slate-400 focus:outline-none resize-none max-h-28 overflow-y-auto leading-relaxed"
-                  style={{ minHeight: '26px' }}
+                  className="flex-1 bg-transparent py-1 px-1 text-[15px] text-slate-900 dark:text-[#F5F2F3] placeholder:text-slate-400 dark:placeholder:text-white/50 focus:outline-none resize-none max-h-28 overflow-y-auto leading-[1.35]"
+                  style={{ minHeight: '24px' }}
                 />
                 
                 {/* Inside Right: Smiley Face */}
                 <button
                   type="button"
                   onClick={() => setIsEmojiPickerOpen(!isEmojiPickerOpen)}
-                  className="p-1 text-slate-400 hover:text-gold transition shrink-0"
+                  className="p-1.5 rounded-full text-slate-600 dark:text-[#F5F2F3] hover:bg-black/5 dark:hover:bg-white/10 transition shrink-0 cursor-pointer"
                   title="Insert Faith Emoji"
                 >
-                  <Smile className="w-4 h-4" />
+                  <Smile className="w-5 h-5" />
                 </button>
 
                 {/* Inside Right: Mic Button */}
@@ -3977,30 +4048,30 @@ export const CommunityView: React.FC<CommunityViewProps> = ({
                     setInputText(prev => prev + ' 🎙️ [Voice note: God bless you]');
                     textareaRef.current?.focus();
                   }}
-                  className="p-1 text-slate-400 hover:text-gold transition shrink-0"
-                  title="Send Voice Fellowship Note"
+                  className="p-1.5 rounded-full text-slate-600 dark:text-[#F5F2F3] hover:bg-black/5 dark:hover:bg-white/10 transition shrink-0 cursor-pointer"
+                  title="Send Voice Note"
                 >
-                  <Mic className="w-4 h-4" />
+                  <Mic className="w-5 h-5" />
                 </button>
               </div>
 
-              {/* Far Right Action Button: Gold Send Button IF typing, or Messenger Gold ThumbsUp IF empty */}
+              {/* Far Right Circular Action Button */}
               {inputText.trim() || attachedImage || attachedVideo ? (
                 <button
                   type="submit"
-                  className="w-9 h-9 sm:w-10 sm:h-10 rounded-full bg-gradient-to-r from-[#2563EB] via-[#4F46E5] to-[#6366F1] text-white flex items-center justify-center shadow-md shadow-blue-600/25 hover:brightness-110 active:scale-95 shrink-0 cursor-pointer"
+                  className="w-10 h-10 rounded-full bg-slate-900 dark:bg-white text-white dark:text-[#141213] flex items-center justify-center hover:opacity-90 active:scale-95 shrink-0 cursor-pointer transition"
                   title="Send Message"
                 >
-                  <Send className="w-4 h-4 stroke-[2.4] translate-x-[-1px] translate-y-[-1px]" />
+                  <Send className="w-4 h-4 stroke-[2.3] translate-x-[-1px]" />
                 </button>
               ) : (
                 <button
                   type="button"
                   onClick={() => handleSendQuickLike('👍')}
-                  className="w-9 h-9 sm:w-10 sm:h-10 rounded-full text-gold hover:scale-125 active:scale-90 transition flex items-center justify-center shrink-0 cursor-pointer"
+                  className="w-10 h-10 rounded-full bg-[#F1F1F3] dark:bg-[#2C2729] text-[#DDA74F] hover:scale-105 active:scale-95 transition flex items-center justify-center shrink-0 cursor-pointer"
                   title="Send Quick Like 👍"
                 >
-                  <ThumbsUp className="w-5 h-5 fill-current text-gold" />
+                  <ThumbsUp className="w-5 h-5 fill-current" />
                 </button>
               )}
             </form>

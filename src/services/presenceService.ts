@@ -323,16 +323,20 @@ class PresenceServiceImpl {
       if (typeof navigator !== 'undefined' && navigator.onLine === false) return;
 
       if (this.channel && this.isChannelSubscribed) {
+        if (!this.isMarkedAway) {
+          this.trackCurrentSession(this.currentUser);
+        }
         this.handlePresenceSync();
       } else {
         this.connectChannel();
       }
-    }, 35000);
+    }, 30000);
   }
 
   private isSelfActive(): boolean {
     if (!this.currentUserId || this.isMarkedAway) return false;
     if (typeof navigator !== 'undefined' && navigator.onLine === false) return false;
+    if (typeof document !== 'undefined' && document.visibilityState === 'hidden') return false;
     return true;
   }
 
@@ -634,6 +638,34 @@ class PresenceServiceImpl {
       return count;
     }
     return this.getOnlineCount(includeSelf);
+  }
+
+  /**
+   * Get first names of other online members in a room (or across the church hub).
+   */
+  public getOnlineOtherFirstNames(
+    memberIds?: string[] | null,
+    registeredUsers?: UserProfile[]
+  ): string[] {
+    const names: string[] = [];
+    const seenIds = new Set<string>();
+    const scopedSet = memberIds && memberIds.length > 0 ? new Set(memberIds) : null;
+
+    this.onlineUsersMap.forEach((sessions, uid) => {
+      if (!uid || uid === this.currentUserId || seenIds.has(uid)) return;
+      if (scopedSet && !scopedSet.has(uid)) return;
+      if (!sessions || sessions.length === 0) return;
+
+      seenIds.add(uid);
+      const fromPayload = sessions.find((s) => s.name && s.name.trim())?.name;
+      const fromUser = registeredUsers?.find((u) => u.id === uid)?.name;
+      const fullName = (fromPayload || fromUser || '').trim();
+      if (fullName) {
+        names.push(fullName.split(/\s+/)[0]);
+      }
+    });
+
+    return names;
   }
 
   /**
