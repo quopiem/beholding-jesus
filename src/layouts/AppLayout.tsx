@@ -25,6 +25,7 @@ interface AppLayoutProps {
 }
 
 const MAIN_SWIPE_SECTIONS: string[] = [
+  'app-home',
   'feed',
   'fellowship',
   'messages',
@@ -182,6 +183,7 @@ export const AppLayout: React.FC<AppLayoutProps> = ({
   );
   const isFullscreenAi = currentTab === 'bjc-ai';
   const isBibleSection = currentTab === 'bible' || currentTab === 'stories';
+  const isFeedSection = currentTab === 'feed';
 
   const [isMobileViewport, setIsMobileViewport] = useState<boolean>(() =>
     typeof window !== 'undefined' ? window.innerWidth < 768 : false
@@ -197,6 +199,7 @@ export const AppLayout: React.FC<AppLayoutProps> = ({
   const hideGlobalHeader =
     isFullscreenAi ||
     isBibleSection ||
+    isFeedSection ||
     (isInsideConversation && isMobileViewport);
 
   // Mobile Floating Navigation Visibility & Independent Viewport Lock
@@ -468,6 +471,7 @@ export const AppLayout: React.FC<AppLayoutProps> = ({
     {
       title: 'Community',
       items: [
+        { id: 'app-home', label: 'Home', icon: Home },
         { id: 'feed', label: 'Community Feed', icon: Sparkles },
         { 
           id: 'fellowship', 
@@ -931,7 +935,7 @@ export const AppLayout: React.FC<AppLayoutProps> = ({
             isFullscreenAi || isBibleSection || (isInsideConversation && isMobileViewport)
               ? 'overflow-hidden pb-0'
               : `overflow-y-auto overflow-x-hidden overscroll-y-contain ${
-                  currentTab === 'home' || currentTab === 'feed' ? 'pb-28 md:pb-6' : 'pb-24 md:pb-0'
+                  currentTab === 'app-home' || currentTab === 'home' || currentTab === 'feed' ? 'pb-28 md:pb-6' : 'pb-24 md:pb-0'
                 }`
           } relative`}
           style={{ WebkitOverflowScrolling: 'touch' }}
@@ -991,6 +995,7 @@ export const AppLayout: React.FC<AppLayoutProps> = ({
         >
           <div className="relative flex items-center justify-between px-2 py-1.5 sm:py-2 rounded-[28px] bg-[#12131A]/95 dark:bg-[#0A0C14]/96 border border-white/20 dark:border-[#C5A46D]/40 shadow-[0_16px_50px_rgba(0,0,0,0.65)] ring-1 ring-white/10 backdrop-blur-2xl gap-1 overflow-x-auto scrollbar-none no-scrollbar">
             {([
+              { id: 'app-home', label: 'Home', icon: Home },
               { id: 'feed', label: 'Feed', icon: Sparkles },
               { 
                 id: 'fellowship', 

@@ -10,6 +10,7 @@ import {
   Sun,
   Menu,
   X,
+  Sparkles,
 } from 'lucide-react';
 import { ChurchDataStore } from '../services/churchDataStore';
 import { UserProfile, NotificationItem } from '../types';
@@ -58,7 +59,8 @@ export const GlobalHeader: React.FC<GlobalHeaderProps> = ({
   onOpenSearchModal,
 }) => {
   const navQuickItems = [
-    { id: 'feed', label: 'Home', icon: Home, badge: 0, matchTabs: ['feed', 'home', 'landing'] },
+    { id: 'app-home', label: 'Home', icon: Home, badge: 0, matchTabs: ['app-home'] },
+    { id: 'feed', label: 'Feed', icon: Sparkles, badge: 0, matchTabs: ['feed'] },
     { id: 'fellowship', label: 'Groups', icon: Users, badge: unreadGroupsCount, matchTabs: ['fellowship', 'community'] },
     { id: 'events', label: 'Events', icon: Calendar, badge: 0, matchTabs: ['events'] },
     { id: 'messages', label: 'Messages', icon: MessageSquare, badge: unreadDirectCount, matchTabs: ['messages'] },

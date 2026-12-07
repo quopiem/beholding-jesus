@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { AppLayout } from './layouts/AppLayout';
 import { HomeView } from './features/home/HomeView';
+import { WelcomeHomeView } from './features/home/WelcomeHomeView';
 import { BibleView } from './features/bible/BibleView';
 import { BibleStoriesView } from './features/bible/BibleStoriesView';
 import { WorshipView } from './features/worship/WorshipView';
@@ -21,7 +22,7 @@ import { PushNotificationService } from './services/pushNotificationService';
 import { MemberModerationService } from './services/memberModerationService';
 import { UserProfile } from './types';
 
-const MAIN_SWIPE_SECTIONS = ['feed', 'fellowship', 'messages', 'bible', 'stories', 'ministries', 'profile'];
+const MAIN_SWIPE_SECTIONS = ['app-home', 'feed', 'fellowship', 'messages', 'bible', 'stories', 'ministries', 'profile'];
 
 export function App() {
   const [currentUser, setCurrentUser] = useState<UserProfile | null>(() => ChurchDataStore.getCurrentUser());
@@ -240,6 +241,12 @@ export function App() {
     return (
       <>
         {/* Preserved Main Swipe Sections (State remains intact across tab switches) */}
+        {visitedTabs.has('app-home') && (
+          <div style={{ display: currentTab === 'app-home' ? 'block' : 'none' }}>
+            <WelcomeHomeView currentUser={currentUser} onNavigate={setCurrentTab} />
+          </div>
+        )}
+
         {visitedTabs.has('feed') && (
           <div style={{ display: (currentTab === 'feed' || currentTab === 'home' || currentTab === 'landing') ? 'block' : 'none' }}>
             <HomeView onNavigate={setCurrentTab} onOpenQuickAction={() => setCurrentTab('feed')} currentUser={currentUser} />

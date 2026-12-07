@@ -316,8 +316,8 @@ export const HomeView: React.FC<HomeViewProps> = ({
   return (
     <div className="min-h-screen bg-[#FAFAFA] dark:bg-[#090B10] text-slate-900 dark:text-stone-100 transition-colors overflow-x-hidden">
       
-      {/* Main Container: Flush on mobile, neat 2-column Feed + Right Sidebar inside AppLayout */}
-      <div className="bjc-app-container py-0 sm:py-5">
+      {/* Main Container: Full-viewport Feed (BJC GlobalHeader hidden on Feed) */}
+      <div className="bjc-app-container pt-[max(env(safe-area-inset-top),8px)] pb-0 sm:py-5">
         
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-0 sm:gap-6 items-start">
 
