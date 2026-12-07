@@ -26,7 +26,17 @@ export interface AdminAnnouncement {
 
 export interface AdminAuditLog {
   id: string;
-  action: 'CREATE_ANNOUNCEMENT' | 'EDIT_ANNOUNCEMENT' | 'DELETE_ANNOUNCEMENT' | 'PUBLISH_ANNOUNCEMENT' | 'DRAFT_ANNOUNCEMENT' | 'LOGIN' | 'IMAGE_UPLOAD';
+  action:
+    | 'CREATE_ANNOUNCEMENT'
+    | 'EDIT_ANNOUNCEMENT'
+    | 'DELETE_ANNOUNCEMENT'
+    | 'PUBLISH_ANNOUNCEMENT'
+    | 'DRAFT_ANNOUNCEMENT'
+    | 'LOGIN'
+    | 'IMAGE_UPLOAD'
+    | 'RESTRICT_MEMBER'
+    | 'LIFT_MEMBER_RESTRICTION'
+    | 'DELETE_MEMBER_ACCOUNT';
   entity_type: string;
   entity_id?: string;
   details: string;

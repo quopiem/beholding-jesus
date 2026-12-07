@@ -2,13 +2,14 @@ import React, { useState, useEffect, useRef } from 'react';
 import { createPortal } from 'react-dom';
 import {
   X, Send, CornerDownRight, Smile, Share2, ShieldCheck, Globe, Users, Lock,
-  MessageSquare, Maximize2
+  MessageSquare, Maximize2, Clock
 } from 'lucide-react';
 import {
   FeedPost, PostComment, UserProfile, FeedReactionType,
-  FEED_REACTIONS, FEED_REACTION_ORDER
+  FEED_REACTIONS, FEED_REACTION_ORDER, MemberRestriction
 } from '../../types';
 import { ChurchFeedStore, isChurchAdmin } from '../../services/churchFeedStore';
+import { MemberModerationService } from '../../services/memberModerationService';
 import { ReactionPickerButton } from './ReactionPicker';
 
 interface CommentPopupModalProps {
@@ -47,6 +48,24 @@ export const CommentPopupModal: React.FC<CommentPopupModalProps> = ({
   const inputRef = useRef<HTMLInputElement>(null);
   const scrollEndRef = useRef<HTMLDivElement>(null);
   const isAdmin = isChurchAdmin(currentUser);
+
+  const [postRestriction, setPostRestriction] = useState<MemberRestriction | null>(() =>
+    MemberModerationService.getActiveRestriction(currentUser.id, 'post', currentUser.username)
+  );
+
+  useEffect(() => {
+    const sync = () =>
+      setPostRestriction(
+        MemberModerationService.getActiveRestriction(currentUser.id, 'post', currentUser.username)
+      );
+    sync();
+    window.addEventListener('bjc_member_restrictions_change', sync);
+    window.addEventListener('storage', sync);
+    return () => {
+      window.removeEventListener('bjc_member_restrictions_change', sync);
+      window.removeEventListener('storage', sync);
+    };
+  }, [currentUser.id, currentUser.username, post]);
 
   // Track mobile virtual keyboard resize using visualViewport so Send button is never covered
   useEffect(() => {
@@ -622,7 +641,12 @@ export const CommentPopupModal: React.FC<CommentPopupModalProps> = ({
             </div>
           )}
 
-          {post.commentsEnabled ? (
+          {postRestriction ? (
+            <div className="p-3 rounded-2xl bg-rose-50 dark:bg-rose-950/50 border border-rose-200 dark:border-rose-900 text-xs text-rose-700 dark:text-rose-300 flex items-center gap-2">
+              <Clock className="w-4 h-4 shrink-0 text-rose-500" />
+              <span>{MemberModerationService.formatRestrictionMessage(postRestriction, 'comment')}</span>
+            </div>
+          ) : post.commentsEnabled ? (
             <form onSubmit={handleSubmitComment} className="flex items-center gap-2">
               <img
                 src={currentUser.avatar || '/icons/church-logo.png'}

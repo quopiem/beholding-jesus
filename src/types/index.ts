@@ -7,6 +7,20 @@ export type UserRole =
   | 'regular_member'
   | string;
 
+export type RestrictionScope = 'all' | 'post' | 'message';
+
+export interface MemberRestriction {
+  userId: string;
+  username?: string;
+  userName?: string;
+  restrictedUntil: string;
+  scope: RestrictionScope;
+  reason?: string;
+  restrictedBy: string;
+  restrictedByName: string;
+  createdAt: string;
+}
+
 export interface UserProfile {
   id: string;
   name: string;
@@ -25,6 +39,7 @@ export interface UserProfile {
   approvalStatus?: 'active' | 'pending' | 'rejected';
   targetMinistryId?: string;
   ministryMessage?: string;
+  restriction?: MemberRestriction | null;
 }
 
 export interface AuthSession {
@@ -111,6 +126,9 @@ export type AdminAuditAction =
   | 'REACTIVATE_ADMIN'
   | 'REMOVE_ADMIN_ROLE'
   | 'DELETE_ADMIN_ACCOUNT'
+  | 'DELETE_MEMBER_ACCOUNT'
+  | 'RESTRICT_MEMBER'
+  | 'LIFT_MEMBER_RESTRICTION'
   | 'SUBMIT_ADMIN_REQUEST'
   | 'UPDATE_SYSTEM_SETTINGS';
 

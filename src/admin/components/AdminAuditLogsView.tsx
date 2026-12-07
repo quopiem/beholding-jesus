@@ -63,16 +63,18 @@ export const AdminAuditLogsView: React.FC = () => {
       <div className="bg-white p-4 rounded-2xl border border-[#E8DBD4] shadow-xs flex flex-col sm:flex-row items-center justify-between gap-4">
         {/* Action Type Filter */}
         <div className="flex items-center gap-1 overflow-x-auto w-full sm:w-auto">
-          {['all', 'CREATE_ANNOUNCEMENT', 'EDIT_ANNOUNCEMENT', 'DELETE_ANNOUNCEMENT', 'PUBLISH_ANNOUNCEMENT', 'LOGIN'].map((act) => {
+          {['all', 'RESTRICT_MEMBER', 'LIFT_MEMBER_RESTRICTION', 'DELETE_MEMBER_ACCOUNT', 'CREATE_ANNOUNCEMENT', 'EDIT_ANNOUNCEMENT', 'DELETE_ANNOUNCEMENT', 'PUBLISH_ANNOUNCEMENT', 'LOGIN'].map((act) => {
             const active = actionFilter === act;
-            const label = act === 'all' ? 'All Activities' : act.replace('_ANNOUNCEMENT', '').replace('_', ' ');
+            const label = act === 'all'
+              ? 'All Activities'
+              : act.replace('_ANNOUNCEMENT', '').replace('_MEMBER_RESTRICTION', ' LIFT').replace(/_/g, ' ');
             return (
               <button
                 key={act}
                 onClick={() => setActionFilter(act)}
-                className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-all whitespace-nowrap capitalize ${
+                className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-all whitespace-nowrap capitalize cursor-pointer ${
                   active
-                    ? 'bg-[#1F1D1D] text-white shadow-xs'
+                    ? 'bg-[#0F172A] text-white shadow-xs'
                     : 'text-[#6B6360] hover:bg-[#F8F3F0]'
                 }`}
               >
@@ -115,8 +117,9 @@ export const AdminAuditLogsView: React.FC = () => {
               const timeStr = new Date(log.created_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' });
 
               const actionColor = 
-                log.action.includes('CREATE') ? 'bg-emerald-50 text-emerald-700 border-emerald-200' :
+                log.action.includes('CREATE') || log.action.includes('LIFT') ? 'bg-emerald-50 text-emerald-700 border-emerald-200' :
                 log.action.includes('DELETE') ? 'bg-red-50 text-red-700 border-red-200' :
+                log.action.includes('RESTRICT') ? 'bg-amber-50 text-amber-800 border-amber-200' :
                 log.action.includes('PUBLISH') ? 'bg-purple-50 text-purple-700 border-purple-200' :
                 log.action.includes('EDIT') ? 'bg-blue-50 text-blue-700 border-blue-200' :
                 'bg-slate-100 text-slate-700 border-slate-200';

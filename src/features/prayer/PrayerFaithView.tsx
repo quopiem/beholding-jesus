@@ -6,6 +6,7 @@ import {
 import confetti from 'canvas-confetti';
 import { ChurchDataStore } from '../../services/churchDataStore';
 import { PrayerRequest, PrayerVisibility, UserProfile } from '../../types';
+import { MemberModerationService } from '../../services/memberModerationService';
 
 export const PrayerFaithView: React.FC = () => {
   const [prayers, setPrayers] = useState<PrayerRequest[]>(ChurchDataStore.getPrayerRequests());
@@ -50,18 +51,31 @@ export const PrayerFaithView: React.FC = () => {
     e.preventDefault();
     if (!title.trim() || !description.trim()) return;
 
-    ChurchDataStore.submitPrayerRequest({
-      title,
-      description,
-      category,
-      visibility,
-      isAnonymous
-    });
+    const liveRes = MemberModerationService.getActiveRestriction(
+      currentUser?.id,
+      'post',
+      currentUser?.username
+    );
+    if (liveRes) {
+      alert(MemberModerationService.formatRestrictionMessage(liveRes, 'prayer'));
+      return;
+    }
 
-    setPrayers(ChurchDataStore.getPrayerRequests());
-    setIsSubmitModalOpen(false);
-    setTitle('');
-    setDescription('');
+    try {
+      ChurchDataStore.submitPrayerRequest({
+        title,
+        description,
+        category,
+        visibility,
+        isAnonymous
+      });
+      setPrayers(ChurchDataStore.getPrayerRequests());
+      setIsSubmitModalOpen(false);
+      setTitle('');
+      setDescription('');
+    } catch (err: any) {
+      alert(err?.message || 'Unable to submit prayer request.');
+    }
   };
 
   const handleMarkAnswered = (e: React.FormEvent) => {
@@ -249,6 +263,15 @@ export const PrayerFaithView: React.FC = () => {
                 <X className="w-4 h-4" />
               </button>
             </div>
+
+            {(() => {
+              const r = MemberModerationService.getActiveRestriction(currentUser?.id, 'post', currentUser?.username);
+              return r ? (
+                <div className="p-3 rounded-xl bg-rose-50 dark:bg-rose-950/50 border border-rose-200 dark:border-rose-900 text-xs text-rose-700 dark:text-rose-300">
+                  {MemberModerationService.formatRestrictionMessage(r, 'prayer')}
+                </div>
+              ) : null;
+            })()}
 
             <form onSubmit={handleSubmitPrayer} className="space-y-3">
               <div>

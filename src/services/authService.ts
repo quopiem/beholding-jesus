@@ -5,6 +5,7 @@ import {
 import { ChurchDataStore } from './churchDataStore';
 import { supabase } from '../lib/supabase';
 import { StorageManager } from './storageManager';
+import { MemberModerationService } from './memberModerationService';
 
 const STORAGE_CREDENTIALS = 'bjc_auth_credentials_v1';
 const STORAGE_SESSION = 'bjc_auth_session_v1';
@@ -227,6 +228,9 @@ export class AuthService {
       }
     }
 
+    // Clear any old deletion tombstone if re-registering a fresh account with this username
+    await MemberModerationService.clearDeletedTombstone(newUserId, username);
+
     // Save profile in user store
     ChurchDataStore.addUser(newProfile);
 
@@ -324,8 +328,19 @@ export class AuthService {
 
     // 2. If not found in cloud, fall back to local credentials (for demo users / offline)
     if (!credential) {
+      await MemberModerationService.fetchDeletedMembersFromCloud();
       const creds = this.getCredentials();
       credential = creds.find(c => c.username === username) || null;
+      if (credential && MemberModerationService.isMemberDeleted(credential.userId, username)) {
+        credential = null;
+      }
+    }
+
+    if (credential && MemberModerationService.isMemberDeleted(credential.userId, username)) {
+      return {
+        success: false,
+        error: 'This account has been removed by a Church Administrator.'
+      };
     }
 
     // Rate Limiting & Account Lockout Check
@@ -543,7 +558,7 @@ export class AuthService {
     try {
       const { data, error } = await supabase
         .from('church_prayer_requests')
-        .select('id, user_id, title, description, category, author_name, is_answered, target_ministry_id, testimony_text, status, created_at')
+        .select('id, user_id, title, description, category, author_name, is_answered, target_ministry_id, testimony_text, created_at')
         .eq('category', 'sys_account_recovery')
         .order('created_at', { ascending: false })
         .limit(50);

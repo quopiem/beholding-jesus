@@ -1,11 +1,12 @@
-import React, { useState, useRef } from 'react';
+import React, { useState, useRef, useEffect } from 'react';
 import { 
   Image as ImageIcon, X, Send, Bell, Users, Lock, Globe,
-  Smile, AlertCircle, Video, ChevronDown, Tag
+  Smile, AlertCircle, Video, ChevronDown, Tag, ShieldOff, Clock
 } from 'lucide-react';
-import { UserProfile, FeedPostType, PrayerAudience, PostAudience, FeedFeeling } from '../../types';
+import { UserProfile, FeedPostType, PrayerAudience, PostAudience, FeedFeeling, MemberRestriction } from '../../types';
 import { isChurchAdmin, ChurchFeedStore } from '../../services/churchFeedStore';
 import { ChurchDataStore } from '../../services/churchDataStore';
+import { MemberModerationService } from '../../services/memberModerationService';
 
 interface CreatePostComposerProps {
   currentUser: UserProfile;
@@ -77,6 +78,27 @@ export const CreatePostComposer: React.FC<CreatePostComposerProps> = ({
   const isAdmin = isChurchAdmin(currentUser);
   const ministries = ChurchDataStore.getMinistries();
 
+  const [postRestriction, setPostRestriction] = useState<MemberRestriction | null>(() =>
+    MemberModerationService.getActiveRestriction(currentUser.id, 'post', currentUser.username)
+  );
+
+  useEffect(() => {
+    const syncRestriction = () => {
+      setPostRestriction(
+        MemberModerationService.getActiveRestriction(currentUser.id, 'post', currentUser.username)
+      );
+    };
+    syncRestriction();
+    const timer = setInterval(syncRestriction, 30000);
+    window.addEventListener('bjc_member_restrictions_change', syncRestriction);
+    window.addEventListener('storage', syncRestriction);
+    return () => {
+      clearInterval(timer);
+      window.removeEventListener('bjc_member_restrictions_change', syncRestriction);
+      window.removeEventListener('storage', syncRestriction);
+    };
+  }, [currentUser.id, currentUser.username]);
+
   const handleFileSelect = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const files = e.target.files;
     if (!files || files.length === 0) return;
@@ -123,6 +145,13 @@ export const CreatePostComposer: React.FC<CreatePostComposerProps> = ({
 
     if (postType === 'announcement' && !announcementTitle.trim()) {
       setErrorMessage('Please provide a title for this official announcement.');
+      return;
+    }
+
+    const liveRestriction = MemberModerationService.getActiveRestriction(currentUser.id, 'post', currentUser.username);
+    if (liveRestriction) {
+      setPostRestriction(liveRestriction);
+      setErrorMessage(MemberModerationService.formatRestrictionMessage(liveRestriction, 'post'));
       return;
     }
 
@@ -214,7 +243,36 @@ export const CreatePostComposer: React.FC<CreatePostComposerProps> = ({
       />
       
       {/* Top collapsed Facebook-inspired composer card */}
-      {!isExpanded ? (
+      {postRestriction ? (
+        <div className="p-4 rounded-2xl bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-900/70 flex items-start gap-3">
+          <div className="w-9 h-9 rounded-xl bg-rose-100 dark:bg-rose-900/60 text-rose-600 dark:text-rose-300 flex items-center justify-center shrink-0">
+            <ShieldOff className="w-4 h-4" />
+          </div>
+          <div className="flex-1 min-w-0 space-y-1">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <span className="font-bold text-xs sm:text-sm text-rose-900 dark:text-rose-200">
+                Posting Temporarily Restricted
+              </span>
+              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-rose-100 dark:bg-rose-900/70 text-[10px] font-bold text-rose-700 dark:text-rose-200">
+                <Clock className="w-3 h-3" />
+                {MemberModerationService.formatRemainingTime(postRestriction.restrictedUntil)} left
+              </span>
+            </div>
+            <p className="text-xs text-rose-700 dark:text-rose-300 leading-relaxed">
+              {MemberModerationService.formatRestrictionMessage(postRestriction, 'post')}
+            </p>
+          </div>
+          {isOpenAsModal && (
+            <button
+              type="button"
+              onClick={handleClose}
+              className="p-1 text-rose-500 hover:text-rose-700 cursor-pointer"
+            >
+              <X className="w-4 h-4" />
+            </button>
+          )}
+        </div>
+      ) : !isExpanded ? (
         <div className="space-y-3">
           <div className="flex items-center gap-3">
             <div className="w-10 h-10 sm:w-11 sm:h-11 rounded-full p-0.5 bg-gradient-to-tr from-[#DDA74F] to-amber-200 shrink-0 shadow-xs">

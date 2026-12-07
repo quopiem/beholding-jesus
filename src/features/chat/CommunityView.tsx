@@ -5,14 +5,15 @@ import {
   Sparkles, CheckCircle2, X, Plus, PhoneCall, ChevronLeft, ChevronDown,
   Trash2, Image as ImageIcon, Camera, MessageSquare, User, Mail, Phone, ExternalLink, Shield, Maximize2,
   CornerUpLeft, Reply, Film, Download, ZoomIn, ZoomOut, Bell, BellRing, Play, Pause, Circle,
-  ThumbsUp, Mic, Forward, UserPlus, LogOut, EyeOff, BookOpen, Share2
+  ThumbsUp, Mic, Forward, UserPlus, LogOut, EyeOff, BookOpen, Share2, Clock, ShieldOff
 } from 'lucide-react';
 import { ChurchDataStore } from '../../services/churchDataStore';
-import { UserProfile, BibleNote, SharedPostSummary } from '../../types';
+import { UserProfile, BibleNote, SharedPostSummary, MemberRestriction } from '../../types';
 import { supabase } from '../../lib/supabase';
 import { NotificationService } from '../../services/notificationService';
 import { PushNotificationService } from '../../services/pushNotificationService';
 import { PresenceService, formatLastSeenTimestamp } from '../../services/presenceService';
+import { MemberModerationService } from '../../services/memberModerationService';
 import { BibleService } from '../bible/bibleService';
 
 // Available faith & community reaction emojis
@@ -262,6 +263,26 @@ export const CommunityView: React.FC<CommunityViewProps> = ({
 }) => {
   const currentUser: UserProfile = userProp || ChurchDataStore.getCurrentUser() || ChurchDataStore.getRequiredCurrentUser();
   const [filterTab, setFilterTab] = useState<'all' | 'groups' | 'direct' | 'members'>(initialFilter || 'all');
+  const [msgRestriction, setMsgRestriction] = useState<MemberRestriction | null>(() =>
+    MemberModerationService.getActiveRestriction(currentUser.id, 'message', currentUser.username)
+  );
+
+  useEffect(() => {
+    const syncRes = () => {
+      setMsgRestriction(
+        MemberModerationService.getActiveRestriction(currentUser.id, 'message', currentUser.username)
+      );
+    };
+    syncRes();
+    const timer = setInterval(syncRes, 30000);
+    window.addEventListener('bjc_member_restrictions_change', syncRes);
+    window.addEventListener('storage', syncRes);
+    return () => {
+      clearInterval(timer);
+      window.removeEventListener('bjc_member_restrictions_change', syncRes);
+      window.removeEventListener('storage', syncRes);
+    };
+  }, [currentUser.id, currentUser.username]);
 
   useEffect(() => {
     if (initialFilter) {
@@ -1910,6 +1931,11 @@ export const CommunityView: React.FC<CommunityViewProps> = ({
   // Send message handler with Reply, Photo, and Video support
   const handleSendMessage = (e?: React.FormEvent) => {
     if (e) e.preventDefault();
+    const liveRes = MemberModerationService.getActiveRestriction(currentUser.id, 'message', currentUser.username);
+    if (liveRes) {
+      setMsgRestriction(liveRes);
+      return;
+    }
     if (!inputText.trim() && !attachedImage && !attachedVideo) return;
 
     let fullContent = inputText.trim();
@@ -2077,6 +2103,11 @@ export const CommunityView: React.FC<CommunityViewProps> = ({
 
   // Messenger-Style Quick Reaction / Like Handler (Thumbs Up / Amen)
   const handleSendQuickLike = (emoji: string = '👍') => {
+    const liveRes = MemberModerationService.getActiveRestriction(currentUser.id, 'message', currentUser.username);
+    if (liveRes) {
+      setMsgRestriction(liveRes);
+      return;
+    }
     const timeString = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
     const newMsgId = `msg-${Date.now()}`;
 
@@ -3681,6 +3712,26 @@ export const CommunityView: React.FC<CommunityViewProps> = ({
           {/* BOTTOM CHAT INPUT BAR (MESSENGER CAPSULE LAYOUT)             */}
           {/* ============================================================ */}
           <div id="bjc-fellowship-chat-input" className="shrink-0 p-2.5 sm:p-3 sm:px-4 pb-[max(env(safe-area-inset-bottom),10px)] bg-white/95 dark:bg-[#0c121e]/95 backdrop-blur-xl border-t border-slate-200/80 dark:border-slate-800/80 relative z-20">
+            {msgRestriction ? (
+              <div className="p-3 rounded-2xl bg-rose-50 dark:bg-rose-950/50 border border-rose-200 dark:border-rose-900 flex items-center gap-3 text-xs">
+                <div className="w-8 h-8 rounded-xl bg-rose-100 dark:bg-rose-900/70 text-rose-600 dark:text-rose-300 flex items-center justify-center shrink-0">
+                  <ShieldOff className="w-4 h-4" />
+                </div>
+                <div className="flex-1 min-w-0">
+                  <div className="font-bold text-rose-900 dark:text-rose-200 flex flex-wrap items-center gap-2">
+                    <span>Messaging Restricted</span>
+                    <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-rose-100 dark:bg-rose-900 text-[10px] font-bold text-rose-700 dark:text-rose-200">
+                      <Clock className="w-3 h-3" />
+                      {MemberModerationService.formatRemainingTime(msgRestriction.restrictedUntil)} left
+                    </span>
+                  </div>
+                  <p className="text-[11px] text-rose-700 dark:text-rose-300 mt-0.5">
+                    {MemberModerationService.formatRestrictionMessage(msgRestriction, 'message')}
+                  </p>
+                </div>
+              </div>
+            ) : (
+            <>
             
             {/* Active Quoted Reply Preview Bar */}
             {replyingTo && (
@@ -3938,6 +3989,8 @@ export const CommunityView: React.FC<CommunityViewProps> = ({
                 </button>
               )}
             </form>
+            </>
+            )}
           </div>
             </>
           )}

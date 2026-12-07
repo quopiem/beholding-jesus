@@ -6,6 +6,7 @@ import {
 import { supabase } from '../lib/supabase';
 import { ChurchDataStore } from './churchDataStore';
 import { PushNotificationService } from './pushNotificationService';
+import { MemberModerationService } from './memberModerationService';
 
 const KEY_FEED_POSTS = 'bjc_feed_posts_v11';
 const KEY_REACTIONS = 'bjc_post_reactions_v11';
@@ -1192,6 +1193,15 @@ export class ChurchFeedStore {
     actionButtonLabel?: string;
     actionButtonUrl?: string;
   }): Promise<FeedPost> {
+    const activeRestriction = MemberModerationService.getActiveRestriction(
+      params.author.id,
+      'post',
+      params.author.username
+    );
+    if (activeRestriction) {
+      throw new Error(MemberModerationService.formatRestrictionMessage(activeRestriction, 'post'));
+    }
+
     const isAdmin = isChurchAdmin(params.author);
     const requestedPostType = params.postType || 'community';
 
@@ -1890,6 +1900,15 @@ export class ChurchFeedStore {
     content: string, 
     parentCommentId?: string | null
   ): PostComment {
+    const activeRestriction = MemberModerationService.getActiveRestriction(
+      user.id,
+      'post',
+      user.username
+    );
+    if (activeRestriction) {
+      throw new Error(MemberModerationService.formatRestrictionMessage(activeRestriction, 'comment'));
+    }
+
     const posts = this.getRawPosts();
     const post = posts.find(p => p.id === postId);
     if (!post) throw new Error("Post not found.");

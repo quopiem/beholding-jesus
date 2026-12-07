@@ -11,6 +11,7 @@ import {
 import { supabase } from '../lib/supabase';
 import { MinistryStore, MinistryId } from './ministryStore';
 import { StorageManager } from './storageManager';
+import { MemberModerationService } from './memberModerationService';
 
 // Local storage storage keys
 const KEY_SONGS = 'bjc_songs_v2';
@@ -51,61 +52,74 @@ export class ChurchDataStore {
 
   static getUsers(): UserProfile[] {
     const list = this.load<UserProfile[]>(KEY_USERS, INITIAL_USERS);
-    // Ensure all users have a username
-    return list.map(u => ({
+    // Ensure all users have a username, exclude deleted members, and attach active restrictions
+    const normalized = list.map(u => ({
       ...u,
       username: u.username || u.name.toLowerCase().replace(/[^a-z0-9]/g, '')
     }));
+    return MemberModerationService.attachRestrictionsToUsers(normalized);
   }
 
   static async fetchUsersFromCloud(force: boolean = false): Promise<UserProfile[]> {
     if (!supabase) return this.getUsers();
     const now = Date.now();
     if (!force && this._cachedUsers.length > 0 && now - this._lastUsersFetchTime < 60000) {
-      return this._cachedUsers;
+      return MemberModerationService.attachRestrictionsToUsers(this._cachedUsers);
     }
     try {
-      const { data, error } = await supabase
-        .from('church_members_auth')
-        .select('id, name, username, email, role, role_title, avatar, bio, created_at')
-        .order('created_at', { ascending: true });
+      const [{ data, error }] = await Promise.all([
+        supabase
+          .from('church_members_auth')
+          .select('id, name, username, email, role, role_title, avatar, bio, created_at')
+          .order('created_at', { ascending: true }),
+        MemberModerationService.fetchRestrictionsFromCloud(force),
+        MemberModerationService.fetchDeletedMembersFromCloud(force)
+      ]);
 
       if (data && !error && data.length > 0) {
-        const localUsers = this.getUsers();
-        const mapped: UserProfile[] = data.map(d => {
-          const existing = localUsers.find(u => u.id === d.id || u.username?.toLowerCase() === d.username?.toLowerCase());
-          const isPending = d.role === 'ministry_member' && Boolean(
-            d.role_title && d.role_title.toLowerCase().includes('pending')
-          );
-          return {
-            id: d.id,
-            name: d.name,
-            username: d.username,
-            email: d.email,
-            role: d.role as UserRole,
-            roleTitle: d.role_title || (isPending ? 'Ministry Member (Pending)' : 'Church Member'),
-            avatar: d.avatar || '/icons/church-logo.png',
-            bio: d.bio || 'Faithful member of Beholding Jesus Church.',
-            ministryIds: existing?.ministryIds || [],
-            approvalStatus: isPending ? 'pending' : 'active',
-            targetMinistryId: existing?.targetMinistryId,
-            ministryMessage: existing?.ministryMessage,
-            joinedDate: d.created_at ? d.created_at.split('T')[0] : '2026-11-04'
-          };
-        });
+        const localUsers = this.load<UserProfile[]>(KEY_USERS, INITIAL_USERS);
+        const mapped: UserProfile[] = data
+          .filter(d => !MemberModerationService.isMemberDeleted(d.id, d.username))
+          .map(d => {
+            const existing = localUsers.find(u => u.id === d.id || u.username?.toLowerCase() === d.username?.toLowerCase());
+            const isPending = d.role === 'ministry_member' && Boolean(
+              d.role_title && d.role_title.toLowerCase().includes('pending')
+            );
+            return {
+              id: d.id,
+              name: d.name,
+              username: d.username,
+              email: d.email,
+              role: d.role as UserRole,
+              roleTitle: d.role_title || (isPending ? 'Ministry Member (Pending)' : 'Church Member'),
+              avatar: d.avatar || '/icons/church-logo.png',
+              bio: d.bio || 'Faithful member of Beholding Jesus Church.',
+              ministryIds: existing?.ministryIds || [],
+              approvalStatus: isPending ? 'pending' : 'active',
+              targetMinistryId: existing?.targetMinistryId,
+              ministryMessage: existing?.ministryMessage,
+              joinedDate: d.created_at ? d.created_at.split('T')[0] : '2026-11-04'
+            };
+          });
         this.save(KEY_USERS, mapped);
         this._lastUsersFetchTime = Date.now();
         this._cachedUsers = mapped;
 
-        // If current logged-in user is among the fetched cloud users, refresh active session
+        // If current logged-in user is among the fetched cloud users, refresh active session; if deleted, sign out
         try {
           const sessRaw = localStorage.getItem('bjc_auth_session_v1');
           if (sessRaw) {
             const sess = JSON.parse(sessRaw);
+            const isDeleted = MemberModerationService.isMemberDeleted(sess.userId, sess.username);
             const freshMe = mapped.find(u => u.id === sess.userId || (sess.username && u.username?.toLowerCase() === sess.username.toLowerCase()));
-            if (freshMe) {
+            if (isDeleted || (!freshMe && sess.userId !== 'usr-owner-001')) {
+              localStorage.removeItem('bjc_auth_session_v1');
+              if (typeof window !== 'undefined') {
+                window.dispatchEvent(new Event('bjc_auth_change'));
+              }
+            } else if (freshMe) {
               sess.role = freshMe.role;
-              sess.user = freshMe;
+              sess.user = MemberModerationService.attachRestrictionsToUsers([freshMe])[0];
               localStorage.setItem('bjc_auth_session_v1', JSON.stringify(sess));
               if (typeof window !== 'undefined') {
                 window.dispatchEvent(new Event('bjc_auth_change'));
@@ -114,10 +128,11 @@ export class ChurchDataStore {
           }
         } catch {}
 
+        const enriched = MemberModerationService.attachRestrictionsToUsers(mapped);
         if (typeof window !== 'undefined') {
           window.dispatchEvent(new Event('bjc_users_change'));
         }
-        return mapped;
+        return enriched;
       }
     } catch (e) {
       console.warn('fetchUsersFromCloud error:', e);
@@ -194,9 +209,38 @@ export class ChurchDataStore {
     return updated;
   }
 
-  static async deleteUser(userId: string): Promise<boolean> {
-    const users = this.getUsers().filter(u => u.id !== userId);
+  static async deleteUser(userId: string, actorName?: string): Promise<boolean> {
+    if (!userId || userId === 'usr-owner-001') {
+      return false;
+    }
+
+    const existingList = this.load<UserProfile[]>(KEY_USERS, INITIAL_USERS);
+    const targetUser = existingList.find(u => u.id === userId);
+    const targetUsername = targetUser?.username?.toLowerCase();
+
+    if (targetUsername === 'johnmiko') {
+      return false;
+    }
+
+    const users = existingList.filter(u => u.id !== userId);
     this.save(KEY_USERS, users);
+    this._cachedUsers = this._cachedUsers.filter(u => u.id !== userId);
+
+    // Remove from AuthService credentials store
+    try {
+      const credsRaw = localStorage.getItem('bjc_auth_credentials_v1');
+      if (credsRaw) {
+        const creds = JSON.parse(credsRaw);
+        if (Array.isArray(creds)) {
+          const filtered = creds.filter(
+            (c: any) =>
+              c.userId !== userId &&
+              (!targetUsername || c.username?.toLowerCase() !== targetUsername)
+          );
+          StorageManager.safeSetItem('bjc_auth_credentials_v1', JSON.stringify(filtered));
+        }
+      }
+    } catch {}
 
     // Remove from custom credentials if present
     try {
@@ -208,10 +252,32 @@ export class ChurchDataStore {
       }
     } catch {}
 
+    // If deleted user is currently signed in on this device, clear session
+    try {
+      const sessRaw = localStorage.getItem('bjc_auth_session_v1');
+      if (sessRaw) {
+        const sess = JSON.parse(sessRaw);
+        if (
+          sess &&
+          (sess.userId === userId ||
+            (targetUsername && sess.username?.toLowerCase() === targetUsername))
+        ) {
+          localStorage.removeItem('bjc_auth_session_v1');
+          window.dispatchEvent(new Event('bjc_auth_change'));
+        }
+      }
+    } catch {}
+
+    // Record tombstone + lift any restriction
+    await MemberModerationService.markMemberDeleted(userId, targetUsername, actorName);
+
     // Delete from Supabase church_members_auth if configured
     if (supabase) {
       try {
         await supabase.from('church_members_auth').delete().eq('id', userId);
+        if (targetUsername) {
+          await supabase.from('church_members_auth').delete().eq('username', targetUsername);
+        }
       } catch (e) {
         console.warn('deleteUser cloud error:', e);
       }
@@ -219,6 +285,7 @@ export class ChurchDataStore {
 
     if (typeof window !== 'undefined') {
       window.dispatchEvent(new Event('bjc_users_change'));
+      window.dispatchEvent(new Event('storage'));
     }
 
     return true;
@@ -231,9 +298,13 @@ export class ChurchDataStore {
       if (sessRaw) {
         const sess = JSON.parse(sessRaw);
         if (sess && sess.userId && new Date(sess.expiresAt).getTime() > Date.now()) {
-          // 1. If full user profile was stored directly in session, use it immediately
+          if (MemberModerationService.isMemberDeleted(sess.userId, sess.username)) {
+            localStorage.removeItem('bjc_auth_session_v1');
+            return null;
+          }
+          // 1. If full user profile was stored directly in session, use it immediately with live restriction attached
           if (sess.user && (sess.user.id === sess.userId || (sess.username && sess.user.username?.toLowerCase() === sess.username.toLowerCase()))) {
-            return sess.user;
+            return MemberModerationService.attachRestrictionsToUsers([sess.user])[0] || sess.user;
           }
           const users = this.getUsers();
           const found = users.find(u => u.id === sess.userId || (sess.username && u.username?.toLowerCase() === sess.username.toLowerCase()));
@@ -651,7 +722,7 @@ export class ChurchDataStore {
     try {
       const { data, error } = await supabase
         .from('church_prayer_requests')
-        .select('id, title, description, category, user_id, author_name, status, target_ministry_id, is_answered, testimony_text, created_at')
+        .select('id, title, description, category, user_id, author_name, target_ministry_id, is_answered, testimony_text, created_at')
         .eq('category', 'sys_ministry_join_request')
         .order('created_at', { ascending: false })
         .limit(50);
@@ -779,12 +850,27 @@ export class ChurchDataStore {
 
       if (!supabase) return this.getCurrentUser();
 
-      // 1. Fetch fresh user row from church_members_auth
-      const { data: cloudMember } = await supabase
-        .from('church_members_auth')
-        .select('id, name, username, email, role, role_title, avatar, bio, created_at')
-        .eq('id', sess.userId)
-        .maybeSingle();
+      // 1. Fetch fresh user row from church_members_auth + restrictions + deleted tombstones
+      const [{ data: cloudMember, error: memberErr }] = await Promise.all([
+        supabase
+          .from('church_members_auth')
+          .select('id, name, username, email, role, role_title, avatar, bio, created_at')
+          .eq('id', sess.userId)
+          .maybeSingle(),
+        MemberModerationService.fetchRestrictionsFromCloud(true),
+        MemberModerationService.fetchDeletedMembersFromCloud(true)
+      ]);
+
+      if (
+        MemberModerationService.isMemberDeleted(sess.userId, sess.username) ||
+        (!memberErr && !cloudMember && sess.userId !== 'usr-owner-001' && sess.username?.toLowerCase() !== 'johnmiko')
+      ) {
+        localStorage.removeItem('bjc_auth_session_v1');
+        if (typeof window !== 'undefined') {
+          window.dispatchEvent(new Event('bjc_auth_change'));
+        }
+        return null;
+      }
 
       // 2. Fetch any approved ministry join requests for this user
       const { data: approvedReqs } = await supabase
@@ -1626,7 +1712,7 @@ export class ChurchDataStore {
       const { data, error } = await supabase
         .from('church_prayer_requests')
         .select('id, user_id, author_name, is_anonymous, category, title, description, visibility, target_ministry_id, praying_count, praying_user_ids, is_answered, testimony_text, created_at')
-        .not('category', 'in', '("sys_ministry_join_request","sys_account_recovery","sys_admin_access_request","sys_admin_audit_log")')
+        .not('category', 'in', '("sys_ministry_join_request","sys_account_recovery","sys_admin_access_request","sys_admin_audit_log","sys_member_restriction","sys_deleted_member")')
         .order('created_at', { ascending: false })
         .limit(50);
 
@@ -1670,6 +1756,11 @@ export class ChurchDataStore {
   }): PrayerRequest {
     const list = this.load<PrayerRequest[]>(KEY_PRAYERS, INITIAL_PRAYER_REQUESTS);
     const user = this.getCurrentUser() || this.getRequiredCurrentUser();
+
+    const restriction = MemberModerationService.getActiveRestriction(user.id, 'post', user.username);
+    if (restriction) {
+      throw new Error(MemberModerationService.formatRestrictionMessage(restriction, 'prayer'));
+    }
 
     const newPrayer: PrayerRequest = {
       id: `pray-${Date.now()}`,
@@ -2026,6 +2117,12 @@ export class ChurchDataStore {
     content: string;
     reactions?: any[];
   }): Promise<boolean> {
+    const restriction = MemberModerationService.getActiveRestriction(params.senderId, 'message');
+    if (restriction) {
+      console.warn('Blocked chat message from restricted user:', params.senderId);
+      return false;
+    }
+
     // 1. Always save to local persistent message store so it NEVER disappears
     try {
       const all = this.load<Record<string, any>>(KEY_CHAT_MESSAGES, {});
@@ -2155,6 +2252,10 @@ export class ChurchDataStore {
 
   static sendMessage(roomId: string, content: string, replyTo?: { id: string; text: string; sender: string }): ChatMessage {
     const user = this.getCurrentUser() || this.getRequiredCurrentUser();
+    const restriction = MemberModerationService.getActiveRestriction(user.id, 'message', user.username);
+    if (restriction) {
+      throw new Error(MemberModerationService.formatRestrictionMessage(restriction, 'message'));
+    }
     const all = this.load<Record<string, ChatMessage[]>>(KEY_CHAT_MESSAGES, {});
     if (!all[roomId]) all[roomId] = [];
 

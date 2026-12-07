@@ -18,6 +18,7 @@ import { ChurchDataStore } from './services/churchDataStore';
 import { AuthService } from './services/authService';
 import { PresenceService } from './services/presenceService';
 import { PushNotificationService } from './services/pushNotificationService';
+import { MemberModerationService } from './services/memberModerationService';
 import { UserProfile } from './types';
 
 const MAIN_SWIPE_SECTIONS = ['feed', 'fellowship', 'messages', 'bible', 'stories', 'ministries', 'profile'];
@@ -53,16 +54,27 @@ export function App() {
     ChurchDataStore.fetchUsersFromCloud();
     ChurchDataStore.syncCurrentUserFromCloud();
     ChurchDataStore.fetchJoinRequestsFromCloud(true);
+    MemberModerationService.fetchRestrictionsFromCloud(true);
+    MemberModerationService.fetchDeletedMembersFromCloud(true);
 
     const handleAuthChange = () => {
       const u = ChurchDataStore.getCurrentUser();
       setCurrentUser(u);
     };
 
+    const unsubRestrictions = MemberModerationService.subscribeToRestrictions(() => {
+      handleAuthChange();
+    });
+
     window.addEventListener('bjc_auth_change', handleAuthChange);
+    window.addEventListener('bjc_member_restrictions_change', handleAuthChange);
+    window.addEventListener('bjc_users_change', handleAuthChange);
     window.addEventListener('storage', handleAuthChange);
     return () => {
+      unsubRestrictions();
       window.removeEventListener('bjc_auth_change', handleAuthChange);
+      window.removeEventListener('bjc_member_restrictions_change', handleAuthChange);
+      window.removeEventListener('bjc_users_change', handleAuthChange);
       window.removeEventListener('storage', handleAuthChange);
     };
   }, []);
