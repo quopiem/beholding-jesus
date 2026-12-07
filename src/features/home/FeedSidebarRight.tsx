@@ -53,6 +53,7 @@ export const FeedSidebarRight: React.FC<FeedSidebarRightProps> = ({
   const [isSearchingContacts, setIsSearchingContacts] = useState(false);
   const [contactSearch, setContactSearch] = useState('');
   const [openingDmUserId, setOpeningDmUserId] = useState<string | null>(null);
+  const [failedAvatars, setFailedAvatars] = useState<Record<string, boolean>>({});
 
   useEffect(() => {
     let mounted = true;
@@ -168,10 +169,10 @@ export const FeedSidebarRight: React.FC<FeedSidebarRightProps> = ({
     <aside className="space-y-4 sticky top-4">
       {/* Admin Moderation Shortcut if applicable */}
       {isAdmin && onOpenModeration && (
-        <div className="bg-white dark:bg-[#16181F] rounded-2xl border border-stone-200 dark:border-white/[0.08] shadow-sm dark:shadow-lg dark:shadow-black/30 p-3.5 transition-colors">
+        <div className="bg-white dark:bg-[#13161E] rounded-3xl border border-stone-200/80 dark:border-white/[0.08] shadow-[0_2px_12px_rgba(15,23,42,0.03)] dark:shadow-[0_12px_32px_rgba(0,0,0,0.4)] p-4 transition-colors">
           <div className="flex items-center justify-between gap-3">
             <div className="flex items-center gap-2.5 min-w-0">
-              <div className="w-9 h-9 rounded-xl bg-amber-500/15 border border-amber-500/25 flex items-center justify-center shrink-0">
+              <div className="w-9 h-9 rounded-2xl bg-amber-500/15 border border-amber-500/25 flex items-center justify-center shrink-0">
                 <ShieldAlert className="w-4 h-4 text-[#B8860B] dark:text-[#DDA74F]" />
               </div>
               <div className="min-w-0">
@@ -186,7 +187,7 @@ export const FeedSidebarRight: React.FC<FeedSidebarRightProps> = ({
             <button
               type="button"
               onClick={onOpenModeration}
-              className="px-3 py-1.5 rounded-lg bg-[#2563EB] hover:bg-[#1D4ED8] text-white text-[11.5px] font-semibold transition-colors shrink-0 cursor-pointer"
+              className="px-3.5 py-1.5 rounded-full bg-slate-900 hover:bg-slate-800 dark:bg-white dark:hover:bg-stone-200 text-white dark:text-slate-950 text-[11.5px] font-semibold transition-colors shrink-0 cursor-pointer"
             >
               Review
             </button>
@@ -195,7 +196,7 @@ export const FeedSidebarRight: React.FC<FeedSidebarRightProps> = ({
       )}
 
       {/* Upcoming Events Card */}
-      <div className="bg-white dark:bg-[#16181F] rounded-2xl border border-stone-200 dark:border-white/[0.08] shadow-sm dark:shadow-lg dark:shadow-black/30 p-4 transition-colors">
+      <div className="bg-white dark:bg-[#13161E] rounded-3xl border border-stone-200/80 dark:border-white/[0.08] shadow-[0_2px_12px_rgba(15,23,42,0.03)] dark:shadow-[0_12px_32px_rgba(0,0,0,0.4)] p-4 transition-colors">
         <div className="flex items-center justify-between mb-3.5">
           <h3 className="text-[14.5px] font-bold text-slate-900 dark:text-slate-100 flex items-center gap-2">
             <Calendar className="w-4 h-4 text-[#B8860B] dark:text-[#DDA74F]" />
@@ -264,11 +265,11 @@ export const FeedSidebarRight: React.FC<FeedSidebarRightProps> = ({
       </div>
 
       {/* Contacts / Church Family Card */}
-      <div className="bg-white dark:bg-[#16181F] rounded-2xl border border-stone-200 dark:border-white/[0.08] shadow-sm dark:shadow-lg dark:shadow-black/30 p-4 transition-colors">
+      <div className="bg-white dark:bg-[#13161E] rounded-3xl border border-stone-200/80 dark:border-white/[0.08] shadow-[0_2px_12px_rgba(15,23,42,0.03)] dark:shadow-[0_12px_32px_rgba(0,0,0,0.4)] p-4 transition-colors">
         <div className="flex items-center justify-between gap-2 mb-3">
-          <h3 className="text-[14.5px] font-bold text-slate-900 dark:text-slate-100 flex items-center gap-2">
-            <Users className="w-4 h-4 text-[#2563EB] dark:text-[#3B82F6]" />
-            Contacts
+          <h3 className="text-[14px] font-bold text-slate-900 dark:text-slate-100 flex items-center gap-2">
+            <Users className="w-4 h-4 text-[#DDA74F]" />
+            Church Family
           </h3>
           <button
             type="button"
@@ -318,27 +319,40 @@ export const FeedSidebarRight: React.FC<FeedSidebarRightProps> = ({
                   className="w-full flex items-center gap-2.5 px-2 py-2 rounded-xl hover:bg-stone-100 dark:hover:bg-white/[0.06] transition-colors text-left group disabled:opacity-60 cursor-pointer"
                 >
                   <div className="relative shrink-0">
-                    {member.avatar ? (
-                      <img
-                        src={member.avatar}
-                        alt={member.name}
-                        onError={(e) => {
-                          const img = e.currentTarget;
-                          if (img.src !== window.location.origin + '/icons/church-logo.png') {
-                            img.src = '/icons/church-logo.png';
-                          }
-                        }}
-                        className="w-8 h-8 rounded-full object-cover border border-stone-200 dark:border-white/10"
-                      />
-                    ) : (
-                      <div className="w-8 h-8 rounded-full bg-stone-200 dark:bg-[#202430] border border-stone-300 dark:border-white/10 flex items-center justify-center text-slate-700 dark:text-slate-300 text-xs font-bold">
-                        {member.name.charAt(0).toUpperCase() || <UserIcon className="w-3.5 h-3.5" />}
+                    <div className={`w-9 h-9 rounded-full p-[1.5px] ${
+                      isOnline
+                        ? 'bg-gradient-to-tr from-[#F59E0B] via-[#EC4899] to-[#6366F1]'
+                        : 'bg-stone-200 dark:bg-white/10'
+                    }`}>
+                      <div className="w-full h-full rounded-full p-[1.5px] bg-white dark:bg-[#13161E]">
+                        {member.avatar && !failedAvatars[member.id] ? (
+                          <img
+                            src={member.avatar}
+                            alt={member.name}
+                            onError={() =>
+                              setFailedAvatars((prev) =>
+                                prev[member.id] ? prev : { ...prev, [member.id]: true }
+                              )
+                            }
+                            className="w-full h-full rounded-full object-cover"
+                          />
+                        ) : (
+                          <div className="w-full h-full rounded-full bg-gradient-to-br from-[#1E293B] to-[#312E81] text-[#F4C978] flex items-center justify-center text-[11px] font-bold">
+                            {member.name
+                              .trim()
+                              .split(/\s+/)
+                              .slice(0, 2)
+                              .map((p) => p[0])
+                              .join('')
+                              .toUpperCase() || <UserIcon className="w-3.5 h-3.5" />}
+                          </div>
+                        )}
                       </div>
-                    )}
+                    </div>
                     {isOnline && (
                       <span
                         title="Online"
-                        className="absolute -bottom-0.5 -right-0.5 w-2.5 h-2.5 rounded-full bg-emerald-500 ring-2 ring-white dark:ring-[#16181F]"
+                        className="absolute bottom-0 right-0 w-2.5 h-2.5 rounded-full bg-emerald-500 ring-2 ring-white dark:ring-[#13161E]"
                       />
                     )}
                   </div>

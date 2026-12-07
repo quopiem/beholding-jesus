@@ -343,7 +343,7 @@ export function App() {
         {renderContent()}
       </AppLayout>
 
-      {/* Floating BJC AI Assistant Button & Widget (Movable across entire screen; accessible throughout authenticated app including Bible, hidden only when inside active 1-on-1 or group chat) */}
+      {/* Floating BJC AI Assistant Button & Widget (Movable across entire screen; hidden in active chat and desktop Fellowship split-pane) */}
       {currentTab !== 'bjc-ai' && !isInsideChat && (
         <BjcAiFloatingButton 
           onOpenFullView={() => setCurrentTab('bjc-ai')} 

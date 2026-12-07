@@ -1,5 +1,5 @@
 import React, { useState, useRef, useEffect } from 'react';
-import { ThumbsUp } from 'lucide-react';
+import { Heart } from 'lucide-react';
 import { FEED_REACTION_ORDER, FEED_REACTIONS, FeedReactionType } from '../../types';
 
 interface ReactionPickerButtonProps {
@@ -253,8 +253,8 @@ export const ReactionPickerButton: React.FC<ReactionPickerButtonProps> = ({
             </>
           ) : (
             <>
-              <ThumbsUp className="w-3.5 h-3.5 sm:w-4 sm:h-4 shrink-0" />
-              <span>Like</span>
+              <Heart className="w-4 h-4 shrink-0 stroke-[2]" />
+              <span className="hidden min-[380px]:inline">Like</span>
             </>
           )}
         </button>

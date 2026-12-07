@@ -172,30 +172,46 @@ export const FeedPostCard: React.FC<FeedPostCardProps> = ({
 
   return (
     <article 
-      className={`w-full bg-white dark:bg-[#16181F] text-slate-900 dark:text-stone-100 border-y sm:border border-stone-200/90 dark:border-white/10 rounded-none sm:rounded-3xl shadow-xs sm:shadow-sm dark:sm:shadow-[0_8px_28px_rgba(0,0,0,0.4)] hover:sm:border-stone-300 dark:hover:sm:border-white/15 transition-all duration-200 ${
+      className={`w-full overflow-hidden bg-white dark:bg-[#13161E] text-slate-900 dark:text-stone-100 border-y sm:border border-stone-200/80 dark:border-white/[0.08] rounded-none sm:rounded-3xl shadow-[0_2px_12px_rgba(15,23,42,0.03)] dark:shadow-[0_12px_32px_rgba(0,0,0,0.4)] hover:sm:border-stone-300 dark:hover:sm:border-white/[0.15] transition-all duration-200 ${
         post.isHidden
           ? 'opacity-60 border-rose-400/50 dark:border-rose-500/30'
           : isAnnouncement
-          ? 'border-l-4 border-l-[#C5A46D] dark:border-l-[#DDA74F] bg-gradient-to-br from-[#DDA74F]/[0.06] via-white to-white dark:from-[#DDA74F]/[0.05] dark:via-[#16181F] dark:to-[#16181F]'
-          : isPrayerRequest && post.isAnswered
-          ? 'border-l-4 border-l-amber-400'
-          : isPrayerRequest
-          ? 'border-l-4 border-l-rose-500'
+          ? 'bg-gradient-to-br from-[#DDA74F]/[0.05] via-white to-white dark:from-[#DDA74F]/[0.05] dark:via-[#13161E] dark:to-[#13161E]'
           : ''
       }`}
     >
+      {/* Subtle Top Luminous Hairline Accent for Announcements & Prayer Requests */}
+      {isAnnouncement && (
+        <div className="h-[3px] w-full bg-gradient-to-r from-[#DDA74F] via-[#F4C978] to-[#C5A46D]" />
+      )}
+      {!isAnnouncement && isPrayerRequest && (
+        <div
+          className={`h-[3px] w-full bg-gradient-to-r ${
+            post.isAnswered
+              ? 'from-amber-400 via-yellow-300 to-[#DDA74F]'
+              : 'from-rose-500 via-pink-500 to-amber-400'
+          }`}
+        />
+      )}
+
       {/* 1. Post Header */}
       <div className="px-3.5 py-3 sm:px-4 sm:py-3.5 flex items-start justify-between gap-2.5">
         <div className="flex items-center gap-2.5 min-w-0">
           <div className="relative shrink-0">
-            <div className={`w-10 h-10 rounded-full p-0.5 overflow-hidden ${
-              isAnnouncement ? 'bg-gradient-to-tr from-[#DDA74F] to-amber-200' : 'bg-stone-200 dark:bg-white/15'
+            <div className={`w-10 h-10 rounded-full p-[2px] overflow-hidden ${
+              isAnnouncement
+                ? 'bg-gradient-to-tr from-[#DDA74F] via-amber-300 to-[#F59E0B]'
+                : isPrayerRequest
+                ? 'bg-gradient-to-tr from-rose-500 via-pink-500 to-amber-400'
+                : 'bg-gradient-to-tr from-[#F59E0B]/80 via-[#EC4899]/70 to-[#6366F1]/80'
             }`}>
-              <img
-                src={post.authorAvatar || '/icons/church-logo.png'}
-                alt={post.authorName}
-                className="w-full h-full rounded-full object-cover bg-stone-100 dark:bg-stone-900"
-              />
+              <div className="w-full h-full rounded-full p-[1.5px] bg-white dark:bg-[#13161E]">
+                <img
+                  src={post.authorAvatar || '/icons/church-logo.png'}
+                  alt={post.authorName}
+                  className="w-full h-full rounded-full object-cover bg-stone-100 dark:bg-stone-900"
+                />
+              </div>
             </div>
           </div>
 
@@ -587,18 +603,18 @@ export const FeedPostCard: React.FC<FeedPostCardProps> = ({
         </div>
       )}
 
-      {/* 4. Image Gallery (Facebook-Style Edge-to-Edge) */}
+      {/* 4. Image Gallery (Instagram-Caliber Framing) */}
       {post.imageUrls && post.imageUrls.length > 0 && (
-        <div className="w-full mb-1 bg-black/50 overflow-hidden">
+        <div className="w-full mb-1.5 bg-stone-100 dark:bg-[#0B0D12] overflow-hidden border-y border-stone-200/70 dark:border-white/[0.06]">
           {post.imageUrls.length === 1 ? (
             <div 
               onClick={() => onOpenImageLightbox(post.imageUrls[0])}
-              className="relative w-full bg-[#0D0F14] overflow-hidden cursor-pointer group flex items-center justify-center"
+              className="relative w-full bg-stone-100 dark:bg-[#0B0D12] overflow-hidden cursor-pointer group flex items-center justify-center"
             >
               <img
                 src={post.imageUrls[0]}
                 alt="Post attachment"
-                className="w-full h-auto object-contain block"
+                className="w-full max-h-[600px] h-auto object-contain block"
                 loading="lazy"
               />
               <button
@@ -607,7 +623,7 @@ export const FeedPostCard: React.FC<FeedPostCardProps> = ({
                   e.stopPropagation();
                   handleDownloadImage(post.imageUrls[0]);
                 }}
-                className="absolute bottom-2.5 right-2.5 px-2.5 py-1.5 rounded-full bg-black/70 hover:bg-[#DDA74F] text-white hover:text-slate-950 text-[11px] font-semibold flex items-center gap-1.5 border border-white/15 backdrop-blur-md shadow-md opacity-90 sm:opacity-0 sm:group-hover:opacity-100 transition cursor-pointer"
+                className="absolute bottom-3 right-3 px-3 py-1.5 rounded-full bg-black/70 hover:bg-[#DDA74F] text-white hover:text-slate-950 text-[11px] font-semibold flex items-center gap-1.5 border border-white/15 backdrop-blur-md shadow-md opacity-90 sm:opacity-0 sm:group-hover:opacity-100 transition cursor-pointer"
                 title="Save Photo"
               >
                 <Download className="w-3.5 h-3.5" />
@@ -615,38 +631,38 @@ export const FeedPostCard: React.FC<FeedPostCardProps> = ({
               </button>
             </div>
           ) : post.imageUrls.length === 2 ? (
-            <div className="grid grid-cols-2 gap-0.5 w-full bg-black/60">
+            <div className="grid grid-cols-2 gap-[2px] w-full bg-stone-200 dark:bg-white/10">
               {post.imageUrls.map((url, idx) => (
                 <div 
                   key={idx} 
                   onClick={() => onOpenImageLightbox(url)}
-                  className="relative aspect-square overflow-hidden cursor-pointer group bg-black/40"
+                  className="relative aspect-[4/5] overflow-hidden cursor-pointer group bg-stone-100 dark:bg-[#0B0D12]"
                 >
-                  <img src={url} alt={`Attachment ${idx + 1}`} className="w-full h-full object-cover group-hover:scale-102 transition-transform duration-200" />
+                  <img src={url} alt={`Attachment ${idx + 1}`} className="w-full h-full object-cover group-hover:scale-103 transition-transform duration-300" />
                 </div>
               ))}
             </div>
           ) : (
-            <div className="grid grid-cols-2 gap-0.5 w-full bg-black/60">
+            <div className="grid grid-cols-2 gap-[2px] w-full bg-stone-200 dark:bg-white/10">
               <div 
                 onClick={() => onOpenImageLightbox(post.imageUrls[0])}
-                className="relative aspect-square overflow-hidden cursor-pointer group col-span-1 row-span-2 bg-black/40"
+                className="relative aspect-square overflow-hidden cursor-pointer group col-span-1 row-span-2 bg-stone-100 dark:bg-[#0B0D12]"
               >
-                <img src={post.imageUrls[0]} alt="Attachment 1" className="w-full h-full object-cover group-hover:scale-102 transition-transform duration-200" />
+                <img src={post.imageUrls[0]} alt="Attachment 1" className="w-full h-full object-cover group-hover:scale-103 transition-transform duration-300" />
               </div>
               <div 
                 onClick={() => onOpenImageLightbox(post.imageUrls[1])}
-                className="relative aspect-square overflow-hidden cursor-pointer group bg-black/40"
+                className="relative aspect-square overflow-hidden cursor-pointer group bg-stone-100 dark:bg-[#0B0D12]"
               >
-                <img src={post.imageUrls[1]} alt="Attachment 2" className="w-full h-full object-cover group-hover:scale-102 transition-transform duration-200" />
+                <img src={post.imageUrls[1]} alt="Attachment 2" className="w-full h-full object-cover group-hover:scale-103 transition-transform duration-300" />
               </div>
               <div 
                 onClick={() => onOpenImageLightbox(post.imageUrls[2])}
-                className="relative aspect-square overflow-hidden cursor-pointer group bg-black/40"
+                className="relative aspect-square overflow-hidden cursor-pointer group bg-stone-100 dark:bg-[#0B0D12]"
               >
-                <img src={post.imageUrls[2]} alt="Attachment 3" className="w-full h-full object-cover group-hover:scale-102 transition-transform duration-200" />
+                <img src={post.imageUrls[2]} alt="Attachment 3" className="w-full h-full object-cover group-hover:scale-103 transition-transform duration-300" />
                 {post.imageUrls.length > 3 && (
-                  <div className="absolute inset-0 bg-black/65 text-white font-bold text-lg flex items-center justify-center backdrop-blur-xs">
+                  <div className="absolute inset-0 bg-black/60 text-white font-bold text-lg flex items-center justify-center backdrop-blur-xs">
                     +{post.imageUrls.length - 3} more
                   </div>
                 )}
@@ -671,7 +687,7 @@ export const FeedPostCard: React.FC<FeedPostCardProps> = ({
               {activeReactionBadges.map(type => (
                 <span
                   key={type}
-                  className="inline-flex items-center justify-center w-5 h-5 rounded-full bg-stone-100 dark:bg-[#242731] ring-2 ring-white dark:ring-[#16181F] text-xs leading-none"
+                  className="inline-flex items-center justify-center w-5 h-5 rounded-full bg-stone-100 dark:bg-[#242731] ring-2 ring-white dark:ring-[#13161E] text-xs leading-none"
                 >
                   {FEED_REACTIONS[type].emoji}
                 </span>
@@ -690,62 +706,65 @@ export const FeedPostCard: React.FC<FeedPostCardProps> = ({
         </button>
       </div>
 
-      {/* 6. 5 Modern Post Action Buttons: Like, Comment, Share, Send, Save */}
-      <div className="px-1.5 sm:px-2.5 py-1.5 border-t border-stone-200/80 dark:border-white/8 grid grid-cols-5 gap-0.5 sm:gap-1 relative">
-        {/* 1. Like / React (Hover on desktop, Long-press on mobile) */}
-        <ReactionPickerButton
-          activeReaction={post.userReaction}
-          onReact={(rType) => onReact(post.id, rType)}
-          align="left"
-        />
+      {/* 6. Instagram-Inspired Action Row: Left Engagement + Right Bookmark */}
+      <div className="px-2.5 sm:px-3.5 py-1.5 border-t border-stone-200/70 dark:border-white/[0.06] flex items-center justify-between gap-1 relative">
+        <div className="flex items-center gap-0.5 sm:gap-1.5 min-w-0">
+          {/* 1. Like / React (Hover on desktop, Long-press on mobile) */}
+          <ReactionPickerButton
+            activeReaction={post.userReaction}
+            onReact={(rType) => onReact(post.id, rType)}
+            align="left"
+            className="!w-auto"
+          />
 
-        {/* 2. Comment -> Opens Facebook-Style Comment Popup */}
-        <button
-          type="button"
-          onClick={() => onOpenCommentsModal(post)}
-          className="w-full min-h-[38px] py-2 px-0.5 sm:px-2 rounded-xl text-[10.5px] sm:text-[13px] font-semibold text-slate-600 dark:text-stone-300 hover:bg-stone-100 dark:hover:bg-white/8 hover:text-slate-950 dark:hover:text-white flex items-center justify-center gap-1 sm:gap-1.5 transition cursor-pointer active:scale-95 touch-manipulation"
-          title="Comment on this post"
-        >
-          <MessageCircle className="w-3.5 h-3.5 sm:w-4 sm:h-4 shrink-0" />
-          <span className="truncate">Comment</span>
-        </button>
+          {/* 2. Comment -> Opens Comment Popup */}
+          <button
+            type="button"
+            onClick={() => onOpenCommentsModal(post)}
+            className="min-h-[38px] py-2 px-2 sm:px-3 rounded-xl text-xs sm:text-[13px] font-semibold text-slate-600 dark:text-stone-300 hover:bg-stone-100 dark:hover:bg-white/[0.07] hover:text-slate-950 dark:hover:text-white flex items-center justify-center gap-1.5 transition cursor-pointer active:scale-95 touch-manipulation"
+            title="Comment on this post"
+          >
+            <MessageCircle className="w-4 h-4 shrink-0" />
+            <span className="hidden min-[380px]:inline">Comment</span>
+          </button>
 
-        {/* 3. Share -> Opens Share Post Popup */}
-        <button
-          type="button"
-          onClick={() => onOpenShareModal(post, 'menu')}
-          className="w-full min-h-[38px] py-2 px-0.5 sm:px-2 rounded-xl text-[10.5px] sm:text-[13px] font-semibold text-slate-600 dark:text-stone-300 hover:bg-stone-100 dark:hover:bg-white/8 hover:text-slate-950 dark:hover:text-white flex items-center justify-center gap-1 sm:gap-1.5 transition cursor-pointer active:scale-95 touch-manipulation"
-          title="Share post"
-        >
-          <Share2 className="w-3.5 h-3.5 sm:w-4 sm:h-4 shrink-0" />
-          <span className="truncate">Share</span>
-        </button>
+          {/* 3. Send -> Direct Send to Fellowship Conversation */}
+          <button
+            type="button"
+            onClick={() => onOpenShareModal(post, 'conversation')}
+            className="min-h-[38px] py-2 px-2 sm:px-3 rounded-xl text-xs sm:text-[13px] font-semibold text-slate-600 dark:text-stone-300 hover:bg-stone-100 dark:hover:bg-white/[0.07] hover:text-slate-950 dark:hover:text-white flex items-center justify-center gap-1.5 transition cursor-pointer active:scale-95 touch-manipulation"
+            title="Send to a Fellowship conversation"
+          >
+            <Send className="w-4 h-4 shrink-0" />
+            <span className="hidden sm:inline">Send</span>
+          </button>
 
-        {/* 4. Send -> Direct Send to Fellowship Conversation */}
-        <button
-          type="button"
-          onClick={() => onOpenShareModal(post, 'conversation')}
-          className="w-full min-h-[38px] py-2 px-0.5 sm:px-2 rounded-xl text-[10.5px] sm:text-[13px] font-semibold text-slate-600 dark:text-stone-300 hover:bg-stone-100 dark:hover:bg-white/8 hover:text-slate-950 dark:hover:text-white flex items-center justify-center gap-1 sm:gap-1.5 transition cursor-pointer active:scale-95 touch-manipulation"
-          title="Send to a Fellowship conversation"
-        >
-          <Send className="w-3.5 h-3.5 sm:w-4 sm:h-4 shrink-0" />
-          <span className="truncate">Send</span>
-        </button>
+          {/* 4. Share -> Opens Share Post Popup */}
+          <button
+            type="button"
+            onClick={() => onOpenShareModal(post, 'menu')}
+            className="min-h-[38px] py-2 px-2 sm:px-3 rounded-xl text-xs sm:text-[13px] font-semibold text-slate-600 dark:text-stone-300 hover:bg-stone-100 dark:hover:bg-white/[0.07] hover:text-slate-950 dark:hover:text-white flex items-center justify-center gap-1.5 transition cursor-pointer active:scale-95 touch-manipulation"
+            title="Share post"
+          >
+            <Share2 className="w-4 h-4 shrink-0" />
+            <span className="hidden sm:inline">Share</span>
+          </button>
+        </div>
 
-        {/* 5. Save -> Toggle Saved Post Bookmark */}
+        {/* 5. Save -> Right-Anchored Bookmark */}
         <button
           type="button"
           onClick={() => onToggleSave(post.id)}
-          className={`w-full min-h-[38px] py-2 px-0.5 sm:px-2 rounded-xl text-[10.5px] sm:text-[13px] font-semibold flex items-center justify-center gap-1 sm:gap-1.5 transition cursor-pointer active:scale-95 touch-manipulation ${
+          className={`min-h-[38px] py-2 px-2.5 sm:px-3 rounded-xl text-xs sm:text-[13px] font-semibold flex items-center justify-center gap-1.5 transition cursor-pointer active:scale-95 touch-manipulation shrink-0 ${
             post.isSaved
               ? 'text-[#99793D] dark:text-[#DDA74F] bg-[#DDA74F]/15 border border-[#DDA74F]/35 font-bold'
-              : 'text-slate-600 dark:text-stone-300 hover:bg-stone-100 dark:hover:bg-white/8 hover:text-slate-950 dark:hover:text-white border border-transparent'
+              : 'text-slate-600 dark:text-stone-300 hover:bg-stone-100 dark:hover:bg-white/[0.07] hover:text-slate-950 dark:hover:text-white border border-transparent'
           }`}
           title={post.isSaved ? 'Saved to your posts' : 'Save post'}
           aria-pressed={Boolean(post.isSaved)}
         >
-          <Bookmark className={`w-3.5 h-3.5 sm:w-4 sm:h-4 shrink-0 ${post.isSaved ? 'fill-current' : ''}`} />
-          <span className="truncate">{post.isSaved ? 'Saved' : 'Save'}</span>
+          <Bookmark className={`w-4 h-4 shrink-0 ${post.isSaved ? 'fill-current' : ''}`} />
+          <span className="hidden xs:inline">{post.isSaved ? 'Saved' : 'Save'}</span>
         </button>
       </div>
 

@@ -230,8 +230,8 @@ export const CreatePostComposer: React.FC<CreatePostComposerProps> = ({
   return (
     <div className={
       isOpenAsModal
-        ? "w-full max-w-xl bg-white dark:bg-[#181A22] text-slate-900 dark:text-stone-100 rounded-t-3xl sm:rounded-3xl shadow-2xl border border-stone-200 dark:border-white/12 flex flex-col max-h-[92dvh] overflow-hidden"
-        : "rounded-none sm:rounded-3xl bg-white dark:bg-[#16181F] text-slate-900 dark:text-stone-100 border-y sm:border border-stone-200/90 dark:border-white/10 shadow-xs sm:shadow-sm dark:sm:shadow-[0_8px_30px_rgba(0,0,0,0.4)] p-3.5 sm:p-4 transition-colors"
+        ? "w-full max-w-xl bg-white dark:bg-[#161922] text-slate-900 dark:text-stone-100 rounded-t-3xl sm:rounded-3xl shadow-2xl border border-stone-200 dark:border-white/12 flex flex-col max-h-[92dvh] overflow-hidden"
+        : "rounded-none sm:rounded-3xl bg-white dark:bg-[#13161E] text-slate-900 dark:text-stone-100 border-y sm:border border-stone-200/80 dark:border-white/[0.08] shadow-[0_2px_12px_rgba(15,23,42,0.03)] dark:shadow-[0_12px_32px_rgba(0,0,0,0.4)] p-3.5 sm:p-4 transition-colors"
     }>
       <input
         ref={fileInputRef}
@@ -275,35 +275,37 @@ export const CreatePostComposer: React.FC<CreatePostComposerProps> = ({
       ) : !isExpanded ? (
         <div className="space-y-3">
           <div className="flex items-center gap-3">
-            <div className="w-10 h-10 sm:w-11 sm:h-11 rounded-full p-0.5 bg-gradient-to-tr from-[#DDA74F] to-amber-200 shrink-0 shadow-xs">
-              <img 
-                src={currentUser.avatar || '/icons/church-logo.png'} 
-                alt={currentUser.name} 
-                className="w-full h-full rounded-full object-cover bg-stone-100 dark:bg-stone-900"
-              />
+            <div className="w-10 h-10 sm:w-11 sm:h-11 rounded-full p-[2px] bg-gradient-to-tr from-[#F59E0B] via-[#EC4899] to-[#6366F1] shrink-0 shadow-xs">
+              <div className="w-full h-full rounded-full p-[1.5px] bg-white dark:bg-[#13161E]">
+                <img 
+                  src={currentUser.avatar || '/icons/church-logo.png'} 
+                  alt={currentUser.name} 
+                  className="w-full h-full rounded-full object-cover bg-stone-100 dark:bg-stone-900"
+                />
+              </div>
             </div>
 
             <button
               type="button"
               onClick={() => setIsExpanded(true)}
-              className="flex-1 bg-stone-100 hover:bg-stone-200/80 dark:bg-[#22252F] dark:hover:bg-[#292D3A] text-left px-4 py-2.5 sm:py-3 rounded-full text-xs sm:text-sm text-slate-500 dark:text-stone-400 border border-stone-200/80 dark:border-white/8 hover:border-stone-300 dark:hover:border-white/15 transition cursor-pointer truncate"
+              className="flex-1 bg-stone-100/80 hover:bg-stone-200/70 dark:bg-[#1B1F2A] dark:hover:bg-[#232836] text-left px-4 py-2.5 sm:py-3 rounded-full text-xs sm:text-sm text-slate-500 dark:text-stone-400 border border-stone-200/70 dark:border-white/[0.06] hover:border-stone-300 dark:hover:border-white/15 transition cursor-pointer truncate"
             >
-              Share something with your church family, {firstName}...
+              Share a testimony, verse, or moment, {firstName}...
             </button>
           </div>
 
-          {/* Quick Action Bar matching Reference Mockup */}
-          <div className="flex items-center justify-between pt-2.5 border-t border-stone-200/80 dark:border-white/8 gap-1.5">
-            <div className="flex items-center gap-1 sm:gap-2 overflow-x-auto no-scrollbar">
+          {/* Quick Action Pills */}
+          <div className="flex items-center justify-between pt-2.5 border-t border-stone-200/70 dark:border-white/[0.06] gap-1.5">
+            <div className="flex items-center gap-1.5 sm:gap-2 overflow-x-auto no-scrollbar">
               <button
                 type="button"
                 onClick={() => {
                   setIsExpanded(true);
                   fileInputRef.current?.click();
                 }}
-                className="px-2.5 sm:px-3 py-1.5 rounded-xl hover:bg-stone-100 dark:hover:bg-white/8 text-slate-700 dark:text-stone-300 hover:text-slate-950 dark:hover:text-white text-xs font-semibold flex items-center gap-1.5 transition cursor-pointer shrink-0 active:scale-95"
+                className="px-3 py-1.5 rounded-full bg-emerald-50/80 hover:bg-emerald-100 dark:bg-emerald-500/10 dark:hover:bg-emerald-500/20 text-emerald-700 dark:text-emerald-300 border border-emerald-200/60 dark:border-emerald-500/20 text-xs font-semibold flex items-center gap-1.5 transition cursor-pointer shrink-0 active:scale-95"
               >
-                <ImageIcon className="w-4 h-4 text-emerald-500 dark:text-emerald-400 shrink-0" />
+                <ImageIcon className="w-3.5 h-3.5 shrink-0" />
                 <span>Photo / Video</span>
               </button>
 
@@ -313,10 +315,10 @@ export const CreatePostComposer: React.FC<CreatePostComposerProps> = ({
                   setIsExpanded(true);
                   setShowFeelingPicker(true);
                 }}
-                className="px-2.5 sm:px-3 py-1.5 rounded-xl hover:bg-stone-100 dark:hover:bg-white/8 text-slate-700 dark:text-stone-300 hover:text-slate-950 dark:hover:text-white text-xs font-semibold flex items-center gap-1.5 transition cursor-pointer shrink-0 active:scale-95"
+                className="px-3 py-1.5 rounded-full bg-amber-50/80 hover:bg-amber-100 dark:bg-amber-500/10 dark:hover:bg-amber-500/20 text-amber-700 dark:text-amber-300 border border-amber-200/60 dark:border-amber-500/20 text-xs font-semibold flex items-center gap-1.5 transition cursor-pointer shrink-0 active:scale-95"
               >
-                <Smile className="w-4 h-4 text-amber-500 dark:text-amber-400 shrink-0" />
-                <span>Feeling / Activity</span>
+                <Smile className="w-3.5 h-3.5 shrink-0" />
+                <span>Feeling / Mood</span>
               </button>
 
               <button
@@ -326,10 +328,10 @@ export const CreatePostComposer: React.FC<CreatePostComposerProps> = ({
                   setAudience('group');
                   setIsExpanded(true);
                 }}
-                className="px-2.5 sm:px-3 py-1.5 rounded-xl hover:bg-stone-100 dark:hover:bg-white/8 text-slate-700 dark:text-stone-300 hover:text-slate-950 dark:hover:text-white text-xs font-semibold flex items-center gap-1.5 transition cursor-pointer shrink-0 active:scale-95"
+                className="px-3 py-1.5 rounded-full bg-indigo-50/80 hover:bg-indigo-100 dark:bg-indigo-500/10 dark:hover:bg-indigo-500/20 text-indigo-700 dark:text-indigo-300 border border-indigo-200/60 dark:border-indigo-500/20 text-xs font-semibold flex items-center gap-1.5 transition cursor-pointer shrink-0 active:scale-95"
               >
-                <Users className="w-4 h-4 text-purple-500 dark:text-purple-400 shrink-0" />
-                <span>In Fellowship</span>
+                <Users className="w-3.5 h-3.5 shrink-0" />
+                <span>Fellowship</span>
               </button>
             </div>
 

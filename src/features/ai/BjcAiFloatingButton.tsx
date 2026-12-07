@@ -258,8 +258,10 @@ export const BjcAiFloatingButton: React.FC<BjcAiFloatingButtonProps> = ({
     setTimeout(() => setCopiedId(null), 2000);
   };
 
+  const isFellowshipTab = currentTab === 'community' || currentTab === 'fellowship' || currentTab === 'messages';
+
   // Safe default positioning when on community/bible tab to never block bottom controls
-  const defaultPosClass = currentTab === 'community' 
+  const defaultPosClass = isFellowshipTab
     ? 'bottom-28 md:bottom-8 right-4 sm:right-6' 
     : currentTab === 'bible'
     ? 'bottom-[158px] sm:bottom-[168px] md:bottom-8 right-4 sm:right-6'
@@ -271,7 +273,7 @@ export const BjcAiFloatingButton: React.FC<BjcAiFloatingButtonProps> = ({
   }
 
   // If hidden or inside active conversation with someone or GC, do not render to keep message input fully visible
-  if (isHiddenInChat || (currentTab === 'community' && isChatActive)) {
+  if (isHiddenInChat || (isFellowshipTab && isChatActive)) {
     return null;
   }
 
@@ -295,7 +297,7 @@ export const BjcAiFloatingButton: React.FC<BjcAiFloatingButtonProps> = ({
           } : {
             touchAction: 'none'
           }}
-          className={`${!customPos ? `fixed ${defaultPosClass}` : ''} z-[999] group flex items-center gap-2 pl-3 pr-3.5 py-2 rounded-full bg-gradient-to-r from-[#111c2e] to-[#1e293b] text-white shadow-[0_8px_25px_rgba(0,0,0,0.35)] border border-[#C5A46D]/60 hover:scale-105 transition-all duration-300 cursor-grab active:cursor-grabbing select-none touch-none ${
+          className={`${!customPos ? `fixed ${defaultPosClass}` : ''} ${isFellowshipTab ? 'md:hidden' : ''} z-[999] group flex items-center gap-2 pl-3 pr-3.5 py-2 rounded-full bg-gradient-to-r from-[#111c2e] to-[#1e293b] text-white shadow-[0_8px_25px_rgba(0,0,0,0.35)] border border-[#C5A46D]/60 hover:scale-105 transition-all duration-300 cursor-grab active:cursor-grabbing select-none touch-none ${
             currentTab === 'bible' && !isScrollVisible ? 'opacity-0 translate-y-12 pointer-events-none' : 'opacity-100 translate-y-0'
           }`}
           title="Drag to move anywhere • Tap to chat with BJC AI"

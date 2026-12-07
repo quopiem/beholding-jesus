@@ -82,7 +82,7 @@ export const PinnedAnnouncementHero: React.FC<PinnedAnnouncementHeroProps> = ({
 
     // Admin empty state prompt to pin an announcement
     return (
-      <div className="relative overflow-hidden rounded-none sm:rounded-3xl p-4 sm:p-6 bg-gradient-to-br from-[#0c1424] via-[#111c2e] to-[#070b13] text-white border-y sm:border border-[#C5A46D]/35 shadow-none sm:shadow-lg flex flex-col sm:flex-row items-center justify-between gap-4">
+      <div className="relative overflow-hidden rounded-none sm:rounded-3xl p-4 sm:p-5 bg-gradient-to-br from-[#0F172A] via-[#131B2E] to-[#0A0E18] text-white border-y sm:border border-[#C5A46D]/30 shadow-xs sm:shadow-lg flex flex-col sm:flex-row items-center justify-between gap-4">
         <div className="flex items-center gap-3.5 text-center sm:text-left">
           <div className="w-12 h-12 rounded-2xl bg-gold/15 text-gold flex items-center justify-center shrink-0 border border-gold/40 shadow-sm">
             <Pin className="w-6 h-6 rotate-45 text-gold" />
@@ -132,7 +132,7 @@ export const PinnedAnnouncementHero: React.FC<PinnedAnnouncementHeroProps> = ({
       onTouchStart={handleTouchStart}
       onTouchEnd={handleTouchEnd}
     >
-      <div className="relative overflow-hidden rounded-none sm:rounded-3xl p-4 sm:p-7 bg-gradient-to-br from-[#0c1424] via-[#111c2e] to-[#070b13] text-white border-y sm:border border-[#C5A46D]/35 shadow-none sm:shadow-xl">
+      <div className="relative overflow-hidden rounded-none sm:rounded-3xl p-4 sm:p-6 bg-gradient-to-br from-[#0F172A] via-[#131B2E] to-[#0A0E18] text-white border-y sm:border border-[#C5A46D]/30 shadow-xs sm:shadow-xl">
         
         {/* 5-second Auto-Rotation Progress Bar */}
         {pinnedPosts.length > 1 && (

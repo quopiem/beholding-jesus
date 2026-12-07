@@ -2407,10 +2407,10 @@ export const CommunityView: React.FC<CommunityViewProps> = ({
     });
   };
 
-  // Real church members for the top story reel: online members first, and members with notes
+  // Real church members for the top story reel: online members first, then faith notes, then church family
   const storyTrayMembers = useMemo(() => {
     return registeredUsers
-      .filter(u => u.id !== currentUser.id)
+      .filter(u => u.id && u.id !== 'guest-visitor' && u.id !== currentUser.id)
       .map(u => {
         const isOnline = PresenceService.isUserOnline(u.id);
         const note = userFaithNotes[u.id] || PresenceService.getUserFaithNote(u.id);
@@ -2420,12 +2420,14 @@ export const CommunityView: React.FC<CommunityViewProps> = ({
           note: note || (u.role === 'pastor' ? 'Preaching Grace 📖' : null)
         };
       })
-      .filter(u => u.isOnline || Boolean(u.note))
       .sort((a, b) => {
         if (a.isOnline && !b.isOnline) return -1;
         if (!a.isOnline && b.isOnline) return 1;
+        if (a.note && !b.note) return -1;
+        if (!a.note && b.note) return 1;
         return a.name.localeCompare(b.name);
-      });
+      })
+      .slice(0, 14);
   }, [registeredUsers, onlineUserIds, userFaithNotes, currentUser.id]);
 
   // Real Faith thought note getter (no fake or hardcoded random generation)
@@ -2449,7 +2451,7 @@ export const CommunityView: React.FC<CommunityViewProps> = ({
   };
 
   return (
-    <div className="max-w-[1400px] mx-auto px-0 md:px-4 lg:px-6 py-0 md:py-2 relative">
+    <div className="bjc-app-container px-0 md:py-3 relative">
       
       {/* Aesthetic In-App Notification Toast */}
       {incomingAlert && (
@@ -2460,21 +2462,21 @@ export const CommunityView: React.FC<CommunityViewProps> = ({
             setMobileActiveView('chat');
             setIncomingAlert(null);
           }}
-          className="fixed top-16 sm:top-20 left-1/2 -translate-x-1/2 z-[9999999] w-[92%] max-w-md bg-[#111c2e]/95 dark:bg-[#0c121e]/95 backdrop-blur-2xl border border-amber-500/50 rounded-2xl shadow-2xl p-3 flex items-center gap-3 cursor-pointer hover:border-amber-400 transition-all duration-300 animate-in slide-in-from-top-6 text-white"
+          className="fixed top-16 sm:top-20 left-1/2 -translate-x-1/2 z-[9999999] w-[92%] max-w-md bg-[#111c2e]/95 dark:bg-[#0D1017]/95 backdrop-blur-2xl border border-[#DDA74F]/50 rounded-2xl shadow-2xl p-3 flex items-center gap-3 cursor-pointer hover:border-[#DDA74F] transition-all duration-300 animate-in slide-in-from-top-6 text-white"
         >
           <div className="relative shrink-0">
             <img 
               src={incomingAlert.senderAvatar || '/icons/church-logo.png'} 
               alt={incomingAlert.senderName} 
-              className="w-11 h-11 rounded-full object-cover ring-2 ring-amber-400/90 shadow-md"
+              className="w-11 h-11 rounded-full object-cover ring-2 ring-[#DDA74F]/90 shadow-md"
             />
-            <span className="absolute -bottom-0.5 -right-0.5 w-4 h-4 rounded-full bg-amber-500 text-slate-950 flex items-center justify-center text-[9px] font-black shadow-xs ring-1 ring-slate-900">
+            <span className="absolute -bottom-0.5 -right-0.5 w-4 h-4 rounded-full bg-[#DDA74F] text-slate-950 flex items-center justify-center text-[9px] font-black shadow-xs ring-1 ring-slate-900">
               <Bell className="w-2.5 h-2.5 fill-current" />
             </span>
           </div>
           <div className="flex-1 min-w-0">
             <div className="flex items-center justify-between text-xs gap-1">
-              <span className="font-bold text-amber-300 truncate">{incomingAlert.senderName}</span>
+              <span className="font-bold text-[#F4C978] truncate">{incomingAlert.senderName}</span>
               <span className="text-[10px] text-slate-300 px-2 py-0.5 rounded-full bg-white/10 shrink-0 font-medium">
                 {incomingAlert.roomTitle}
               </span>
@@ -2496,41 +2498,41 @@ export const CommunityView: React.FC<CommunityViewProps> = ({
       )}
 
       {/* ============================================================== */}
-      {/* MAIN CHAT SYSTEM LAYOUT (Maximized Screen Height & Messenger UI)*/}
+      {/* MAIN CHAT SYSTEM LAYOUT (Instagram DM & Messenger Caliber UI)    */}
       {/* ============================================================== */}
-      <div className={`rounded-none md:rounded-3xl bg-white dark:bg-slate-900 border-0 md:border border-slate-200/80 dark:border-slate-800 shadow-card overflow-hidden grid grid-cols-1 md:grid-cols-12 ${
+      <div className={`rounded-none md:rounded-3xl bg-white dark:bg-[#0D1017] border-0 md:border border-stone-200/80 dark:border-white/[0.08] shadow-[0_8px_40px_rgba(15,23,42,0.06)] dark:shadow-[0_24px_60px_rgba(0,0,0,0.55)] overflow-hidden grid grid-cols-1 md:grid-cols-12 ${
         mobileActiveView === 'chat'
-          ? 'h-[100dvh] md:h-[calc(100dvh-84px)]'
-          : 'h-[calc(100dvh-56px)] sm:h-[calc(100dvh-64px)] md:h-[calc(100dvh-84px)]'
+          ? 'h-[100dvh] md:h-[calc(100dvh-88px)]'
+          : 'h-[calc(100dvh-56px)] sm:h-[calc(100dvh-64px)] md:h-[calc(100dvh-88px)]'
       } min-h-[420px]`}>
         
         {/* ============================================================ */}
-        {/* LEFT COLUMN: MESSENGER INBOX & STORIES                       */}
+        {/* LEFT COLUMN: INSTAGRAM-STYLE DM INBOX & FAITH NOTES          */}
         {/* ============================================================ */}
-        <div className={`${mobileActiveView === 'chat' ? 'hidden md:flex' : 'flex'} md:col-span-5 lg:col-span-5 xl:col-span-4 border-r border-slate-200/80 dark:border-slate-800 flex-col h-full min-h-0 overflow-hidden bg-white dark:bg-slate-900`}>
+        <div className={`${mobileActiveView === 'chat' ? 'hidden md:flex' : 'flex'} md:col-span-5 lg:col-span-5 xl:col-span-4 border-r border-stone-200/75 dark:border-white/[0.07] flex-col h-full min-h-0 overflow-hidden bg-white dark:bg-[#0D1017]`}>
           
-          {/* Top Bar (Messenger style: Avatar, Chats Title, Compose button) */}
+          {/* Top Bar */}
           <div className="shrink-0 px-4 pt-3.5 pb-2 flex items-center justify-between">
             <div className="flex items-center gap-3">
               <div 
                 onClick={() => setViewingProfileUser(currentUser)}
-                className="w-9 h-9 rounded-full overflow-hidden border border-slate-200 dark:border-slate-700 shadow-xs cursor-pointer hover:ring-2 hover:ring-gold/40 transition shrink-0"
+                className="w-9 h-9 rounded-full p-[1.5px] bg-gradient-to-tr from-[#F59E0B] via-[#EC4899] to-[#6366F1] shadow-xs cursor-pointer hover:scale-105 transition shrink-0"
                 title={`${currentUser.name} (View Profile)`}
               >
                 <img 
                   src={currentUser.avatar || '/icons/church-logo.png'} 
                   alt="My Profile" 
-                  className="w-full h-full object-cover"
+                  className="w-full h-full rounded-full object-cover border border-white dark:border-[#0D1017]"
                 />
               </div>
               <div className="flex items-center gap-2">
-                <h1 className="text-xl sm:text-2xl font-bold font-sans tracking-tight text-slate-900 dark:text-white">
-                  Chats
+                <h1 className="text-xl sm:text-[22px] font-extrabold font-sans tracking-tight text-slate-900 dark:text-white">
+                  Fellowship
                 </h1>
                 {totalUnreadCount > 0 && (
-                  <span className="px-2 py-0.5 rounded-full bg-gradient-to-r from-amber-500/20 to-amber-600/20 border border-amber-500/40 text-amber-700 dark:text-amber-400 text-[11px] font-black flex items-center gap-1.5 shadow-xs">
-                    <span className="w-2 h-2 rounded-full bg-amber-500 animate-ping"></span>
-                    {totalUnreadCount} new
+                  <span className="px-2 py-0.5 rounded-full bg-gradient-to-r from-[#2563EB]/15 to-[#6366F1]/15 border border-[#3B82F6]/30 text-[#2563EB] dark:text-[#60A5FA] text-[11px] font-bold flex items-center gap-1">
+                    <span className="w-1.5 h-1.5 rounded-full bg-[#3B82F6]"></span>
+                    {totalUnreadCount}
                   </span>
                 )}
               </div>
@@ -2539,16 +2541,16 @@ export const CommunityView: React.FC<CommunityViewProps> = ({
             <div className="flex items-center gap-1.5">
               <button
                 onClick={handleEnableNotifications}
-                className={`p-2 rounded-full relative transition ${
+                className={`p-2 rounded-full relative transition cursor-pointer ${
                   notifPermission === 'granted'
                     ? 'text-emerald-500 hover:bg-emerald-50 dark:hover:bg-emerald-950/40'
-                    : 'text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800'
+                    : 'text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 hover:bg-stone-100 dark:hover:bg-white/[0.07]'
                 }`}
                 title={notifPermission === 'granted' ? 'Lock Screen Alerts are active' : 'Enable notifications'}
               >
                 {notifPermission === 'granted' ? <BellRing className="w-4 h-4" /> : <Bell className="w-4 h-4" />}
                 {totalUnreadCount > 0 && (
-                  <span className="absolute -top-0.5 -right-0.5 min-w-[17px] h-[17px] px-1 rounded-full bg-gradient-to-r from-amber-500 to-amber-600 text-slate-950 font-black text-[9px] flex items-center justify-center ring-2 ring-white dark:ring-slate-900 shadow-xs animate-pulse">
+                  <span className="absolute -top-0.5 -right-0.5 min-w-[17px] h-[17px] px-1 rounded-full bg-gradient-to-r from-[#2563EB] to-[#6366F1] text-white font-bold text-[9px] flex items-center justify-center ring-2 ring-white dark:ring-[#0D1017] shadow-xs">
                     {totalUnreadCount > 9 ? '9+' : totalUnreadCount}
                   </span>
                 )}
@@ -2559,7 +2561,7 @@ export const CommunityView: React.FC<CommunityViewProps> = ({
                   setComposeTab('direct');
                   setIsComposeModalOpen(true);
                 }}
-                className="w-9 h-9 rounded-full bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-800 dark:text-white flex items-center justify-center transition active:scale-95 shadow-2xs"
+                className="w-9 h-9 rounded-full bg-stone-100 dark:bg-[#171C28] hover:bg-stone-200 dark:hover:bg-[#1F2636] text-slate-800 dark:text-white border border-stone-200/70 dark:border-white/[0.07] flex items-center justify-center transition active:scale-95 shadow-2xs cursor-pointer"
                 title="New Message or Group"
               >
                 <SquarePen className="w-4 h-4" />
@@ -2567,9 +2569,9 @@ export const CommunityView: React.FC<CommunityViewProps> = ({
             </div>
           </div>
 
-          {/* Search Capsule (Messenger Pill Input) */}
+          {/* Search Capsule */}
           <div className="shrink-0 px-4 py-2">
-            <div className="relative flex items-center bg-slate-100/90 dark:bg-slate-800/80 rounded-2xl sm:rounded-full px-3.5 py-2 sm:py-2.5 transition border border-slate-200/80 dark:border-slate-700/70 focus-within:border-gold/50 focus-within:ring-2 focus-within:ring-gold/25 shadow-2xs">
+            <div className="relative flex items-center bg-stone-100/90 dark:bg-[#161B26] rounded-full px-3.5 py-2 transition border border-stone-200/70 dark:border-white/[0.07] focus-within:border-[#3B82F6]/50 focus-within:ring-2 focus-within:ring-[#3B82F6]/20 shadow-2xs">
               <Search className="w-4 h-4 text-slate-400 shrink-0 mr-2" />
               <input
                 type="text"
@@ -2586,36 +2588,34 @@ export const CommunityView: React.FC<CommunityViewProps> = ({
             </div>
           </div>
 
-          {/* Stories / Active Members Horizontal Tray (Messenger Style) */}
-          <div className="shrink-0 px-3.5 pt-2.5 pb-2.5 flex items-center gap-3.5 overflow-x-auto no-scrollbar border-b border-slate-100 dark:border-slate-800/60">
+          {/* Stories / Active Members Horizontal Tray (Instagram Notes Style) */}
+          <div className="shrink-0 px-3.5 pt-2.5 pb-2.5 flex items-center gap-3.5 overflow-x-auto no-scrollbar border-b border-stone-200/70 dark:border-white/[0.06]">
             
-            {/* 1st Item: Your Story / Faith Note (Compact & Organized) */}
+            {/* 1st Item: Your Story / Faith Note */}
             <div 
               onClick={() => setIsFaithNoteModalOpen(true)}
               className="flex flex-col items-center shrink-0 w-16 cursor-pointer group text-center"
               title="Tap to set your faith note or testimony"
             >
               <div className="relative mb-1 flex flex-col items-center">
-                {/* Speech note bubble above head */}
-                <div className="mb-1 px-2.5 py-0.5 rounded-full bg-white dark:bg-slate-800 text-[9px] text-slate-800 dark:text-slate-200 font-bold max-w-[70px] truncate shadow-xs border border-gold/30">
-                  {userFaithNote || 'Faith note...'}
+                <div className="mb-1 px-2.5 py-0.5 rounded-full bg-white dark:bg-[#1B2030] text-[9.5px] text-slate-700 dark:text-stone-200 font-semibold max-w-[74px] truncate shadow-sm border border-stone-200 dark:border-white/15">
+                  {userFaithNote || 'Note…'}
                 </div>
-                {/* Fixed-size circular avatar container */}
                 <div 
-                  className="relative rounded-full p-0.5 shrink-0 bg-gradient-to-tr from-gold via-amber-200 to-[#99793D] shadow-xs group-hover:scale-105 transition-transform"
+                  className="relative rounded-full p-[2px] shrink-0 bg-gradient-to-tr from-[#DDA74F] via-amber-400 to-rose-400 shadow-xs group-hover:scale-105 transition-transform"
                   style={{ width: '56px', height: '56px', minWidth: '56px', minHeight: '56px', maxWidth: '56px', maxHeight: '56px' }}
                 >
                   <img 
                     src={currentUser.avatar || '/icons/church-logo.png'} 
                     alt="You" 
-                    className="w-full h-full rounded-full object-cover shrink-0 block border border-white dark:border-slate-900" 
+                    className="w-full h-full rounded-full object-cover shrink-0 block border-2 border-white dark:border-[#0D1017]" 
                   />
-                  <span className="absolute bottom-0 right-0 w-4 h-4 rounded-full bg-gold text-slate-950 flex items-center justify-center text-[11px] font-black border-2 border-white dark:border-slate-900 shadow-xs">
+                  <span className="absolute bottom-0 right-0 w-[18px] h-[18px] rounded-full bg-gradient-to-tr from-[#2563EB] to-[#6366F1] text-white flex items-center justify-center text-[11px] font-black border-2 border-white dark:border-[#0D1017] shadow-xs">
                     +
                   </span>
                 </div>
               </div>
-              <span className="text-[11px] font-semibold text-slate-700 dark:text-slate-200 group-hover:text-gold truncate max-w-[64px] transition-colors">
+              <span className="text-[11px] font-semibold text-slate-700 dark:text-slate-200 group-hover:text-[#DDA74F] truncate max-w-[64px] transition-colors">
                 Your note
               </span>
             </div>
@@ -2631,30 +2631,37 @@ export const CommunityView: React.FC<CommunityViewProps> = ({
                   title={`${member.name} (${member.roleTitle}) - ${member.isOnline ? 'Active now' : 'Offline'}`}
                 >
                   <div className="relative mb-1 flex flex-col items-center">
-                    {/* Speech note bubble above head if note exists */}
                     {note && (
-                      <div className="mb-1 px-2.5 py-0.5 rounded-full bg-[#111c2e] dark:bg-[#152338] text-[#EADBB8] text-[9px] font-bold max-w-[70px] truncate shadow-xs border border-gold/35">
+                      <div className="mb-1 px-2.5 py-0.5 rounded-full bg-white dark:bg-[#1B2030] text-slate-800 dark:text-[#F4C978] text-[9.5px] font-semibold max-w-[74px] truncate shadow-sm border border-amber-300/70 dark:border-[#DDA74F]/35">
                         {note}
                       </div>
                     )}
-                    {/* Fixed-size circular avatar container */}
                     <div 
-                      className={`relative rounded-full p-0.5 shrink-0 transition-transform group-hover:scale-105 ${
-                        member.isOnline ? 'bg-gradient-to-tr from-emerald-400 to-teal-500 shadow-xs' : 'bg-slate-200 dark:bg-slate-700'
+                      className={`relative rounded-full p-[2px] shrink-0 transition-transform group-hover:scale-105 ${
+                        member.isOnline || note
+                          ? 'bg-gradient-to-tr from-[#F59E0B] via-[#EC4899] to-[#6366F1] shadow-xs'
+                          : 'bg-stone-200 dark:bg-white/15'
                       }`}
                       style={{ width: '56px', height: '56px', minWidth: '56px', minHeight: '56px', maxWidth: '56px', maxHeight: '56px' }}
                     >
                       <img 
                         src={member.avatar || '/icons/church-logo.png'} 
-                        alt={member.name} 
-                        className="w-full h-full rounded-full object-cover border border-white dark:border-slate-900 transition shadow-xs shrink-0 block" 
+                        alt={member.name}
+                        onError={(e) => {
+                          const img = e.currentTarget;
+                          if (!img.dataset.fallbackApplied) {
+                            img.dataset.fallbackApplied = '1';
+                            img.src = '/icons/church-logo.png';
+                          }
+                        }}
+                        className="w-full h-full rounded-full object-cover border-2 border-white dark:border-[#0D1017] transition shadow-xs shrink-0 block" 
                       />
-                      <span className={`absolute bottom-0.5 right-0.5 w-3.5 h-3.5 rounded-full border-2 border-white dark:border-slate-900 shadow-xs ${
-                        member.isOnline ? 'bg-emerald-500 animate-pulse' : 'bg-slate-400'
-                      }`}></span>
+                      {member.isOnline && (
+                        <span className="absolute bottom-0.5 right-0.5 w-3.5 h-3.5 rounded-full border-2 border-white dark:border-[#0D1017] bg-emerald-500 shadow-xs"></span>
+                      )}
                     </div>
                   </div>
-                  <span className="text-[11px] font-semibold text-slate-700 dark:text-slate-200 group-hover:text-gold truncate max-w-[64px] transition-colors">
+                  <span className="text-[11px] font-medium text-slate-700 dark:text-slate-300 group-hover:text-slate-950 dark:group-hover:text-white truncate max-w-[64px] transition-colors">
                     {member.name.split(' ')[0]}
                   </span>
                 </div>
@@ -2663,7 +2670,7 @@ export const CommunityView: React.FC<CommunityViewProps> = ({
           </div>
 
           {/* Filter Pills (All, Groups, Direct, Members) */}
-          <div className="shrink-0 px-3 py-2 flex items-center justify-between gap-1 overflow-x-auto text-xs no-scrollbar">
+          <div className="shrink-0 px-3 py-2 flex items-center justify-between gap-1.5 overflow-x-auto text-xs no-scrollbar">
             {[
               { id: 'all', label: 'All', count: totalUnreadCount },
               { id: 'groups', label: 'Groups', count: groupsUnreadCount },
@@ -2673,17 +2680,19 @@ export const CommunityView: React.FC<CommunityViewProps> = ({
               <button
                 key={tab.id}
                 onClick={() => setFilterTab(tab.id as any)}
-                className={`px-2.5 sm:px-3 py-1.5 rounded-full font-bold transition-all text-xs active:scale-95 flex items-center gap-1 shrink-0 cursor-pointer ${
+                className={`px-3 py-1.5 rounded-full font-semibold transition-all text-xs active:scale-95 flex items-center gap-1.5 shrink-0 cursor-pointer ${
                   filterTab === tab.id
-                    ? 'bg-slate-900 dark:bg-gradient-to-r dark:from-gold dark:to-amber-300 text-white dark:text-slate-950 shadow-xs ring-1 ring-gold/30'
-                    : 'bg-slate-100/90 dark:bg-slate-800/80 text-slate-600 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-slate-700'
+                    ? 'bg-slate-900 dark:bg-white text-white dark:text-slate-950 shadow-xs'
+                    : 'bg-stone-100 dark:bg-[#161B26] text-slate-600 dark:text-slate-300 hover:bg-stone-200/80 dark:hover:bg-[#1F2636]'
                 }`}
               >
-                {tab.id === 'members' && <Users className="w-3.5 h-3.5 text-gold shrink-0" />}
+                {tab.id === 'members' && <Users className="w-3.5 h-3.5 text-[#DDA74F] shrink-0" />}
                 <span>{tab.label}</span>
                 {tab.count > 0 && (
-                  <span className={`px-1.5 py-0.2 rounded-full text-[9px] font-black ${
-                    filterTab === tab.id ? 'bg-amber-400 text-slate-950' : 'bg-amber-500 text-white'
+                  <span className={`px-1.5 py-0.2 rounded-full text-[9px] font-bold ${
+                    filterTab === tab.id
+                      ? 'bg-[#2563EB] text-white'
+                      : 'bg-[#2563EB]/15 text-[#2563EB] dark:bg-[#3B82F6]/25 dark:text-[#60A5FA]'
                   }`}>
                     {tab.count > 99 ? '99+' : tab.count}
                   </span>
@@ -2833,23 +2842,29 @@ export const CommunityView: React.FC<CommunityViewProps> = ({
                       }}
                       className={`px-3 py-2.5 rounded-2xl cursor-pointer transition-all flex items-center gap-3.5 select-none relative ${
                         isActive
-                          ? 'bg-slate-100 dark:bg-slate-800/90 shadow-2xs'
+                          ? 'bg-stone-100/90 dark:bg-[#171C28] shadow-2xs'
                           : hasUnread
-                            ? 'bg-gradient-to-r from-amber-500/[0.08] via-amber-500/[0.03] to-transparent hover:from-amber-500/[0.12] border-l-4 border-gold shadow-2xs'
-                            : 'hover:bg-slate-50 dark:hover:bg-slate-800/40'
+                            ? 'bg-blue-500/[0.06] dark:bg-blue-500/[0.08] hover:bg-blue-500/[0.1] shadow-2xs'
+                            : 'hover:bg-stone-50 dark:hover:bg-white/[0.04]'
                       }`}
                     >
-                      {/* Large circular avatar with online indicator and unread ring */}
+                      {/* Large circular avatar with Instagram gradient unread ring */}
                       <div className="relative shrink-0">
-                        <img
-                          src={conv.avatar}
-                          alt={conv.title}
-                          className={`w-12 h-12 sm:w-14 sm:h-14 rounded-full object-cover transition-all ${
-                            hasUnread
-                              ? 'ring-2 ring-gold ring-offset-2 ring-offset-white dark:ring-offset-slate-900 shadow-sm'
-                              : 'border border-slate-200/80 dark:border-slate-700/80 shadow-xs'
-                          }`}
-                        />
+                        <div className={`w-12 h-12 sm:w-14 sm:h-14 rounded-full p-[2px] ${
+                          hasUnread
+                            ? 'bg-gradient-to-tr from-[#F59E0B] via-[#EC4899] to-[#6366F1]'
+                            : 'bg-transparent'
+                        }`}>
+                          <img
+                            src={conv.avatar}
+                            alt={conv.title}
+                            className={`w-full h-full rounded-full object-cover transition-all ${
+                              hasUnread
+                                ? 'border-2 border-white dark:border-[#0D1017]'
+                                : 'border border-stone-200/80 dark:border-white/[0.08] shadow-xs'
+                            }`}
+                          />
+                        </div>
                         {(() => {
                           const directId = conv.type === 'direct'
                             ? (conv.otherUserId || conv.id.replace('dm_', '').split('_').find(id => id !== currentUser.id))
@@ -2858,7 +2873,7 @@ export const CommunityView: React.FC<CommunityViewProps> = ({
                             ? PresenceService.isUserOnline(directId)
                             : PresenceService.isAnyOtherMemberOnline(conv.id === 'fellowship' ? null : conv.memberIds, currentUser.id);
                           return isOnline ? (
-                            <span className="absolute bottom-0 right-0 w-3.5 h-3.5 rounded-full bg-emerald-500 border-2 border-white dark:border-slate-900 shadow-xs animate-pulse"></span>
+                            <span className="absolute bottom-0.5 right-0.5 w-3.5 h-3.5 rounded-full bg-emerald-500 border-2 border-white dark:border-[#0D1017] shadow-xs"></span>
                           ) : null;
                         })()}
                       </div>
@@ -2867,15 +2882,15 @@ export const CommunityView: React.FC<CommunityViewProps> = ({
                       <div className="flex-1 min-w-0">
                         <div className="flex items-center justify-between text-xs mb-0.5">
                           <div className={`flex items-center gap-1.5 text-sm truncate ${
-                            hasUnread ? 'font-black text-slate-950 dark:text-white' : 'font-bold text-slate-800 dark:text-slate-100'
+                            hasUnread ? 'font-bold text-slate-950 dark:text-white' : 'font-semibold text-slate-800 dark:text-slate-100'
                           }`}>
                             <span className="truncate">{conv.title}</span>
                             {conv.id === 'fellowship' && (
-                              <Pin className="w-3.5 h-3.5 text-gold shrink-0 rotate-45" />
+                              <Pin className="w-3.5 h-3.5 text-[#DDA74F] shrink-0 rotate-45" />
                             )}
                           </div>
                           <span className={`text-[11px] shrink-0 ml-1 transition-colors ${
-                            hasUnread ? 'font-bold text-gold-dark dark:text-gold' : 'text-slate-400 font-medium'
+                            hasUnread ? 'font-bold text-[#2563EB] dark:text-[#60A5FA]' : 'text-slate-400 font-medium'
                           }`}>
                             {conv.timestamp}
                           </span>
@@ -2884,19 +2899,19 @@ export const CommunityView: React.FC<CommunityViewProps> = ({
                         <div className="flex items-center justify-between">
                           <p className={`text-xs truncate flex items-center gap-1 ${
                             hasUnread 
-                              ? 'font-bold text-slate-900 dark:text-white' 
+                              ? 'font-semibold text-slate-900 dark:text-white' 
                               : 'text-slate-500 dark:text-slate-400 font-normal'
                           }`}>
                             {conv.isDirectCheck && (
-                              <CheckCheck className="w-3.5 h-3.5 text-blue-500 shrink-0" />
+                              <CheckCheck className="w-3.5 h-3.5 text-[#3B82F6] shrink-0" />
                             )}
                             <span className="truncate">{conv.lastMessage}</span>
                           </p>
 
-                          {/* Aesthetic Unread Number Badge */}
+                          {/* Clean Unread Indicator Badge */}
                           {hasUnread ? (
                             <div className="flex items-center gap-1.5 shrink-0 ml-2">
-                              <span className="min-w-[20px] h-5 px-1.5 rounded-full bg-gradient-to-r from-gold via-amber-400 to-[#b38e4a] text-slate-950 font-black text-[10px] flex items-center justify-center shadow-sm shadow-gold/30 ring-2 ring-white dark:ring-slate-900 animate-in zoom-in-75">
+                              <span className="min-w-[20px] h-5 px-1.5 rounded-full bg-gradient-to-r from-[#2563EB] to-[#6366F1] text-white font-bold text-[10px] flex items-center justify-center shadow-xs">
                                 {conv.unreadCount! > 99 ? '99+' : conv.unreadCount}
                               </span>
                             </div>
@@ -3047,7 +3062,7 @@ export const CommunityView: React.FC<CommunityViewProps> = ({
           style={mobileActiveView === 'chat' && typeof window !== 'undefined' && window.innerWidth < 768 ? chatViewportStyle : undefined}
           className={`${
             mobileActiveView === 'list' ? 'hidden md:flex' : 'flex'
-          } md:col-span-7 lg:col-span-7 xl:col-span-8 flex-col h-full min-h-0 overflow-hidden bg-white dark:bg-slate-950 ${
+          } md:col-span-7 lg:col-span-7 xl:col-span-8 flex-col h-full min-h-0 overflow-hidden bg-[#FAFAFA] dark:bg-[#090B10] ${
             mobileActiveView === 'chat' ? 'fixed inset-0 z-50 md:relative md:inset-auto md:z-auto' : ''
           }`}
         >
@@ -3073,7 +3088,7 @@ export const CommunityView: React.FC<CommunityViewProps> = ({
           ) : (
             <>
           {/* Top Chat Header */}
-          <div id="bjc-fellowship-chat-header" className="shrink-0 px-3 py-2.5 sm:px-6 pt-[max(env(safe-area-inset-top),10px)] bg-white dark:bg-slate-900 border-b border-slate-200/80 dark:border-slate-800 flex items-center justify-between z-20">
+          <div id="bjc-fellowship-chat-header" className="shrink-0 px-3 py-2.5 sm:px-6 pt-[max(env(safe-area-inset-top),10px)] bg-white/95 dark:bg-[#0D1017]/95 backdrop-blur-xl border-b border-stone-200/75 dark:border-white/[0.07] flex items-center justify-between z-20">
             <div className="flex items-center gap-2.5 sm:gap-3 min-w-0">
               
               {/* Back button on mobile */}
@@ -3249,7 +3264,7 @@ export const CommunityView: React.FC<CommunityViewProps> = ({
           {/* ============================================================ */}
           {/* MESSENGER PINNED ANNOUNCEMENT / EXHORTATION BANNER           */}
           {/* ============================================================ */}
-          <div className="shrink-0 px-4 py-2 bg-gradient-to-r from-[#0c1424] via-[#111c2e] to-[#0c1424] border-b border-[#C5A46D]/30 flex items-center justify-between text-xs text-stone-200 shadow-xs">
+          <div className="shrink-0 px-4 py-2 bg-gradient-to-r from-[#0F172A] via-[#152038] to-[#0F172A] border-b border-[#C5A46D]/25 flex items-center justify-between text-xs text-stone-200 shadow-xs">
             <div className="flex items-center gap-2.5 truncate">
               <span className="w-6 h-6 rounded-full bg-gold/15 border border-gold/40 flex items-center justify-center text-gold shrink-0 shadow-xs">
                 <Pin className="w-3.5 h-3.5 text-gold rotate-45" />
@@ -3376,8 +3391,8 @@ export const CommunityView: React.FC<CommunityViewProps> = ({
                             {parsed.caption}
                           </div>
                         ) : (
-                          /* Messenger Bubble */
-                          <div className="bg-gradient-to-br from-[#1E293B] via-[#162032] to-[#0F172A] text-white rounded-[22px] rounded-br-[4px] p-3 sm:px-4 sm:py-3 shadow-md text-xs sm:text-[13.5px] leading-relaxed space-y-2 border border-slate-700/60 font-medium">
+                          /* Instagram DM Gradient Bubble */
+                          <div className="bg-gradient-to-br from-[#4F46E5] via-[#3B82F6] to-[#2563EB] text-white rounded-[22px] rounded-br-[6px] p-3 sm:px-4 sm:py-2.5 shadow-[0_4px_14px_rgba(37,99,235,0.22)] text-xs sm:text-[13.5px] leading-relaxed space-y-2 border border-white/15 font-medium">
                             
                             {/* Quoted Reply Preview Bar */}
                             {parsed.reply && (
@@ -3536,8 +3551,8 @@ export const CommunityView: React.FC<CommunityViewProps> = ({
                             {parsed.caption}
                           </div>
                         ) : (
-                          /* Messenger Bubble */
-                          <div className="bg-white dark:bg-[#151c28] text-slate-900 dark:text-stone-100 rounded-[22px] rounded-bl-[4px] p-3 sm:px-4 sm:py-3 shadow-xs border border-slate-200/90 dark:border-slate-800 text-xs sm:text-[13.5px] leading-relaxed space-y-2">
+                          /* Instagram DM Incoming Bubble */
+                          <div className="bg-white dark:bg-[#171C28] text-slate-900 dark:text-stone-100 rounded-[22px] rounded-bl-[6px] p-3 sm:px-4 sm:py-2.5 shadow-2xs border border-stone-200/80 dark:border-white/[0.08] text-xs sm:text-[13.5px] leading-relaxed space-y-2">
                             
                             {/* Quoted Reply Preview Bar */}
                             {parsed.reply && (
@@ -3709,9 +3724,9 @@ export const CommunityView: React.FC<CommunityViewProps> = ({
           </div>
 
           {/* ============================================================ */}
-          {/* BOTTOM CHAT INPUT BAR (MESSENGER CAPSULE LAYOUT)             */}
+          {/* BOTTOM CHAT INPUT BAR (IG DM / MESSENGER CAPSULE LAYOUT)     */}
           {/* ============================================================ */}
-          <div id="bjc-fellowship-chat-input" className="shrink-0 p-2.5 sm:p-3 sm:px-4 pb-[max(env(safe-area-inset-bottom),10px)] bg-white/95 dark:bg-[#0c121e]/95 backdrop-blur-xl border-t border-slate-200/80 dark:border-slate-800/80 relative z-20">
+          <div id="bjc-fellowship-chat-input" className="shrink-0 p-2.5 sm:p-3 sm:px-4 pb-[max(env(safe-area-inset-bottom),10px)] bg-white/95 dark:bg-[#0D1017]/95 backdrop-blur-xl border-t border-stone-200/75 dark:border-white/[0.07] relative z-20">
             {msgRestriction ? (
               <div className="p-3 rounded-2xl bg-rose-50 dark:bg-rose-950/50 border border-rose-200 dark:border-rose-900 flex items-center gap-3 text-xs">
                 <div className="w-8 h-8 rounded-xl bg-rose-100 dark:bg-rose-900/70 text-rose-600 dark:text-rose-300 flex items-center justify-center shrink-0">
@@ -3925,7 +3940,7 @@ export const CommunityView: React.FC<CommunityViewProps> = ({
               </div>
 
               {/* Center Pill Capsule with Aa placeholder & inside action icons */}
-              <div className="flex-1 min-w-0 flex items-center bg-slate-100/90 dark:bg-[#162030] rounded-2xl sm:rounded-full px-3 sm:px-3.5 py-1 sm:py-1.5 border border-slate-200/80 dark:border-slate-700/80 focus-within:border-gold/50 focus-within:ring-2 focus-within:ring-gold/30 transition shadow-inner">
+              <div className="flex-1 min-w-0 flex items-center bg-stone-100/90 dark:bg-[#161B26] rounded-full px-3.5 sm:px-4 py-1 sm:py-1.5 border border-stone-200/80 dark:border-white/[0.08] focus-within:border-[#3B82F6]/50 focus-within:ring-2 focus-within:ring-[#3B82F6]/20 transition shadow-inner">
                 <textarea
                   ref={textareaRef}
                   rows={1}
@@ -3973,7 +3988,7 @@ export const CommunityView: React.FC<CommunityViewProps> = ({
               {inputText.trim() || attachedImage || attachedVideo ? (
                 <button
                   type="submit"
-                  className="w-9 h-9 sm:w-10 sm:h-10 rounded-full bg-gradient-to-r from-gold via-[#e0c48e] to-[#b8955c] text-slate-950 flex items-center justify-center transition shadow-gold hover:brightness-110 active:scale-95 shrink-0 cursor-pointer"
+                  className="w-9 h-9 sm:w-10 sm:h-10 rounded-full bg-gradient-to-r from-[#2563EB] via-[#4F46E5] to-[#6366F1] text-white flex items-center justify-center shadow-md shadow-blue-600/25 hover:brightness-110 active:scale-95 shrink-0 cursor-pointer"
                   title="Send Message"
                 >
                   <Send className="w-4 h-4 stroke-[2.4] translate-x-[-1px] translate-y-[-1px]" />

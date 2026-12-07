@@ -10,6 +10,7 @@ import { ChurchDataStore } from '../../services/churchDataStore';
 import { ChurchFeedStore, isChurchAdmin } from '../../services/churchFeedStore';
 import { AdminAnnouncementService } from '../../admin/services/adminAnnouncementService';
 import { PinnedAnnouncementHero } from './PinnedAnnouncementHero';
+import { FeedStoriesBar } from './FeedStoriesBar';
 import { CreatePostComposer } from './CreatePostComposer';
 import { FeedPostCard } from './FeedPostCard';
 import { FeedSidebarRight } from './FeedSidebarRight';
@@ -314,12 +315,12 @@ export const HomeView: React.FC<HomeViewProps> = ({
   const visiblePosts = filteredPosts.slice(0, displayCount);
 
   return (
-    <div className="min-h-screen bg-[#F0F2F5] dark:bg-[#0B0D12] text-slate-900 dark:text-stone-100 transition-colors overflow-x-hidden">
+    <div className="min-h-screen bg-[#FAFAFA] dark:bg-[#090B10] text-slate-900 dark:text-stone-100 transition-colors overflow-x-hidden">
       
       {/* Main Container: Flush on mobile, neat 2-column Feed + Right Sidebar inside AppLayout */}
       <div className="bjc-app-container py-0 sm:py-5">
         
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-0 sm:gap-5 items-start">
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-0 sm:gap-6 items-start">
 
           {/* ============================================================== */}
           {/* CENTER COMMUNITY FEED (lg:col-span-8)                           */}
@@ -328,7 +329,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
 
             {/* Search filter active notice */}
             {feedSearchQuery.trim() && (
-              <div className="mx-3 sm:mx-0 flex items-center justify-between gap-2 px-4 py-2.5 rounded-2xl bg-white dark:bg-[#16181F] border border-[#3B82F6]/30 text-xs text-slate-700 dark:text-slate-200 shadow-xs">
+              <div className="mx-3 sm:mx-0 flex items-center justify-between gap-2 px-4 py-2.5 rounded-2xl bg-white/95 dark:bg-[#13161E]/95 backdrop-blur-md border border-[#3B82F6]/30 text-xs text-slate-700 dark:text-slate-200 shadow-xs">
                 <div className="flex items-center gap-2 truncate">
                   <Search className="w-3.5 h-3.5 text-[#3B82F6] shrink-0" />
                   <span className="truncate">
@@ -347,6 +348,15 @@ export const HomeView: React.FC<HomeViewProps> = ({
                 </button>
               </div>
             )}
+
+            {/* 0. INSTAGRAM-STYLE STORIES & FAITH NOTES BAR */}
+            <FeedStoriesBar
+              currentUser={currentUser}
+              posts={posts}
+              onNavigate={onNavigate}
+              onOpenCreatePost={() => setIsCreatePostModalOpen(true)}
+              onFocusPost={focusPostById}
+            />
 
             {/* 1. PINNED ANNOUNCEMENT HERO SECTION */}
             <PinnedAnnouncementHero
@@ -372,10 +382,10 @@ export const HomeView: React.FC<HomeViewProps> = ({
             />
 
             {/* 3. FEED CONTROLS & FILTER PILLS */}
-            <div className="flex items-center justify-between gap-2 overflow-x-auto px-3 sm:px-0 py-2 sm:py-0 no-scrollbar">
-              <div className="flex items-center gap-2 flex-nowrap overflow-x-auto no-scrollbar py-0.5">
+            <div className="flex items-center justify-between gap-2 overflow-x-auto px-3 sm:px-0 py-1.5 sm:py-0 no-scrollbar">
+              <div className="flex items-center gap-1.5 sm:gap-2 flex-nowrap overflow-x-auto no-scrollbar py-0.5">
                 {[
-                  { id: 'all', label: 'All Feed', icon: Sparkles },
+                  { id: 'all', label: 'For You', icon: Sparkles },
                   { id: 'announcements', label: 'Announcements', icon: Bell },
                   { id: 'testimonies', label: 'Testimonies', icon: Heart },
                   { id: 'reflections', label: 'Scriptures', icon: BookOpen },
@@ -391,11 +401,11 @@ export const HomeView: React.FC<HomeViewProps> = ({
                       onClick={() => setActiveFilter(tab.id as any)}
                       className={`px-3.5 py-1.5 sm:px-4 rounded-full text-xs font-semibold transition-all duration-150 flex items-center gap-1.5 shrink-0 cursor-pointer active:scale-95 ${
                         isActive
-                          ? 'bg-[#2563EB] text-white shadow-sm shadow-blue-600/30'
-                          : 'bg-white dark:bg-[#16181F] border border-stone-200 dark:border-white/[0.08] text-slate-700 dark:text-slate-300 hover:bg-stone-100 dark:hover:bg-white/[0.08] hover:text-slate-900 dark:hover:text-white'
+                          ? 'bg-slate-900 text-white dark:bg-white dark:text-slate-950 shadow-sm'
+                          : 'bg-white/95 dark:bg-[#13161E] border border-stone-200/80 dark:border-white/[0.08] text-slate-600 dark:text-slate-300 hover:bg-stone-100 dark:hover:bg-white/[0.08] hover:text-slate-950 dark:hover:text-white'
                       }`}
                     >
-                      <Icon className={`w-3.5 h-3.5 ${isActive ? 'text-white' : 'text-slate-500 dark:text-slate-400'}`} />
+                      <Icon className={`w-3.5 h-3.5 ${isActive ? 'text-[#DDA74F] dark:text-[#B8860B]' : 'text-slate-400 dark:text-slate-400'}`} />
                       <span>{tab.label}</span>
                     </button>
                   );
@@ -406,7 +416,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
                 {isAdmin && (
                   <button
                     onClick={() => setIsAdminModerationOpen(true)}
-                    className="lg:hidden px-3 py-1.5 rounded-full bg-white dark:bg-[#16181F] border border-amber-500/40 text-amber-700 dark:text-[#DDA74F] text-xs font-semibold flex items-center gap-1 cursor-pointer"
+                    className="lg:hidden px-3 py-1.5 rounded-full bg-white dark:bg-[#13161E] border border-amber-500/40 text-amber-700 dark:text-[#DDA74F] text-xs font-semibold flex items-center gap-1 cursor-pointer"
                     title="Moderation Queue"
                   >
                     <Shield className="w-3.5 h-3.5" />
@@ -416,11 +426,11 @@ export const HomeView: React.FC<HomeViewProps> = ({
                 <button
                   onClick={refreshFeed}
                   disabled={isRefreshing}
-                  className="p-2 rounded-full bg-white dark:bg-[#16181F] border border-stone-200 dark:border-white/[0.08] text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white transition cursor-pointer shrink-0 active:scale-95"
+                  className="p-2 rounded-full bg-white dark:bg-[#13161E] border border-stone-200/80 dark:border-white/[0.08] text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white transition cursor-pointer shrink-0 active:scale-95 shadow-2xs"
                   title="Refresh Feed"
                   aria-label="Refresh Feed"
                 >
-                  <RefreshCw className={`w-4 h-4 ${isRefreshing ? 'animate-spin text-[#3B82F6]' : ''}`} />
+                  <RefreshCw className={`w-4 h-4 ${isRefreshing ? 'animate-spin text-[#DDA74F]' : ''}`} />
                 </button>
               </div>
             </div>
