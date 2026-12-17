@@ -18,7 +18,6 @@ import {
   Unlock,
   Shield
 } from 'lucide-react';
-import { supabase } from '../../lib/supabase';
 import { ChurchDataStore } from '../../services/churchDataStore';
 import { AdminService, DESIGNATED_SUPER_ADMIN_ID, DESIGNATED_SUPER_ADMIN_USERNAME } from '../../services/adminService';
 import { AdminAuthService } from '../services/adminAuthService';
@@ -64,6 +63,8 @@ export const AdminMembersView: React.FC<AdminMembersViewProps> = ({ currentActor
   const [members, setMembers] = useState<MemberRow[]>([]);
   const [loading, setLoading] = useState(true);
   const [syncing, setSyncing] = useState(false);
+  const [syncFailed, setSyncFailed] = useState(false);
+  const [changingRole, setChangingRole] = useState<string | null>(null);
   const [searchQuery, setSearchQuery] = useState('');
   const [filterMode, setFilterMode] = useState<'all' | 'active' | 'restricted' | 'admins' | 'ministry'>('all');
   const [toast, setToast] = useState<{ type: 'success' | 'error'; message: string } | null>(null);
@@ -130,73 +131,44 @@ export const AdminMembersView: React.FC<AdminMembersViewProps> = ({ currentActor
     };
   };
 
+  const syncInProgress = React.useRef(false);
   const fetchMembers = async (silent = false) => {
+    if (syncInProgress.current) return;
+    syncInProgress.current = true;
     if (!silent) setLoading(true);
-    else setSyncing(true);
-
+    setSyncing(true);
     try {
-      await Promise.all([
-        MemberModerationService.fetchRestrictionsFromCloud(true),
-        MemberModerationService.fetchDeletedMembersFromCloud(true)
-      ]);
-
-      if (supabase) {
-        const { data, error } = await supabase
-          .from('church_members_auth')
-          .select('id, name, username, email, role, role_title, avatar, created_at')
-          .order('created_at', { ascending: false });
-
-        if (data && !error && data.length > 0) {
-          const rows = data
-            .filter((d) => !MemberModerationService.isMemberDeleted(d.id, d.username))
-            .map((d) => mapUserToRow(d));
-          setMembers(rows);
-          setLoading(false);
-          setSyncing(false);
-          return;
-        }
-      }
-
-      // Fallback to local store
-      const local = ChurchDataStore.getUsers();
-      setMembers(local.map((u) => mapUserToRow(u)));
-    } catch (err) {
-      console.warn('Error fetching members:', err);
-      const local = ChurchDataStore.getUsers();
-      setMembers(local.map((u) => mapUserToRow(u)));
+      const users = await ChurchDataStore.fetchUsersFromCloud(true, true);
+      setMembers(users.map(mapUserToRow).reverse());
+      setSyncFailed(false);
+    } catch {
+      setSyncFailed(true);
     } finally {
+      syncInProgress.current = false;
       setLoading(false);
       setSyncing(false);
     }
   };
 
   useEffect(() => {
-    fetchMembers(false);
-
-    const handleLocalSync = () => {
-      setMembers((prev) => {
-        if (prev.length === 0) {
-          return ChurchDataStore.getUsers().map((u) => mapUserToRow(u));
-        }
-        return prev
-          .filter((m) => !MemberModerationService.isMemberDeleted(m.id, m.username))
-          .map((m) => mapUserToRow(m));
-      });
+    void fetchMembers();
+    const refresh = () => {
+      if (!document.hidden) void fetchMembers(true);
     };
-
-    const unsubRestrictions = MemberModerationService.subscribeToRestrictions(() => {
-      handleLocalSync();
-    });
-
-    window.addEventListener('bjc_users_change', handleLocalSync);
-    window.addEventListener('bjc_member_restrictions_change', handleLocalSync);
-    window.addEventListener('storage', handleLocalSync);
-
+    const updateRestrictions = () => {
+      setMembers(prev => prev
+        .filter(m => !MemberModerationService.isMemberDeleted(m.id, m.username))
+        .map(mapUserToRow));
+    };
+    const unsubscribe = MemberModerationService.subscribeToRestrictions(updateRestrictions);
+    const timer = window.setInterval(refresh, 60000);
+    window.addEventListener('focus', refresh);
+    window.addEventListener('bjc_member_restrictions_change', updateRestrictions);
     return () => {
-      unsubRestrictions();
-      window.removeEventListener('bjc_users_change', handleLocalSync);
-      window.removeEventListener('bjc_member_restrictions_change', handleLocalSync);
-      window.removeEventListener('storage', handleLocalSync);
+      unsubscribe();
+      window.clearInterval(timer);
+      window.removeEventListener('focus', refresh);
+      window.removeEventListener('bjc_member_restrictions_change', updateRestrictions);
     };
   }, []);
 
@@ -212,6 +184,43 @@ export const AdminMembersView: React.FC<AdminMembersViewProps> = ({ currentActor
     const targetIsAdmin = m.role === 'church_admin' || m.role === 'admin' || m.role === 'pastor';
     if (targetIsAdmin && !AdminService.isSuperAdmin(actor)) return false;
     return AdminService.canAccessAdminDashboard(actor);
+  };
+
+  const renderAdminAction = (member: MemberRow) => {
+    if (syncFailed || !actor || !AdminService.isSuperAdmin(actor) || !canModerateMember(member)) return null;
+    const remove = ['church_admin', 'admin'].includes(member.role);
+    const label = remove ? 'Remove Admin' : 'Make Admin';
+    const changeRole = async () => {
+      const question = remove
+        ? `Remove admin access for ${member.name} (@${member.username}) and return them to Church Member?`
+        : `Make ${member.name} (@${member.username}) a Church Admin? This replaces their current role and gives them access to manage members and church content.`;
+      if (!window.confirm(question)) return;
+      setChangingRole(member.id);
+      try {
+        const result = remove
+          ? await AdminService.removeAdminRole(member.id, actor)
+          : await AdminService.promoteMember(member.id, actor);
+        if (result.success) {
+          const message = remove
+            ? `Removed admin access for @${member.username}.`
+            : `@${member.username} is now a Church Admin.`;
+          await AdminAnnouncementService.logActivity(remove ? 'REMOVE_ADMIN_ROLE' : 'PROMOTE_ADMIN', message, member.id);
+          showToast('success', message);
+        } else {
+          showToast('error', result.error || 'Could not change role.');
+        }
+        await fetchMembers(true);
+      } finally {
+        setChangingRole(null);
+      }
+    };
+    return (
+      <button type="button" onClick={changeRole} disabled={syncing || Boolean(changingRole)}
+        className="inline-flex items-center justify-center gap-1 rounded-lg px-3 py-2 bg-purple-100 text-purple-800 dark:bg-purple-950 dark:text-purple-200 text-xs font-bold whitespace-nowrap disabled:opacity-50">
+        <ShieldCheck className="w-4 h-4" />
+        {changingRole === member.id ? 'Saving...' : label}
+      </button>
+    );
   };
 
   const openRestrictModal = (m: MemberRow) => {
@@ -405,12 +414,13 @@ export const AdminMembersView: React.FC<AdminMembersViewProps> = ({ currentActor
   ).length;
 
   const filtered = members.filter((m) => {
-    const q = searchQuery.trim().toLowerCase();
+    const q = searchQuery.trim().replace(/^@/, '').toLowerCase();
     const matchesSearch =
       !q ||
       m.name.toLowerCase().includes(q) ||
       m.username.toLowerCase().includes(q) ||
       m.email.toLowerCase().includes(q) ||
+      m.role.replaceAll('_', ' ').includes(q) ||
       (m.role_title && m.role_title.toLowerCase().includes(q));
 
     if (!matchesSearch) return false;
@@ -544,6 +554,11 @@ export const AdminMembersView: React.FC<AdminMembersViewProps> = ({ currentActor
         </button>
       </div>
 
+      {syncFailed && (
+        <p role="alert" className="text-sm text-amber-700 dark:text-amber-300">
+          Could not refresh members. {members.length > 0 && 'Showing the last synced list. '}Select Sync Members to retry.
+        </p>
+      )}
       {/* KPI Strip */}
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-3.5">
         <button
@@ -657,6 +672,8 @@ export const AdminMembersView: React.FC<AdminMembersViewProps> = ({ currentActor
             <div className="w-6 h-6 border-2 border-[#DDA74F] border-t-transparent rounded-full animate-spin mx-auto mb-2" />
             Loading member directory...
           </div>
+        ) : !members.length ? (
+          <p className="p-8 text-center text-sm">{syncFailed ? 'Directory unavailable' : 'No registered members yet.'}</p>
         ) : filtered.length === 0 ? (
           <div className="p-12 text-center space-y-2">
             <Users className="w-9 h-9 text-stone-300 dark:text-slate-600 mx-auto" />
@@ -682,7 +699,7 @@ export const AdminMembersView: React.FC<AdminMembersViewProps> = ({ currentActor
                 </thead>
                 <tbody className="divide-y divide-stone-100 dark:divide-slate-800">
                   {filtered.map((member) => {
-                    const allowed = canModerateMember(member);
+                    const allowed = !syncFailed && canModerateMember(member);
                     const isSelf = actor?.id === member.id;
                     const isSuper = isDesignatedSuperAdminRow(member);
 
@@ -741,12 +758,13 @@ export const AdminMembersView: React.FC<AdminMembersViewProps> = ({ currentActor
                                 day: 'numeric',
                                 year: 'numeric'
                               })
-                            : 'Nov 2026'}
+                            : 'Unknown'}
                         </td>
 
                         <td className="py-3.5 px-4 text-right">
                           {allowed ? (
-                            <div className="inline-flex items-center justify-end gap-1.5">
+                            <div className="inline-flex flex-wrap items-center justify-end gap-1.5">
+                              {renderAdminAction(member)}
                               {member.restriction && (
                                 <button
                                   type="button"
@@ -784,7 +802,7 @@ export const AdminMembersView: React.FC<AdminMembersViewProps> = ({ currentActor
                             </div>
                           ) : (
                             <span className="text-[11px] text-stone-400 italic">
-                              {isSuper ? 'Protected Super Admin' : isSelf ? 'Current Session' : 'Protected'}
+                              {syncFailed ? 'Sync required' : isSuper ? 'Protected Super Admin' : isSelf ? 'Current Session' : 'Protected'}
                             </span>
                           )}
                         </td>
@@ -798,14 +816,14 @@ export const AdminMembersView: React.FC<AdminMembersViewProps> = ({ currentActor
             {/* Mobile & Tablet Cards */}
             <div className="md:hidden divide-y divide-stone-100 dark:divide-slate-800">
               {filtered.map((member) => {
-                const allowed = canModerateMember(member);
+                const allowed = !syncFailed && canModerateMember(member);
                 const isSelf = actor?.id === member.id;
                 const isSuper = isDesignatedSuperAdminRow(member);
 
                 return (
                   <div key={member.id} className="p-4 space-y-3">
-                    <div className="flex items-start justify-between gap-3">
-                      <div className="flex items-center gap-3 min-w-0">
+                    <div className="flex flex-wrap items-start justify-between gap-3">
+                      <div className="flex items-center gap-3 min-w-0 max-w-full">
                         <div className="w-10 h-10 rounded-full bg-stone-100 dark:bg-slate-800 border border-[#DDA74F]/30 flex items-center justify-center font-bold text-xs text-slate-700 dark:text-[#F4C978] overflow-hidden shrink-0">
                           {member.avatar ? (
                             <img src={member.avatar} alt={member.name} className="w-full h-full object-cover" />
@@ -817,7 +835,7 @@ export const AdminMembersView: React.FC<AdminMembersViewProps> = ({ currentActor
                           <div className="font-bold text-sm text-slate-900 dark:text-white truncate">
                             {member.name}
                           </div>
-                          <div className="text-xs text-stone-500 dark:text-slate-400 truncate">
+                          <div className="text-xs text-stone-500 dark:text-slate-400 break-all">
                             @{member.username} • {member.email}
                           </div>
                         </div>
@@ -831,12 +849,13 @@ export const AdminMembersView: React.FC<AdminMembersViewProps> = ({ currentActor
                         Joined{' '}
                         {member.created_at
                           ? new Date(member.created_at).toLocaleDateString([], { month: 'short', day: 'numeric', year: 'numeric' })
-                          : 'Nov 2026'}
+                          : 'Unknown'}
                       </span>
                     </div>
 
                     {allowed ? (
                       <div className="flex flex-wrap items-center gap-2 pt-2 border-t border-stone-100 dark:border-slate-800">
+                        {renderAdminAction(member)}
                         {member.restriction && (
                           <button
                             type="button"
@@ -869,7 +888,7 @@ export const AdminMembersView: React.FC<AdminMembersViewProps> = ({ currentActor
                       </div>
                     ) : (
                       <div className="text-[11px] text-stone-400 italic pt-1">
-                        {isSuper ? 'Protected Super Admin' : isSelf ? 'Current Session' : 'Protected Account'}
+                        {syncFailed ? 'Sync required' : isSuper ? 'Protected Super Admin' : isSelf ? 'Current Session' : 'Protected Account'}
                       </div>
                     )}
                   </div>

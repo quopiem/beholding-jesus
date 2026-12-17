@@ -12,8 +12,7 @@ import {
   X,
   Sparkles,
 } from 'lucide-react';
-import { ChurchDataStore } from '../services/churchDataStore';
-import { UserProfile, NotificationItem } from '../types';
+import { UserProfile } from '../types';
 
 interface GlobalHeaderProps {
   currentTab: string;
@@ -25,8 +24,6 @@ interface GlobalHeaderProps {
   onToggleMobileMenu: () => void;
   isNotifOpen: boolean;
   setIsNotifOpen: React.Dispatch<React.SetStateAction<boolean>>;
-  notifications: NotificationItem[];
-  setNotifications: React.Dispatch<React.SetStateAction<NotificationItem[]>>;
   unreadNotifCount: number;
   unreadGroupsCount: number;
   unreadDirectCount: number;
@@ -49,8 +46,6 @@ export const GlobalHeader: React.FC<GlobalHeaderProps> = ({
   onToggleMobileMenu,
   isNotifOpen,
   setIsNotifOpen,
-  notifications,
-  setNotifications,
   unreadNotifCount,
   unreadGroupsCount,
   unreadDirectCount,
@@ -75,8 +70,10 @@ export const GlobalHeader: React.FC<GlobalHeaderProps> = ({
       <div className="flex items-center gap-1.5 sm:gap-2.5 min-w-0">
         <button
           onClick={onToggleMobileMenu}
-          className="md:hidden p-1.5 rounded-xl hover:bg-stone-200/60 dark:hover:bg-white/[0.08] text-stone-700 dark:text-slate-200 transition shrink-0 cursor-pointer"
+          className="md:hidden p-2.5 rounded-xl hover:bg-stone-200/60 dark:hover:bg-white/[0.08] text-stone-700 dark:text-slate-200 transition shrink-0 cursor-pointer"
           aria-label="Toggle Navigation"
+          aria-expanded={isMobileMenuOpen}
+          aria-haspopup="dialog"
         >
           {isMobileMenuOpen ? <X className="w-5 h-5" /> : <Menu className="w-5 h-5 stroke-[2]" />}
         </button>
@@ -137,18 +134,15 @@ export const GlobalHeader: React.FC<GlobalHeaderProps> = ({
         <button
           type="button"
           onClick={() => {
-            const nextState = !isNotifOpen;
-            setIsNotifOpen(nextState);
-            if (nextState && unreadNotifCount > 0) {
-              ChurchDataStore.markAllNotificationsRead();
-              setNotifications(ChurchDataStore.getNotifications());
-            }
+            setIsNotifOpen((prev) => !prev);
           }}
           className={`relative h-full px-4 lg:px-5 flex flex-col items-center justify-center gap-0.5 text-[11px] font-semibold transition-colors cursor-pointer ${
             isNotifOpen
               ? 'text-[#3B82F6]'
               : 'text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100 hover:bg-black/[0.03] dark:hover:bg-white/[0.04]'
           }`}
+          aria-expanded={isNotifOpen}
+          aria-label="Notifications"
         >
           <div className="relative">
             <Bell className="w-5 h-5" />
@@ -212,17 +206,14 @@ export const GlobalHeader: React.FC<GlobalHeaderProps> = ({
 
         {/* Mobile Notifications Bell */}
         <button
+          type="button"
           onClick={() => {
-            const nextState = !isNotifOpen;
-            setIsNotifOpen(nextState);
-            if (nextState && unreadNotifCount > 0) {
-              ChurchDataStore.markAllNotificationsRead();
-              setNotifications(ChurchDataStore.getNotifications());
-            }
+            setIsNotifOpen((prev) => !prev);
           }}
           className="md:hidden w-9 h-9 rounded-full bg-white dark:bg-[#1A1D26] border border-stone-200/80 dark:border-white/[0.08] flex items-center justify-center text-stone-700 dark:text-slate-300 hover:bg-stone-50 dark:hover:bg-white/[0.12] relative transition cursor-pointer"
           title="Notifications"
           aria-label="Notifications"
+          aria-expanded={isNotifOpen}
         >
           <Bell className="w-4 h-4 stroke-[2]" />
           {unreadNotifCount > 0 && (
@@ -231,89 +222,6 @@ export const GlobalHeader: React.FC<GlobalHeaderProps> = ({
             </span>
           )}
         </button>
-
-        {/* Notifications Popover */}
-        {isNotifOpen && (
-          <div className="fixed sm:absolute right-3 sm:right-0 top-15 sm:top-full sm:mt-2 w-[calc(100vw-24px)] sm:w-96 bg-white dark:bg-[#16181F] rounded-2xl shadow-2xl border border-slate-200 dark:border-white/[0.1] p-4 z-50">
-            <div className="flex items-center justify-between pb-3 border-b border-slate-100 dark:border-white/[0.08]">
-              <div className="font-semibold text-sm text-slate-900 dark:text-white">Notifications</div>
-              <div className="flex items-center gap-3">
-                {unreadNotifCount > 0 && (
-                  <button
-                    onClick={() => {
-                      ChurchDataStore.markAllNotificationsRead();
-                      setNotifications(ChurchDataStore.getNotifications());
-                    }}
-                    className="text-xs text-[#3B82F6] hover:underline cursor-pointer"
-                  >
-                    Mark all read
-                  </button>
-                )}
-                {notifications.length > 0 && (
-                  <button
-                    onClick={() => {
-                      ChurchDataStore.clearNotifications();
-                      setNotifications([]);
-                    }}
-                    className="text-xs text-slate-400 hover:text-rose-500 transition cursor-pointer"
-                  >
-                    Clear
-                  </button>
-                )}
-                <button
-                  onClick={() => setIsNotifOpen(false)}
-                  className="text-slate-400 hover:text-white p-1"
-                  aria-label="Close notifications"
-                >
-                  <X className="w-4 h-4" />
-                </button>
-              </div>
-            </div>
-            {notifications.length === 0 ? (
-              <div className="py-8 text-center text-xs text-slate-400">
-                No notifications right now.
-              </div>
-            ) : (
-              <div className="divide-y divide-slate-100 dark:divide-white/[0.06] max-h-72 overflow-y-auto">
-                {notifications.map((n) => (
-                  <div
-                    key={n.id}
-                    onClick={() => {
-                      ChurchDataStore.markNotificationRead(n.id);
-                      setNotifications(ChurchDataStore.getNotifications());
-                      if (n.linkRoute) onTabChange(n.linkRoute);
-                      setIsNotifOpen(false);
-                    }}
-                    className={`py-3 px-2 rounded-lg cursor-pointer transition ${n.isRead ? 'opacity-70' : 'bg-blue-500/10'}`}
-                  >
-                    <div className="text-xs font-semibold text-slate-900 dark:text-white flex items-center justify-between">
-                      <span>{n.title}</span>
-                      {!n.isRead && <span className="w-1.5 h-1.5 rounded-full bg-[#3B82F6]"></span>}
-                    </div>
-                    <p className="text-xs text-slate-600 dark:text-slate-400 mt-1">{n.message}</p>
-                  </div>
-                ))}
-              </div>
-            )}
-
-            {/* Web Push Quick Action Footer */}
-            <div className="mt-3 pt-3 border-t border-slate-100 dark:border-white/[0.08] flex items-center justify-between text-xs">
-              <div className="text-[11px] text-slate-500 dark:text-slate-400 flex items-center gap-1.5">
-                <Bell className="w-3.5 h-3.5 text-[#DDA74F]" />
-                <span>Lock screen alerts</span>
-              </div>
-              <button
-                onClick={() => {
-                  setIsNotifOpen(false);
-                  onTabChange('web-push');
-                }}
-                className="text-[11px] font-bold text-[#DDA74F] hover:underline flex items-center gap-1 cursor-pointer"
-              >
-                Web Push Settings →
-              </button>
-            </div>
-          </div>
-        )}
 
         {/* Profile Avatar on Far Right */}
         <button

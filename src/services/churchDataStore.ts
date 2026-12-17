@@ -51,90 +51,124 @@ export class ChurchDataStore {
   private static _cachedUsers: UserProfile[] = [];
 
   static getUsers(): UserProfile[] {
-    const list = this.load<UserProfile[]>(KEY_USERS, INITIAL_USERS);
-    // Ensure all users have a username, exclude deleted members, and attach active restrictions
-    const normalized = list.map(u => ({
-      ...u,
-      username: u.username || u.name.toLowerCase().replace(/[^a-z0-9]/g, '')
-    }));
+    const list = this.load<UserProfile[]>(KEY_USERS, supabase ? [] : INITIAL_USERS);
+    // Ensure all users have a username, exclude deleted members & guests, and attach active restrictions
+    const seenIds = new Set<string>();
+    const normalized = list
+      .filter((u) => {
+        if (!u || !u.id || u.id === 'guest-visitor') return false;
+        const uname = u.username || u.name.toLowerCase().replace(/[^a-z0-9]/g, '');
+        if (MemberModerationService.isMemberDeleted(u.id, uname)) return false;
+        if (seenIds.has(u.id)) return false;
+        seenIds.add(u.id);
+        return true;
+      })
+      .map((u) => ({
+        ...u,
+        username: u.username || u.name.toLowerCase().replace(/[^a-z0-9]/g, '')
+      }));
     return MemberModerationService.attachRestrictionsToUsers(normalized);
   }
 
-  static async fetchUsersFromCloud(force: boolean = false): Promise<UserProfile[]> {
-    if (!supabase) return this.getUsers();
+  static async fetchUsersFromCloud(force = false, requireCloud = false): Promise<UserProfile[]> {
+    if (!supabase) {
+      if (requireCloud) throw new Error("Member directory unavailable");
+      return this.getUsers();
+    }
     const now = Date.now();
-    if (!force && this._cachedUsers.length > 0 && now - this._lastUsersFetchTime < 60000) {
+    if (!requireCloud && !force && now - this._lastUsersFetchTime < 60000) {
       return MemberModerationService.attachRestrictionsToUsers(this._cachedUsers);
     }
     try {
-      const [{ data, error }] = await Promise.all([
-        supabase
-          .from('church_members_auth')
-          .select('id, name, username, email, role, role_title, avatar, bio, created_at')
-          .order('created_at', { ascending: true }),
+      const client = supabase;
+      const page = (offset: number) => client.from('church_members_auth')
+        .select('id, name, username, email, role, role_title, avatar, bio, lockout_until, created_at', { count: 'exact' })
+        .order('created_at').order('id')
+        .range(offset, offset + 499);
+      const [first] = await Promise.all([
+        page(0),
         MemberModerationService.fetchRestrictionsFromCloud(force),
         MemberModerationService.fetchDeletedMembersFromCloud(force)
       ]);
+      if (first.error) throw first.error;
+      const data = first.data;
+      while (first.count !== null && data.length < first.count) {
+        const next = await page(data.length);
+        if (next.error || !next.data.length || next.count !== first.count) {
+          throw new Error('Member directory changed during sync. Try again.');
+        }
+        data.push(...next.data);
+      }
 
-      if (data && !error && data.length > 0) {
-        const localUsers = this.load<UserProfile[]>(KEY_USERS, INITIAL_USERS);
-        const mapped: UserProfile[] = data
-          .filter(d => !MemberModerationService.isMemberDeleted(d.id, d.username))
-          .map(d => {
-            const existing = localUsers.find(u => u.id === d.id || u.username?.toLowerCase() === d.username?.toLowerCase());
-            const isPending = d.role === 'ministry_member' && Boolean(
-              d.role_title && d.role_title.toLowerCase().includes('pending')
-            );
-            return {
-              id: d.id,
-              name: d.name,
-              username: d.username,
-              email: d.email,
-              role: d.role as UserRole,
-              roleTitle: d.role_title || (isPending ? 'Ministry Member (Pending)' : 'Church Member'),
-              avatar: d.avatar || '/icons/church-logo.png',
-              bio: d.bio || 'Faithful member of Beholding Jesus Church.',
-              ministryIds: existing?.ministryIds || [],
-              approvalStatus: isPending ? 'pending' : 'active',
-              targetMinistryId: existing?.targetMinistryId,
-              ministryMessage: existing?.ministryMessage,
-              joinedDate: d.created_at ? d.created_at.split('T')[0] : '2026-11-04'
-            };
-          });
-        this.save(KEY_USERS, mapped);
-        this._lastUsersFetchTime = Date.now();
-        this._cachedUsers = mapped;
+      const localUsers = new Map(this.getUsers().map(user => [user.id, user]));
+      const seenCloudIds = new Set<string>();
+      const mapped: UserProfile[] = data
+        .filter((d) => {
+          if (!d || !d.id || d.id === 'guest-visitor') return false;
+          if (MemberModerationService.isMemberDeleted(d.id, d.username)) return false;
+          if (seenCloudIds.has(d.id)) return false;
+          seenCloudIds.add(d.id);
+          return true;
+        })
+        .map(d => {
+          const existing = localUsers.get(d.id);
+          const isPending = d.role === 'ministry_member' && Boolean(
+            d.role_title && d.role_title.toLowerCase().includes('pending')
+          );
+          const isSuspended = Boolean(
+            d.lockout_until && new Date(d.lockout_until).getTime() > Date.now()
+          );
+          return {
+            id: d.id,
+            name: d.name,
+            username: d.username,
+            email: d.email,
+            role: d.role as UserRole,
+            roleTitle: d.role_title || (isPending ? 'Ministry Member (Pending)' : 'Church Member'),
+            avatar: d.avatar || '/icons/church-logo.png',
+            bio: d.bio || 'Faithful member of Beholding Jesus Church.',
+            ministryIds: existing?.ministryIds || [],
+            approvalStatus: isPending ? 'pending' : 'active',
+            isSuspended,
+            targetMinistryId: existing?.targetMinistryId,
+            ministryMessage: existing?.ministryMessage,
+            joinedDate: d.created_at || ''
+          };
+        });
+      this.save(KEY_USERS, mapped);
+      this._lastUsersFetchTime = Date.now();
+      this._cachedUsers = mapped;
 
-        // If current logged-in user is among the fetched cloud users, refresh active session; if deleted, sign out
-        try {
-          const sessRaw = localStorage.getItem('bjc_auth_session_v1');
-          if (sessRaw) {
-            const sess = JSON.parse(sessRaw);
-            const isDeleted = MemberModerationService.isMemberDeleted(sess.userId, sess.username);
-            const freshMe = mapped.find(u => u.id === sess.userId || (sess.username && u.username?.toLowerCase() === sess.username.toLowerCase()));
-            if (isDeleted || (!freshMe && sess.userId !== 'usr-owner-001')) {
-              localStorage.removeItem('bjc_auth_session_v1');
-              if (typeof window !== 'undefined') {
-                window.dispatchEvent(new Event('bjc_auth_change'));
-              }
-            } else if (freshMe) {
-              sess.role = freshMe.role;
-              sess.user = MemberModerationService.attachRestrictionsToUsers([freshMe])[0];
-              localStorage.setItem('bjc_auth_session_v1', JSON.stringify(sess));
-              if (typeof window !== 'undefined') {
-                window.dispatchEvent(new Event('bjc_auth_change'));
-              }
+      // If current logged-in user is among the fetched cloud users, refresh active session; if deleted, sign out
+      try {
+        const sessRaw = localStorage.getItem('bjc_auth_session_v1');
+        if (sessRaw) {
+          const sess = JSON.parse(sessRaw);
+          const isDeleted = MemberModerationService.isMemberDeleted(sess.userId, sess.username);
+          const freshMe = mapped.find(u => u.id === sess.userId);
+          if (isDeleted || (!freshMe && sess.userId !== 'usr-owner-001')) {
+            localStorage.removeItem('bjc_auth_session_v1');
+            if (typeof window !== 'undefined') {
+              window.dispatchEvent(new Event('bjc_auth_change'));
+            }
+          } else if (freshMe) {
+            sess.role = freshMe.role;
+            sess.user = MemberModerationService.attachRestrictionsToUsers([freshMe])[0];
+            localStorage.setItem('bjc_auth_session_v1', JSON.stringify(sess));
+            if (typeof window !== 'undefined') {
+              window.dispatchEvent(new Event('bjc_auth_change'));
             }
           }
-        } catch {}
-
-        const enriched = MemberModerationService.attachRestrictionsToUsers(mapped);
-        if (typeof window !== 'undefined') {
-          window.dispatchEvent(new Event('bjc_users_change'));
         }
-        return enriched;
+      } catch {}
+
+      const enriched = MemberModerationService.attachRestrictionsToUsers(mapped);
+      if (typeof window !== 'undefined') {
+        window.dispatchEvent(new Event('bjc_users_change'));
       }
+      return enriched;
     } catch (e) {
+      if (requireCloud) throw e;
       console.warn('fetchUsersFromCloud error:', e);
     }
     const fallback = this.getUsers();
@@ -151,6 +185,10 @@ export class ChurchDataStore {
       users.push(user);
     }
     this.save(KEY_USERS, users);
+    this._cachedUsers = users;
+    if (typeof window !== 'undefined') {
+      window.dispatchEvent(new Event('bjc_users_change'));
+    }
   }
 
   static updateUser(user: Partial<UserProfile> & { id: string }): UserProfile {
@@ -159,6 +197,10 @@ export class ChurchDataStore {
     if (idx >= 0) {
       users[idx] = { ...users[idx], ...user };
       this.save(KEY_USERS, users);
+      this._cachedUsers = users;
+      if (typeof window !== 'undefined') {
+        window.dispatchEvent(new Event('bjc_users_change'));
+      }
       return users[idx];
     }
     return user as UserProfile;
@@ -854,13 +896,14 @@ export class ChurchDataStore {
       const [{ data: cloudMember, error: memberErr }] = await Promise.all([
         supabase
           .from('church_members_auth')
-          .select('id, name, username, email, role, role_title, avatar, bio, created_at')
+          .select('id, name, username, email, role, role_title, avatar, bio, lockout_until, created_at')
           .eq('id', sess.userId)
           .maybeSingle(),
         MemberModerationService.fetchRestrictionsFromCloud(true),
         MemberModerationService.fetchDeletedMembersFromCloud(true)
       ]);
 
+      if (localStorage.getItem('bjc_auth_session_v1') !== sessRaw) return this.getCurrentUser();
       if (
         MemberModerationService.isMemberDeleted(sess.userId, sess.username) ||
         (!memberErr && !cloudMember && sess.userId !== 'usr-owner-001' && sess.username?.toLowerCase() !== 'johnmiko')
@@ -893,13 +936,24 @@ export class ChurchDataStore {
         });
       }
 
+      if (!cloudMember) return this.getCurrentUser();
       const existingUser = this.getCurrentUser();
       const currentRole = cloudMember ? cloudMember.role : existingUser?.role || 'regular_member';
       const isPending = Boolean(cloudMember?.role_title && cloudMember.role_title.toLowerCase().includes('pending'));
-      
-      const finalRole = (approvedMinistryIds.length > 0 || currentRole === 'ministry_member') ? 'ministry_member' : currentRole;
-      const finalRoleTitle = finalRole === 'ministry_member' ? 'Ministry Member' : (cloudMember?.role_title || 'Church Member');
+      const hasLeadershipRole = ['super_admin', 'church_admin', 'admin', 'pastor', 'ministry_leader'].includes(currentRole);
+
+      const finalRole = hasLeadershipRole
+        ? currentRole
+        : (approvedMinistryIds.length > 0 || currentRole === 'ministry_member')
+        ? 'ministry_member'
+        : currentRole;
+      const finalRoleTitle = hasLeadershipRole
+        ? (cloudMember?.role_title || existingUser?.roleTitle || 'Administrator')
+        : finalRole === 'ministry_member'
+        ? (cloudMember?.role_title && !isPending ? cloudMember.role_title : 'Ministry Member')
+        : (cloudMember?.role_title || 'Church Member');
       const finalApproval = (finalRole === 'ministry_member' && !isPending) ? 'active' : (isPending ? 'pending' : 'active');
+      const isSuspended = Boolean(cloudMember?.lockout_until && new Date(cloudMember.lockout_until).getTime() > Date.now());
 
       const mergedMinistryIds = Array.from(new Set([
         ...(existingUser?.ministryIds || []),
@@ -917,9 +971,11 @@ export class ChurchDataStore {
         bio: cloudMember?.bio || existingUser?.bio || 'Faithful member of Beholding Jesus Church.',
         ministryIds: mergedMinistryIds,
         approvalStatus: finalApproval,
+        isSuspended,
         joinedDate: cloudMember?.created_at ? cloudMember.created_at.split('T')[0] : existingUser?.joinedDate || '2026-11-04'
       };
 
+      if (localStorage.getItem('bjc_auth_session_v1') !== sessRaw) return this.getCurrentUser();
       sess.role = updatedUser.role;
       sess.user = updatedUser;
       localStorage.setItem('bjc_auth_session_v1', JSON.stringify(sess));
@@ -928,7 +984,6 @@ export class ChurchDataStore {
 
       if (typeof window !== 'undefined') {
         window.dispatchEvent(new Event('bjc_auth_change'));
-        window.dispatchEvent(new Event('bjc_users_change'));
       }
 
       return updatedUser;
@@ -2325,15 +2380,21 @@ export class ChurchDataStore {
   }
 
   // --- NOTIFICATIONS ---
-  static getNotifications(): NotificationItem[] {
+  private static storedNotifications(): NotificationItem[] {
     const list = this.load<NotificationItem[]>(KEY_NOTIFICATIONS, []);
     // Filter out old mock notifications
     return list.filter(n => !['notif-1', 'notif-2', 'notif-3'].includes(n.id));
   }
 
+  static getNotifications(): NotificationItem[] {
+    const userId = this.getCurrentUser()?.id;
+    return this.storedNotifications().filter(n => n.userId === userId);
+  }
+
   static markNotificationRead(id: string): void {
-    const list = this.getNotifications();
-    const target = list.find(n => n.id === id);
+    const list = this.storedNotifications();
+    const userId = this.getCurrentUser()?.id;
+    const target = list.find(n => n.id === id && n.userId === userId);
     if (target && !target.isRead) {
       target.isRead = true;
       this.save(KEY_NOTIFICATIONS, list);
@@ -2344,24 +2405,26 @@ export class ChurchDataStore {
   }
 
   static markAllNotificationsRead(): NotificationItem[] {
-    const list = this.getNotifications();
-    list.forEach(n => n.isRead = true);
+    const list = this.storedNotifications();
+    const userId = this.getCurrentUser()?.id;
+    list.filter(n => n.userId === userId).forEach(n => n.isRead = true);
     this.save(KEY_NOTIFICATIONS, list);
     if (typeof window !== 'undefined') {
       window.dispatchEvent(new CustomEvent('bjc_notifications_change'));
     }
-    return list;
+    return this.getNotifications();
   }
 
   static clearNotifications(): void {
-    this.save(KEY_NOTIFICATIONS, []);
+    const userId = this.getCurrentUser()?.id;
+    this.save(KEY_NOTIFICATIONS, this.storedNotifications().filter(n => n.userId !== userId));
     if (typeof window !== 'undefined') {
       window.dispatchEvent(new CustomEvent('bjc_notifications_change'));
     }
   }
 
   static addNotification(notif: Partial<NotificationItem>): NotificationItem {
-    const list = this.getNotifications();
+    const list = this.storedNotifications();
     const user = this.getCurrentUser() || this.getRequiredCurrentUser();
     const targetId = notif.id || `notif-${Date.now()}-${Math.random().toString(36).substr(2, 6)}`;
     

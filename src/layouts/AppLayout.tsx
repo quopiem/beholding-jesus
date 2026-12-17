@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useRef } from 'react';
+import { HeaderDialog } from '../components/HeaderDialog';
 import { 
   Home, BookOpen, MessageSquare, Users, Music, Calendar, 
   Heart, Shield, Bell, Moon, Sun, Search, Menu, X, 
@@ -6,6 +7,7 @@ import {
   UserPlus, LogIn, LogOut, KeyRound, UserCheck, User, HandHeart, Compass, BookMarked, RefreshCw
 } from 'lucide-react';
 import { GlobalHeader } from '../components/GlobalHeader';
+import { NotificationsModal } from '../components/NotificationsModal';
 import { ChurchDataStore } from '../services/churchDataStore';
 import { AuthService } from '../services/authService';
 import { AdminService } from '../services/adminService';
@@ -66,6 +68,7 @@ export const AppLayout: React.FC<AppLayoutProps> = ({
     const handleNotifs = () => {
       setNotifications(ChurchDataStore.getNotifications());
     };
+    handleNotifs();
     window.addEventListener('bjc_notifications_change', handleNotifs);
     window.addEventListener('storage', handleNotifs);
     const handleSyncFeedSearch = (e: Event) => {
@@ -78,7 +81,7 @@ export const AppLayout: React.FC<AppLayoutProps> = ({
       window.removeEventListener('storage', handleNotifs);
       window.removeEventListener('bjc_feed_search', handleSyncFeedSearch);
     };
-  }, []);
+  }, [currentUser.id]);
 
   useEffect(() => {
     if (currentUserProp) {
@@ -191,7 +194,10 @@ export const AppLayout: React.FC<AppLayoutProps> = ({
 
   useEffect(() => {
     if (typeof window === 'undefined') return;
-    const onResize = () => setIsMobileViewport(window.innerWidth < 768);
+    const onResize = () => {
+      setIsMobileViewport(window.innerWidth < 768);
+      if (window.innerWidth >= 768) setIsMobileMenuOpen(false);
+    };
     window.addEventListener('resize', onResize);
     return () => window.removeEventListener('resize', onResize);
   }, []);
@@ -750,7 +756,7 @@ export const AppLayout: React.FC<AppLayoutProps> = ({
       {/* ============================================================== */}
       <div className="flex-1 flex flex-col min-w-0 h-full overflow-hidden relative">
         
-        {/* Shared Fixed Global Header Bar (hidden in BJC AI, Bible views, and active mobile Fellowship conversation) */}
+        {/* Shared Fixed Global Header Bar (hidden in BJC AI, Bible views, Feed, and active mobile Fellowship conversation) */}
         {!hideGlobalHeader && (
           <GlobalHeader
             currentTab={currentTab}
@@ -759,11 +765,23 @@ export const AppLayout: React.FC<AppLayoutProps> = ({
             isDarkMode={isDarkMode}
             onToggleDarkMode={() => setIsDarkMode(!isDarkMode)}
             isMobileMenuOpen={isMobileMenuOpen}
-            onToggleMobileMenu={() => setIsMobileMenuOpen(!isMobileMenuOpen)}
+            onToggleMobileMenu={() => {
+              const next = !isMobileMenuOpen;
+              setIsMobileMenuOpen(next);
+              if (next) {
+                setIsNotifOpen(false);
+                setIsMoreDrawerOpen(false);
+              }
+            }}
             isNotifOpen={isNotifOpen}
-            setIsNotifOpen={setIsNotifOpen}
-            notifications={notifications}
-            setNotifications={setNotifications}
+            setIsNotifOpen={(val) => {
+              const next = typeof val === 'function' ? val(isNotifOpen) : val;
+              setIsNotifOpen(next);
+              if (next) {
+                setIsMobileMenuOpen(false);
+                setIsMoreDrawerOpen(false);
+              }
+            }}
             unreadNotifCount={unreadNotifCount}
             unreadGroupsCount={unreadGroupsCount}
             unreadDirectCount={unreadDirectCount}
@@ -776,101 +794,131 @@ export const AppLayout: React.FC<AppLayoutProps> = ({
           />
         )}
 
+        <NotificationsModal
+          isOpen={isNotifOpen}
+          onClose={() => setIsNotifOpen(false)}
+          notifications={notifications}
+          setNotifications={setNotifications}
+          unreadNotifCount={unreadNotifCount}
+          onNavigateTab={onTabChange}
+        />
+
         {/* Exact spacer reserving fixed GlobalHeader height (56px mobile / 64px sm+) */}
         {!hideGlobalHeader && <div className="h-14 sm:h-16 shrink-0" aria-hidden="true" />}
 
-        {/* Mobile Dropdown Drawer */}
-        {isMobileMenuOpen && (
-          <div className="md:hidden fixed top-14 sm:top-16 left-0 right-0 z-39 max-h-[calc(100dvh-3.5rem)] overflow-y-auto overscroll-contain bg-white dark:bg-slate-900 border-b border-slate-200 dark:border-slate-800 px-4 py-3 space-y-1 shadow-xl">
-            {navItems.map(item => {
-              const Icon = item.icon;
-              return (
-                <button
-                  key={item.id}
-                  onClick={() => {
-                    onTabChange(item.id);
-                    setIsMobileMenuOpen(false);
-                  }}
-                  className={`w-full flex items-center justify-between px-3 py-2 rounded-lg text-sm font-medium ${
-                    currentTab === item.id 
-                      ? 'bg-[#1e293b] text-white font-semibold' 
-                      : 'text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800'
-                  }`}
-                >
-                  <div className="flex items-center gap-3">
-                    <Icon className="w-4 h-4" />
-                    <span>{item.label}</span>
-                  </div>
-                  {item.badge && (
-                    <span className="text-[10px] px-2 py-0.5 rounded-full bg-gold/20 text-gold-dark font-bold">
-                      {item.badge}
+        {isMobileMenuOpen && isMobileViewport && (
+          <HeaderDialog label="Navigation menu" onClose={() => setIsMobileMenuOpen(false)}>
+            <div className="min-h-0 overflow-y-auto overscroll-contain touch-pan-y bg-white dark:bg-[#111319] rounded-2xl px-4 pb-3 space-y-1">
+              <div className="sticky top-0 flex items-center justify-between py-2 bg-white dark:bg-[#111319] border-b border-stone-200 dark:border-white/10">
+                <span className="font-bold text-sm text-stone-900 dark:text-white">Menu</span>
+                <button type="button" aria-label="Close navigation menu" onClick={() => setIsMobileMenuOpen(false)}
+                  className="p-2 text-stone-600 dark:text-stone-200">
+                  <X className="w-5 h-5" />
+                </button>
+              </div>
+              {navItems.map(item => {
+                const Icon = item.icon;
+                const active = currentTab === item.id;
+                return (
+                  <button
+                    key={item.id}
+                    type="button"
+                    onClick={() => {
+                      onTabChange(item.id);
+                      setIsMobileMenuOpen(false);
+                    }}
+                    className={`w-full flex items-center justify-between px-3 py-2.5 rounded-xl text-sm font-medium transition cursor-pointer ${
+                      active
+                        ? 'bg-[#2563EB] text-white font-semibold shadow-xs'
+                        : 'text-slate-700 dark:text-slate-200 hover:bg-stone-100 dark:hover:bg-white/[0.06]'
+                    }`}
+                  >
+                    <div className="flex items-center gap-3">
+                      <Icon className="w-4 h-4 shrink-0" />
+                      <span>{item.label}</span>
+                    </div>
+                    {item.badge && (
+                      <span className={`text-[10px] px-2 py-0.5 rounded-full font-bold ${
+                        active
+                          ? 'bg-white text-[#2563EB]'
+                          : 'bg-[#DDA74F]/20 text-[#99793D] dark:text-[#F4C978]'
+                      }`}>
+                        {item.badge}
+                      </span>
+                    )}
+                  </button>
+                );
+              })}
+
+              {canAccessAdmin && (
+                <div className="pt-2 mt-2 border-t border-stone-200/80 dark:border-white/[0.08] space-y-1.5">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      onTabChange('admin');
+                      setIsMobileMenuOpen(false);
+                    }}
+                    className="w-full flex items-center justify-between px-3 py-2.5 rounded-xl text-sm font-semibold text-amber-700 dark:text-amber-300 bg-amber-500/10 hover:bg-amber-500/20 border border-amber-500/25 cursor-pointer"
+                  >
+                    <div className="flex items-center gap-3">
+                      <Shield className="w-4 h-4" />
+                      <span>Admin Console</span>
+                    </div>
+                    <span className={`text-[9px] px-2 py-0.5 rounded font-bold uppercase tracking-wider ${
+                      isSuperAdmin ? 'bg-purple-600 text-white' : 'bg-amber-500/20 text-amber-700 dark:text-amber-300'
+                    }`}>
+                      {isSuperAdmin ? 'Super Admin' : 'Admin'}
                     </span>
-                  )}
-                </button>
-              );
-            })}
-            {canAccessAdmin && (
-              <>
-                <button
-                  onClick={() => {
-                    onTabChange('admin');
-                    setIsMobileMenuOpen(false);
-                  }}
-                  className="w-full flex items-center justify-between px-3 py-2 rounded-lg text-sm font-medium text-amber-600 dark:text-amber-400"
-                >
-                  <div className="flex items-center gap-3">
-                    <Shield className="w-4 h-4" />
-                    <span>Admin Console</span>
-                  </div>
-                  <span className={`text-[9px] px-2 py-0.5 rounded font-bold uppercase tracking-wider ${
-                    isSuperAdmin ? 'bg-purple-600 text-white' : 'bg-amber-500/20 text-amber-700'
-                  }`}>
-                    {isSuperAdmin ? 'Super Admin' : 'Admin'}
-                  </span>
-                </button>
+                  </button>
 
+                  <a
+                    href="/admin.html"
+                    onClick={() => setIsMobileMenuOpen(false)}
+                    className="w-full flex items-center justify-between px-3 py-2.5 rounded-xl text-xs font-semibold text-[#8C5858] dark:text-[#F4C978] bg-[#F8F3F0] dark:bg-white/[0.05] border border-[#EBDCD5] dark:border-white/[0.1]"
+                  >
+                    <span className="flex items-center gap-2">
+                      <Sparkles className="w-3.5 h-3.5 text-purple-500" />
+                      <span>Dedicated Admin Site</span>
+                    </span>
+                    <ExternalLink className="w-3.5 h-3.5" />
+                  </a>
+                </div>
+              )}
+
+              {/* Mobile Sanctuary Info & Sign Out */}
+              <div className="pt-2 mt-2 border-t border-stone-200/80 dark:border-white/[0.08] space-y-2 pb-1">
                 <a
-                  href="/admin.html"
-                  className="w-full flex items-center justify-between px-3 py-2 rounded-lg text-xs font-semibold text-[#8C5858] bg-[#F8F3F0] dark:bg-slate-800/80 border border-[#EBDCD5] dark:border-slate-700"
+                  href={CHURCH_INFO.googleMapsUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="p-3 rounded-xl bg-stone-50 dark:bg-white/[0.04] border border-stone-200/80 dark:border-white/[0.08] flex items-center justify-between text-xs"
                 >
-                  <span className="flex items-center gap-2">
-                    <Sparkles className="w-3.5 h-3.5 text-purple-600" />
-                    <span>Dedicated Admin Site</span>
-                  </span>
-                  <ExternalLink className="w-3.5 h-3.5" />
-                </a>
-              </>
-            )}
-
-            {/* Mobile Sanctuary Info & Sign Out */}
-            <div className="pt-2 mt-2 border-t border-slate-100 dark:border-slate-800 space-y-2">
-              <a
-                href={CHURCH_INFO.googleMapsUrl}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="p-3 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200/80 dark:border-slate-800 flex items-center justify-between text-xs"
-              >
-                <div className="space-y-0.5">
-                  <div className="font-bold text-slate-900 dark:text-white flex items-center gap-1.5">
-                    <MapPin className="w-3.5 h-3.5 text-gold" />
-                    <span>Church Sanctuary</span>
+                  <div className="space-y-0.5">
+                    <div className="font-bold text-slate-900 dark:text-white flex items-center gap-1.5">
+                      <MapPin className="w-3.5 h-3.5 text-[#DDA74F]" />
+                      <span>Church Sanctuary</span>
+                    </div>
+                    <div className="text-[11px] text-slate-500 dark:text-slate-400 line-clamp-1">{CHURCH_INFO.shortAddress}</div>
                   </div>
-                  <div className="text-[11px] text-slate-500 line-clamp-1">{CHURCH_INFO.shortAddress}</div>
-                </div>
-                <ExternalLink className="w-4 h-4 text-slate-400" />
-              </a>
+                  <ExternalLink className="w-4 h-4 text-slate-400 shrink-0" />
+                </a>
 
-              <button
-                onClick={handleLogout}
-                className="w-full flex items-center justify-between p-2.5 rounded-xl bg-rose-50 dark:bg-rose-950/40 text-rose-600 dark:text-rose-400 text-xs font-semibold"
-              >
-                <div className="flex items-center gap-2">
-                  <LogOut className="w-4 h-4" />
-                  <span>Sign Out (@{currentUser.username || 'member'})</span>
-                </div>
-              </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setIsMobileMenuOpen(false);
+                    handleLogout();
+                  }}
+                  className="w-full flex items-center justify-between p-2.5 rounded-xl bg-rose-50 dark:bg-rose-950/40 text-rose-600 dark:text-rose-400 text-xs font-semibold cursor-pointer"
+                >
+                  <div className="flex items-center gap-2">
+                    <LogOut className="w-4 h-4" />
+                    <span>Sign Out (@{currentUser.username || 'member'})</span>
+                  </div>
+                </button>
+              </div>
             </div>
-          </div>
+          </HeaderDialog>
         )}
 
         {/* Global Search Modal */}
@@ -1172,6 +1220,27 @@ export const AppLayout: React.FC<AppLayoutProps> = ({
                     Account & Links
                   </div>
                   <div className="space-y-1.5">
+                    <button
+                      onClick={() => {
+                        setIsMoreDrawerOpen(false);
+                        setIsNotifOpen(true);
+                      }}
+                      className="w-full flex items-center justify-between p-3 rounded-xl bg-white dark:bg-slate-800/80 border border-stone-200/60 dark:border-slate-800 text-slate-800 dark:text-slate-200 text-xs font-medium cursor-pointer"
+                    >
+                      <div className="flex items-center gap-3">
+                        <Bell className="w-4 h-4 text-[#DDA74F]" />
+                        <span>Notifications</span>
+                      </div>
+                      <div className="flex items-center gap-2">
+                        {unreadNotifCount > 0 && (
+                          <span className="px-2 py-0.5 rounded-full bg-rose-500 text-white text-[10px] font-bold">
+                            {unreadNotifCount}
+                          </span>
+                        )}
+                        <ChevronRight className="w-4 h-4 text-slate-400" />
+                      </div>
+                    </button>
+
                     <button
                       onClick={() => {
                         onTabChange('profile');

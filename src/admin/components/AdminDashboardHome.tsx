@@ -64,6 +64,7 @@ export const AdminDashboardHome: React.FC<AdminDashboardHomeProps> = ({
   const [recentAnnouncements, setRecentAnnouncements] = useState<AdminAnnouncement[]>([]);
   const [recentLogs, setRecentLogs] = useState<AdminAuditLog[]>([]);
   const [loading, setLoading] = useState(false);
+  const [directoryUnavailable, setDirectoryUnavailable] = useState(false);
   const [isSyncing, setIsSyncing] = useState(false);
 
   const loadData = async (isInitial = false) => {
@@ -77,15 +78,16 @@ export const AdminDashboardHome: React.FC<AdminDashboardHomeProps> = ({
         AdminAnnouncementService.getAllAnnouncements(),
         AdminAnnouncementService.getAuditLogs(),
         ChurchDataStore.fetchJoinRequestsFromCloud(),
-        ChurchDataStore.fetchUsersFromCloud(true),
+        ChurchDataStore.fetchUsersFromCloud(true, true).catch(() => null),
         AuthService.fetchRecoveryRequestsFromCloud(),
         AdminService.fetchAdminRequestsFromCloud(),
         MemberModerationService.fetchRestrictionsFromCloud(true)
       ]);
       const statsData = await AdminAnnouncementService.getDashboardStats(allAnnouncements);
+      setDirectoryUnavailable(!users);
       setStats({
         ...statsData,
-        totalMembers: Math.max(statsData.totalMembers, users?.length || 0)
+        totalMembers: users?.length ?? 0
       });
       setRecentAnnouncements(allAnnouncements.slice(0, 5));
       setRecentLogs(logsData.slice(0, 6));
@@ -270,10 +272,10 @@ export const AdminDashboardHome: React.FC<AdminDashboardHomeProps> = ({
             </div>
           </div>
           <div className="text-2xl sm:text-3xl font-bold font-serif text-slate-900">
-            {loading ? '—' : stats.totalMembers}
+            {loading || directoryUnavailable ? '—' : stats.totalMembers}
           </div>
           <div className="text-[11px] text-stone-500 mt-1.5 flex items-center gap-1 group-hover:text-[#9E7634] font-medium">
-            <span>Manage member accounts</span>
+            <span>{directoryUnavailable ? 'Open Members to retry sync' : 'Manage member accounts'}</span>
             <ArrowRight className="w-3 h-3 group-hover:translate-x-0.5 transition-transform" />
           </div>
         </div>

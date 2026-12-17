@@ -36,7 +36,9 @@ export interface AdminAuditLog {
     | 'IMAGE_UPLOAD'
     | 'RESTRICT_MEMBER'
     | 'LIFT_MEMBER_RESTRICTION'
-    | 'DELETE_MEMBER_ACCOUNT';
+    | 'DELETE_MEMBER_ACCOUNT'
+    | 'PROMOTE_ADMIN'
+    | 'REMOVE_ADMIN_ROLE';
   entity_type: string;
   entity_id?: string;
   details: string;

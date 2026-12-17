@@ -423,35 +423,16 @@ export class AdminAnnouncementService {
    */
   static async getDashboardStats(preloadedAnnouncements?: AdminAnnouncement[]): Promise<AdminDashboardStats> {
     const announcements = preloadedAnnouncements || await this.getAllAnnouncements();
-    let membersCount = 8;
+    const membersCount = ChurchDataStore.getUsers().length;
     let eventsCount = 4;
 
     try {
-      // Use instant local data as immediate baseline
-      const localUsers = ChurchDataStore.getUsers();
-      if (localUsers && localUsers.length > 0) {
-        membersCount = localUsers.length;
-      }
       const cloudEvents = await ChurchDataStore.fetchEventsFromCloud(true);
       if (cloudEvents) {
         eventsCount = cloudEvents.length;
       }
     } catch {
       // fallback
-    }
-
-    // Quick background check for member count with 2s timeout
-    if (supabase) {
-      try {
-        const countPromise = supabase.from('church_members_auth').select('id', { count: 'exact', head: true });
-        const timeoutPromise = new Promise<{ count: null }>((resolve) => setTimeout(() => resolve({ count: null }), 2000));
-        const res = await Promise.race([countPromise, timeoutPromise]);
-        if (res && typeof res.count === 'number') {
-          membersCount = res.count;
-        }
-      } catch {
-        // use local
-      }
     }
 
     const publishedCount = announcements.filter(a => a.status === 'published').length;
@@ -476,7 +457,7 @@ export class AdminAnnouncementService {
     const log: AdminAuditLog = {
       id: `log-${Date.now()}`,
       action,
-      entity_type: 'announcement',
+      entity_type: ['PROMOTE_ADMIN', 'REMOVE_ADMIN_ROLE'].includes(action) ? 'member' : 'announcement',
       entity_id: entityId,
       details,
       performed_by: admin?.username || 'johnmiko',

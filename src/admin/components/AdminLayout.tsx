@@ -87,20 +87,26 @@ export const AdminLayout: React.FC<AdminLayoutProps> = ({
 
       setRestrictedMembersCount(MemberModerationService.getAllActiveRestrictions().length);
     } catch {
-      const pendingReg = ChurchDataStore.getPendingMinistryRegistrations().length;
-      const pendingJoin = ChurchDataStore.getJoinRequests().filter((j) => j.status === 'pending').length;
-      setPendingMinistryCount(pendingReg + pendingJoin);
-      setPendingRecoveryCount(AuthService.getRecoveryRequests().filter((r) => r.status === 'pending').length);
-      setPendingAdminCount(AdminService.getAdminRequests().filter((r) => r.status === 'pending').length);
-      setRestrictedMembersCount(MemberModerationService.getAllActiveRestrictions().length);
+      refreshLocalCounts();
     }
+  };
+
+  // Cloud fetches emit their own change events, including for empty lists.
+  // Re-read the cache here so an empty inbox cannot trigger a fetch loop.
+  const refreshLocalCounts = () => {
+    const pendingReg = ChurchDataStore.getPendingMinistryRegistrations().length;
+    const pendingJoin = ChurchDataStore.getJoinRequests().filter(j => j.status === 'pending').length;
+    setPendingMinistryCount(pendingReg + pendingJoin);
+    setPendingRecoveryCount(AuthService.getRecoveryRequests().filter(r => r.status === 'pending').length);
+    setPendingAdminCount(AdminService.getAdminRequests().filter(r => r.status === 'pending').length);
+    setRestrictedMembersCount(MemberModerationService.getAllActiveRestrictions().length);
   };
 
   useEffect(() => {
     updateCounts();
     const interval = setInterval(updateCounts, 120000);
 
-    const handleSync = () => updateCounts();
+    const handleSync = refreshLocalCounts;
     window.addEventListener('bjc_join_requests_change', handleSync);
     window.addEventListener('bjc_recovery_change', handleSync);
     window.addEventListener('bjc_admin_requests_change', handleSync);

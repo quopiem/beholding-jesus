@@ -1,0 +1,142 @@
+// Run after npm run build. Set CHROME_PATH if Chrome is installed elsewhere.
+import puppeteer from 'puppeteer-core';
+import {preview} from 'vite';
+import assert from 'node:assert/strict';
+
+const browser = await puppeteer.launch({
+  executablePath: process.env.CHROME_PATH || 'C:/Program Files/Google/Chrome/Application/chrome.exe',
+  headless: true,
+  args: ['--disable-background-networking']
+});
+const server = await preview({preview:{host:'127.0.0.1', port:4189}});
+try {
+  const page = await browser.newPage();
+  page.setDefaultTimeout(6000);
+  const errors = [];
+  page.on('pageerror', e=>{console.log(e.message); errors.push(e.message)});
+  const base = server.resolvedUrls.local[0];
+  const owner = {id:'usr-owner-001', name:'Owner', username:'johnmiko', email:'owner@example.test', role:'super_admin', role_title:'Owner'};
+  const member = {id:'test-id', name:'Test Member', username:'example', email:'test@example.test', role:'regular_member', role_title:'Church Member'};
+  const users = [owner, member];
+  let failWrite = false;
+  let failRead = false;
+  await page.setRequestInterception(true);
+  page.on('request', async req=>{
+    const url = new URL(req.url());
+    if (req.url().startsWith(base) || url.protocol==='data:') return req.continue();
+    if (!url.pathname.startsWith('/rest/v1/')) return req.abort();
+    const headers = {'access-control-allow-origin':'*','access-control-allow-methods':'GET, HEAD, PATCH, POST, OPTIONS','access-control-allow-headers':'*','access-control-expose-headers':'content-range','content-type':'application/json'};
+    if (req.method()==='OPTIONS') return req.respond({status:200,headers});
+    let data = [], status = 200;
+    if (url.pathname.endsWith('/church_members_auth')) {
+      const id = url.searchParams.get('id')?.slice(3);
+      const row = users.find(u=>u.id===id);
+      if (req.method()==='PATCH') {
+        if (failWrite || !row || row !== member || url.searchParams.get('role') !== 'eq.'+row.role) status=403;
+        else Object.assign(row, JSON.parse(req.postData()));
+      } else if (failRead) status=403;
+      data = id ? [row] : users;
+      headers['content-range']='0-'+(data.length-1)+'/'+data.length;
+      if (req.headers().accept?.includes('object')) data=data[0];
+    }
+    return req.respond({status,headers,body:JSON.stringify(status===200 ? data : {message:'denied'})});
+  });
+  await page.evaluateOnNewDocument((owner,member)=>{
+    if (location.hostname !== '127.0.0.1') return;
+    if (sessionStorage.getItem('seeded')) return;
+    sessionStorage.setItem('seeded', 'yes');
+    localStorage.setItem('bjc_auth_session_v1',JSON.stringify({userId:member.id,username:member.username,user:{...member,ministryIds:[]},expiresAt:new Date(Date.now()+86400000)}));
+    localStorage.setItem('bjc_super_admin_session_v1',JSON.stringify(owner));
+    localStorage.setItem('bjc_notifications_v4',JSON.stringify(Array.from({length:31},(_,i)=>({
+      id:'example-'+i,title:'Alert '+i,message:'Example notification',userId:i ? member.id : owner.id,isRead:false,linkRoute:'events'
+    }))));
+  },owner,member);
+  const mobile = {width:320,height:540,isMobile:true,hasTouch:true};
+  await page.setViewport(mobile);
+  const click = async selector=>{const el=await page.waitForSelector(selector,{visible:true}); await el.tap()};
+  const hasText = async text=>{
+    try {
+      await page.waitForFunction(t=>document.body.innerText.includes(t),{},text);
+    } catch (err) {
+      console.error('Missing',text,await page.evaluate(()=>document.body.innerText.slice(0,700)));
+      throw err;
+    }
+  };
+  const button = async text=>{
+    console.log('Checking', text);
+    await hasText(text);
+    const el=await page.evaluateHandle(t=>[...document.querySelectorAll('button')].find(b=>b.offsetWidth && b.innerText.includes(t)),text);
+    await page.waitForFunction(b=>!b.disabled,{},el);
+    await el.asElement().click();
+  };
+  const checkPanel = async ()=>{
+    await page.waitForSelector('dialog[open]');
+    const bounds=await page.$eval('dialog > div',el=>{
+      const r=el.getBoundingClientRect();
+      const list=el.querySelector('.overflow-y-auto');
+      list.scrollTop=9999;
+      return [r.top,r.bottom,innerHeight,list.scrollTop,list.clientHeight];
+    });
+    console.log('Panel bounds, viewport, scroll offset, scroll area',bounds);
+    assert(bounds[0]>=0 && bounds[1]<=bounds[2] && bounds[3]>0 && bounds[4]>0);
+  };
+  await page.goto(base,{waitUntil:'domcontentloaded'});
+  await click('nav[aria-label="Mobile Navigation"] button:first-child');
+  await click('[aria-label="Toggle Navigation"]');
+  await checkPanel();
+  await click('[aria-label="Close navigation menu"]');
+  await click('button[title="Notifications"]');
+  await checkPanel();
+  assert(!await page.$eval('dialog',d=>d.innerText.includes('Alert 0')));
+  await button('Mark all read');
+  await button('Clear');
+  await hasText('No notifications right now.');
+  assert.equal(await page.evaluate(()=>JSON.parse(localStorage.getItem('bjc_notifications_v4')).length),1);
+  await click('[aria-label="Close notifications"]');
+  await click('[aria-label="Toggle Navigation"]');
+  await button('Events & Calendar');
+  await page.waitForSelector('dialog',{hidden:true});
+  console.log('Mobile panels passed');
+  await page.goto(base+'admin.html',{waitUntil:'domcontentloaded'});
+  await click('[aria-label="Open menu"]');
+  await button('Church Members');
+  await hasText('2 Registered');
+  page.on('dialog',dialog=>dialog.accept());
+  failWrite=true;
+  await button('Make Admin');
+  await hasText('Role change could not be confirmed');
+  assert.equal(member.role,'regular_member');
+  failWrite=false;
+  await page.waitForFunction(()=>[...document.querySelectorAll('button')].some(b=>b.offsetWidth && b.innerText.includes('Make Admin') && !b.disabled));
+  await button('Make Admin');
+  await hasText('Remove Admin');
+  assert.equal(member.role,'church_admin');
+  await page.setViewport({width:1366,height:800});
+  await button('Manage Members');
+  await hasText('Remove Admin');
+  await button('Remove Admin');
+  await hasText('Make Admin');
+  assert.equal(member.role,'regular_member');
+  failRead=true;
+  await button('Sync Members');
+  await hasText('Could not refresh members');
+  failRead=false;
+  users.length=0;
+  await button('Sync Members');
+  await hasText('No registered members yet.');
+  const admin = { ...member, id:'another-id', username:'another', role:'church_admin' };
+  users.push(owner, member, admin);
+  await page.evaluate(user=>localStorage.setItem('bjc_super_admin_session_v1', JSON.stringify(user)),admin);
+  await page.reload({waitUntil:'domcontentloaded'});
+  await button('Manage Members');
+  await hasText('3 Registered');
+  assert(!await page.evaluate(()=>document.body.innerText.includes('Make Admin')));
+  admin.role='regular_member';
+  await page.evaluate(()=>window.dispatchEvent(new Event('focus')));
+  await page.waitForFunction(()=>!localStorage.getItem('bjc_super_admin_session_v1'));
+  assert.deepEqual(errors,[]);
+  console.log('Admin directory, failure handling, promotion and removal passed');
+} finally {
+  await browser.close();
+  await server.close();
+}

@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from 'react';
+import { supabase } from '../lib/supabase';
 import { AdminAuthService } from './services/adminAuthService';
 import { AdminUser, AdminAnnouncement } from './types';
 import { AdminLayout, AdminViewType } from './components/AdminLayout';
@@ -26,6 +27,31 @@ export const AdminApp: React.FC = () => {
     setCurrentAdmin(active);
     setCheckingAuth(false);
   }, []);
+
+  useEffect(() => {
+    if (!currentAdmin || currentAdmin.role === 'super_admin' || !supabase) return;
+    const client = supabase;
+    let active = true;
+    const verifyAccess = async () => {
+      if (document.hidden) return;
+      const { data, error } = await client.from('church_members_auth')
+        .select('role, lockout_until').eq('id', currentAdmin.id).maybeSingle();
+      if (!active || error) return;
+      if (!data || !['church_admin', 'admin'].includes(data.role) ||
+          (data.lockout_until && Date.parse(data.lockout_until) > Date.now())) {
+        AdminAuthService.logout();
+        setCurrentAdmin(null);
+      }
+    };
+    void verifyAccess();
+    const timer = window.setInterval(verifyAccess, 60000);
+    window.addEventListener('focus', verifyAccess);
+    return () => {
+      active = false;
+      window.clearInterval(timer);
+      window.removeEventListener('focus', verifyAccess);
+    };
+  }, [currentAdmin]);
 
   const handleLoginSuccess = (user: AdminUser) => {
     setCurrentAdmin(user);

@@ -356,6 +356,64 @@ export class AdminService {
   // 4. SUPER ADMIN APPROVAL / REJECTION & PROMOTION
   // -------------------------------------------------------------
 
+  // Both direct promotions and request approvals must update exactly one
+  // existing account before the local directory or audit trail changes.
+  private static async changeAdminRole(
+    targetId: string, caller: UserProfile | AdminUser, promote: boolean
+  ) {
+    if (!this.isSuperAdmin(caller) || ('is_suspended' in caller && caller.is_suspended)) {
+      throw new Error('Only the Super Admin can change administrator access.');
+    }
+    const target = ChurchDataStore.getUsers().find(user => user.id === targetId);
+    if (!target || target.id === caller.id || target.id === DESIGNATED_SUPER_ADMIN_ID ||
+        target.username?.toLowerCase() === DESIGNATED_SUPER_ADMIN_USERNAME ||
+        target.email?.toLowerCase() === DESIGNATED_SUPER_ADMIN_EMAIL ||
+        target.role === 'super_admin') {
+      throw new Error('Cannot change this account. Refresh the member directory.');
+    }
+    const eligible = promote
+      ? ['regular_member', 'ministry_member', 'ministry_leader', 'pastor']
+      : ['church_admin', 'admin'];
+    if (!eligible.includes(target.role)) throw new Error('Role changed. Refresh the member directory.');
+    if (!supabase) throw new Error('Connect to the church server to change roles.');
+
+    const role = promote ? 'church_admin' : 'regular_member';
+    const roleTitle = promote ? 'Church Administrator' : 'Church Member';
+    const { data, error } = await supabase.from('church_members_auth')
+      .update({ role, role_title: roleTitle, updated_at: new Date().toISOString() })
+      .eq('id', target.id)
+      .eq('role', target.role)
+      .eq('username', target.username!)
+      .select('id, role').single();
+    if (error || data?.id !== targetId || data.role !== role) {
+      throw new Error('Role change could not be confirmed. Sync Members and try again.');
+    }
+    const updated = { ...target, role, roleTitle };
+    ChurchDataStore.addUser(updated);
+    return updated;
+  }
+
+  static async promoteMember(targetId: string, caller: UserProfile | AdminUser) {
+    const pending = this.getAdminRequests().find(r => r.userId === targetId && r.status === 'pending');
+    if (pending) return this.approveAdminRequest(pending.id, caller);
+    try {
+      const target = await this.changeAdminRole(targetId, caller, true);
+      await this.recordAuditLog({
+        action: 'PROMOTE_ADMIN',
+        performedBy: caller.id,
+        performedByName: caller.name,
+        performedByRole: caller.role,
+        targetUserId: target.id,
+        targetUserName: target.name,
+        targetUserEmail: target.email,
+        details: `Granted Church Admin access to @${target.username}.`
+      });
+      return { success: true };
+    } catch (err) {
+      return { success: false, error: err instanceof Error ? err.message : 'Could not grant admin access.' };
+    }
+  }
+
   /**
    * Super Admin approves an applicant to become Admin.
    * Strictly enforces that caller must be the Super Admin.
@@ -380,35 +438,20 @@ export class AdminService {
       return { success: false, error: 'This request has already been approved.' };
     }
 
+    try {
+      await this.changeAdminRole(req.userId, caller, true);
+    } catch (err) {
+      return { success: false, error: err instanceof Error ? err.message : 'Could not grant admin access.' };
+    }
+
     // Update request record
     req.status = 'approved';
     req.resolvedAt = new Date().toISOString();
     req.resolvedBy = caller.name;
     this.saveAdminRequests(requests);
 
-    // Promote target user to church_admin
-    const users = ChurchDataStore.getUsers();
-    let target = users.find(u => u.id === req.userId || u.username?.toLowerCase() === req.userUsername?.toLowerCase());
-
-    if (target) {
-      target.role = 'church_admin';
-      target.roleTitle = 'Church Administrator';
-      target.isSuspended = false;
-      ChurchDataStore.addUser(target);
-    }
-
-    // Update Supabase Cloud church_members_auth
     if (supabase) {
       try {
-        await supabase
-          .from('church_members_auth')
-          .update({
-            role: 'church_admin',
-            role_title: 'Church Administrator',
-            updated_at: new Date().toISOString()
-          })
-          .or(`id.eq.${req.userId},username.ilike.${req.userUsername || req.userName}`);
-
         await supabase
           .from('church_prayer_requests')
           .update({
@@ -672,29 +715,11 @@ export class AdminService {
       return { success: false, error: 'Security Violation: The Super Admin role cannot be removed.' };
     }
 
-    const users = ChurchDataStore.getUsers();
-    const target = users.find(u => u.id === targetUserId);
-    if (!target) return { success: false, error: 'Target admin account not found.' };
-
-    // Revert to regular member
-    target.role = 'regular_member';
-    target.roleTitle = 'Church Member';
-    target.isSuspended = false;
-    ChurchDataStore.addUser(target);
-
-    if (supabase) {
-      try {
-        await supabase
-          .from('church_members_auth')
-          .update({
-            role: 'regular_member',
-            role_title: 'Church Member',
-            updated_at: new Date().toISOString()
-          })
-          .eq('id', targetUserId);
-      } catch (err) {
-        console.warn('removeAdminRole cloud update error:', err);
-      }
+    let target: UserProfile;
+    try {
+      target = await this.changeAdminRole(targetUserId, caller, false);
+    } catch (err) {
+      return { success: false, error: err instanceof Error ? err.message : 'Could not remove admin access.' };
     }
 
     await this.recordAuditLog({

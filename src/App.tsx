@@ -58,6 +58,14 @@ export function App() {
     MemberModerationService.fetchRestrictionsFromCloud(true);
     MemberModerationService.fetchDeletedMembersFromCloud(true);
 
+    const refreshSession = () => {
+      if (!document.hidden && ChurchDataStore.getCurrentUser()) {
+        void ChurchDataStore.syncCurrentUserFromCloud();
+      }
+    };
+    window.addEventListener('focus', refreshSession);
+    const roleTimer = window.setInterval(refreshSession, 60000);
+
     const handleAuthChange = () => {
       const u = ChurchDataStore.getCurrentUser();
       setCurrentUser(u);
@@ -72,6 +80,8 @@ export function App() {
     window.addEventListener('bjc_users_change', handleAuthChange);
     window.addEventListener('storage', handleAuthChange);
     return () => {
+      window.clearInterval(roleTimer);
+      window.removeEventListener('focus', refreshSession);
       unsubRestrictions();
       window.removeEventListener('bjc_auth_change', handleAuthChange);
       window.removeEventListener('bjc_member_restrictions_change', handleAuthChange);

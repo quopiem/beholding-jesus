@@ -45,7 +45,7 @@ export const AdminAuditLogsView: React.FC = () => {
             </span>
           </div>
           <p className="text-xs text-[#78716E] mt-1">
-            Immutable log of announcements created, published, modified, and deleted by Super Admin
+            Review administrative actions, including member role changes and announcement updates.
           </p>
         </div>
 
@@ -63,7 +63,7 @@ export const AdminAuditLogsView: React.FC = () => {
       <div className="bg-white p-4 rounded-2xl border border-[#E8DBD4] shadow-xs flex flex-col sm:flex-row items-center justify-between gap-4">
         {/* Action Type Filter */}
         <div className="flex items-center gap-1 overflow-x-auto w-full sm:w-auto">
-          {['all', 'RESTRICT_MEMBER', 'LIFT_MEMBER_RESTRICTION', 'DELETE_MEMBER_ACCOUNT', 'CREATE_ANNOUNCEMENT', 'EDIT_ANNOUNCEMENT', 'DELETE_ANNOUNCEMENT', 'PUBLISH_ANNOUNCEMENT', 'LOGIN'].map((act) => {
+          {['all', 'PROMOTE_ADMIN', 'REMOVE_ADMIN_ROLE', 'RESTRICT_MEMBER', 'LIFT_MEMBER_RESTRICTION', 'DELETE_MEMBER_ACCOUNT', 'CREATE_ANNOUNCEMENT', 'EDIT_ANNOUNCEMENT', 'DELETE_ANNOUNCEMENT', 'PUBLISH_ANNOUNCEMENT', 'LOGIN'].map((act) => {
             const active = actionFilter === act;
             const label = act === 'all'
               ? 'All Activities'

@@ -192,24 +192,10 @@ export class AuthService {
       joinedDate: new Date().toISOString().split('T')[0]
     };
 
-    // Store in credential database
-    const creds = this.getCredentials();
-    creds.push({
-      userId: newUserId,
-      username,
-      salt,
-      passwordHash,
-      failedAttempts: 0,
-      lockoutUntil: null,
-      createdAt: new Date().toISOString(),
-      updatedAt: new Date().toISOString()
-    });
-    this.saveCredentials(creds);
-
     // Sync to Supabase Cloud Database so account works on mobile and all devices
     if (supabase) {
       try {
-        await supabase.from('church_members_auth').insert({
+        const { error } = await supabase.from('church_members_auth').insert({
           id: newUserId,
           username,
           name: data.fullName.trim(),
@@ -223,10 +209,28 @@ export class AuthService {
           failed_attempts: 0,
           lockout_until: null
         });
-      } catch (err) {
-        console.warn('Supabase cloud registration fallback:', err);
+        if (error?.code === '23505') {
+          return { success: false, error: 'This username is already taken. Please choose another.' };
+        }
+        if (error) throw error;
+      } catch {
+        return { success: false, error: 'Could not confirm registration with the church server. Check your connection and try again.' };
       }
     }
+
+    // Store in credential database
+    const creds = this.getCredentials();
+    creds.push({
+      userId: newUserId,
+      username,
+      salt,
+      passwordHash,
+      failedAttempts: 0,
+      lockoutUntil: null,
+      createdAt: new Date().toISOString(),
+      updatedAt: new Date().toISOString()
+    });
+    this.saveCredentials(creds);
 
     // Clear any old deletion tombstone if re-registering a fresh account with this username
     await MemberModerationService.clearDeletedTombstone(newUserId, username);
