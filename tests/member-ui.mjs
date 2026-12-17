@@ -1,4 +1,5 @@
 // Run after npm run build. Set CHROME_PATH if Chrome is installed elsewhere.
+import { createHash, randomUUID } from 'node:crypto';
 import puppeteer from 'puppeteer-core';
 import {preview} from 'vite';
 import assert from 'node:assert/strict';
@@ -26,7 +27,7 @@ try {
     const url = new URL(req.url());
     if (req.url().startsWith(base) || url.protocol==='data:') return req.continue();
     if (!url.pathname.startsWith('/rest/v1/')) return req.abort();
-    const headers = {'access-control-allow-origin':'*','access-control-allow-methods':'GET, HEAD, PATCH, POST, OPTIONS','access-control-allow-headers':'*','access-control-expose-headers':'content-range','content-type':'application/json'};
+    const headers = {'access-control-allow-origin':'*','access-control-allow-methods':'GET, HEAD, PATCH, POST, DELETE, OPTIONS','access-control-allow-headers':'*','access-control-expose-headers':'content-range','content-type':'application/json'};
     if (req.method()==='OPTIONS') return req.respond({status:200,headers});
     let data = [], status = 200;
     if (url.pathname.endsWith('/church_prayer_requests') && req.method() === 'POST') {
@@ -37,16 +38,27 @@ try {
       }
     }
     if (url.searchParams.get('category') === 'eq.sys_admin_access_request' && application) {
-      data = [application];
+      if (req.method()==='PATCH') {
+        if (application.is_answered || url.searchParams.get('id') !== 'eq.'+application.id) status=409;
+        else Object.assign(application,JSON.parse(req.postData()));
+      }
+      data = req.headers().accept?.includes('object') ? application : [application];
     }
     if (url.pathname.endsWith('/church_members_auth')) {
       const id = url.searchParams.get('id')?.slice(3);
-      const row = users.find(u=>u.id===id);
+      const username = url.searchParams.get('username')?.slice(3);
+      const row = users.find(u=>id ? u.id===id : u.username===username);
+      if (req.method()==='POST') {
+        const newUser = JSON.parse(req.postData());
+        if (users.some(u=>u.username===newUser.username)) status=409;
+        else users.push(newUser);
+      }
       if (req.method()==='PATCH') {
-        if (failWrite || !row || row !== member || url.searchParams.get('role') !== 'eq.'+row.role) status=403;
-        else Object.assign(row, JSON.parse(req.postData()));
+        const update = JSON.parse(req.postData());
+        if (failWrite || !row || (row === owner && update.role) || (update.role && url.searchParams.get('role') !== 'eq.'+row.role)) status=403;
+        else Object.assign(row, update);
       } else if (failRead) status=403;
-      data = id ? [row] : users;
+      data = id || username ? (row ? [row] : []) : users;
       headers['content-range']='0-'+(data.length-1)+'/'+data.length;
       if (req.headers().accept?.includes('object')) data=data[0];
     }
@@ -187,6 +199,87 @@ try {
   assert.equal(await page.$('#admin-reason'),null);
   await checkCentered();
   console.log('Centered application, retry and pending status passed');
+  // A fresh visitor can apply from the portal without a session. All backend calls are mocked.
+  application=null;
+  const visitPortal = async user=>{
+    await page.evaluate(u=>{
+      localStorage.clear();
+      if (u) localStorage.setItem('bjc_super_admin_session_v1',JSON.stringify(u));
+    },user);
+    await page.goto(base+'admin.html',{waitUntil:'domcontentloaded'});
+  };
+  const ownerPassword = randomUUID();
+  owner.salt = randomUUID();
+  owner.password_hash = createHash('sha256').update(owner.salt+ownerPassword+'bjc_salt_key_2026').digest('hex');
+  const review = async () => {
+    await visitPortal(null);
+    await hasText('Enter Admin Dashboard');
+    await page.type('[name=identifier]',owner.username);
+    await page.type('[name=password]',ownerPassword);
+    await button('Enter Admin Dashboard');
+    await click('[aria-label="Open menu"]');
+    await button('Admin Management');
+    await button('Pending Requests');
+    await hasText('Review the Sunday calendar');
+  };
+  const noSession = async () => assert(await page.evaluate(()=>
+    !localStorage.getItem('bjc_super_admin_session_v1') && !localStorage.getItem('bjc_auth_session_v1')));
+  const password='ExampleTest123';
+  await visitPortal(null);
+  await button('Apply for Admin');
+  await checkCentered();
+  for (const [name,value] of Object.entries({
+    fullName:'Applicant Test', username:'applicant', email:'applicant@example.test',
+    password,confirmPassword:password,reason:'Review the Sunday calendar'
+  })) await page.type('dialog [name='+name+']',value);
+  failWrite=true;
+  await button('Submit Application');
+  await hasText('Your member account was created');
+  await noSession();
+  failWrite=false;
+  await button('Submit Application');
+  await hasText('Application pending review');
+  assert.equal(users.filter(u=>u.username==='applicant').length,1);
+  const applicant=users.find(u=>u.username==='applicant');
+  assert.equal(applicant.role,'regular_member');
+  assert.equal(application.user_id,applicant.id);
+  assert(!JSON.stringify(application).includes(password));
+  await noSession();
+  await button('Back to sign in');
+  await page.type('input[name=password]',password);
+  await button('Enter Admin Dashboard');
+  await hasText('pending Super Admin approval');
+  await noSession();
+  await review();
+  await button('Reject');
+  await button('Confirm Rejection');
+  await hasText('Rejected Admin access request');
+  assert.equal(JSON.parse(application.testimony_text).status,'rejected');
+  assert.equal(applicant.role,'regular_member');
+  await visitPortal(null);
+  await button('Apply for Admin');
+  await button('Existing member');
+  await page.type('dialog [name=username]','applicant');
+  await page.type('dialog [name=password]',password);
+  await page.type('dialog [name=reason]','Review the Sunday calendar');
+  await button('Submit Application');
+  await hasText('Application pending review');
+  await noSession();
+  await review();
+  await button('Approve Admin');
+  await hasText('Approved Applicant Test');
+  assert.equal(applicant.role,'church_admin');
+  assert.equal(JSON.parse(application.testimony_text).status,'approved');
+  await visitPortal(null);
+  await hasText('Enter Admin Dashboard');
+  await page.type('[name=identifier]','applicant');
+  await page.type('[name=password]',password);
+  await button('Enter Admin Dashboard');
+  await hasText('Manage Members');
+  await click('[aria-label="Open menu"]');
+  await hasText('Church Members');
+  assert(!await page.evaluate(()=>document.body.innerText.includes('Admin Management')));
+  console.log('Portal registration, retry, rejection, reapplication, approval and sign-in passed');
   assert.deepEqual(errors,[]);
   console.log('Admin directory, failure handling, promotion and removal passed');
 } finally {

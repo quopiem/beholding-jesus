@@ -485,7 +485,7 @@ export const AdminManagementView: React.FC<AdminManagementViewProps> = ({ curren
                           </span>
                         </div>
 
-                        <div className="text-xs text-slate-500 flex items-center gap-3">
+                        <div className="text-xs text-slate-500 flex flex-wrap items-center gap-3 break-all">
                           <span className="flex items-center gap-1">
                             <Mail className="w-3.5 h-3.5 text-slate-400" />
                             {req.userEmail || `${req.userUsername}@beholdingjesus.org`}
@@ -778,14 +778,14 @@ export const AdminManagementView: React.FC<AdminManagementViewProps> = ({ curren
                   Approved Admins manage website CMS, announcements, events, and ministries, but are strictly prohibited from approving, creating, or removing other Admins.
                 </p>
                 <div className="pt-1 text-[11px] font-mono text-amber-700 dark:text-amber-400">
-                  Status: Backend-Enforced RBAC Protected
+                  Admin applications require Super Admin approval.
                 </div>
               </div>
             </div>
 
             <div className="border-t border-slate-100 dark:border-slate-800 pt-4 space-y-2 text-xs text-slate-500">
               <div className="font-semibold text-slate-700 dark:text-slate-300">
-                Core Security Invariants Enforced:
+                Admin permissions
               </div>
               <ul className="list-disc pl-5 space-y-1">
                 <li>Two Super Admin accounts can NEVER exist simultaneously.</li>
@@ -793,7 +793,6 @@ export const AdminManagementView: React.FC<AdminManagementViewProps> = ({ curren
                 <li>Admins cannot approve or reject Admin Access Requests.</li>
                 <li>Admins cannot delete or modify the Super Admin account.</li>
                 <li>Removing an Admin preserves their profile and historical church content.</li>
-                <li>Direct URL entry validates user clearance on the backend before rendering.</li>
               </ul>
             </div>
           </div>

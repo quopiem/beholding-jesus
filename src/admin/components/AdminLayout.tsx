@@ -72,7 +72,7 @@ export const AdminLayout: React.FC<AdminLayoutProps> = ({
       const [joins, recs, adminReqs] = await Promise.all([
         ChurchDataStore.fetchJoinRequestsFromCloud(),
         AuthService.fetchRecoveryRequestsFromCloud(),
-        AdminService.fetchAdminRequestsFromCloud(),
+        isSuperAdmin ? AdminService.fetchAdminRequestsFromCloud() : [],
         MemberModerationService.fetchRestrictionsFromCloud()
       ]);
       const pendingReg = ChurchDataStore.getPendingMinistryRegistrations().length;

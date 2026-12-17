@@ -18,6 +18,7 @@ export const AdminMinistryRequestsView: React.FC<AdminMinistryRequestsViewProps>
   onNavigateToAdminManagement,
   currentAdmin
 }) => {
+  const canReviewAdmins = AdminService.isSuperAdmin(currentAdmin);
   const [activeSubTab, setActiveSubTab] = useState<'registrations' | 'join_requests' | 'admin_requests'>('registrations');
   const [pendingRegistrations, setPendingRegistrations] = useState<UserProfile[]>(() =>
     ChurchDataStore.getPendingMinistryRegistrations()
@@ -37,7 +38,7 @@ export const AdminMinistryRequestsView: React.FC<AdminMinistryRequestsViewProps>
       const [cloudJoin, cloudUsers, cloudAdminReqs] = await Promise.all([
         ChurchDataStore.fetchJoinRequestsFromCloud(force),
         ChurchDataStore.fetchUsersFromCloud(force),
-        AdminService.fetchAdminRequestsFromCloud()
+        canReviewAdmins ? AdminService.fetchAdminRequestsFromCloud() : []
       ]);
       if (cloudJoin) setJoinRequests(cloudJoin);
       if (cloudUsers) {
@@ -128,7 +129,8 @@ export const AdminMinistryRequestsView: React.FC<AdminMinistryRequestsViewProps>
   const handleRejectAdmin = async (req: AdminAccessRequest) => {
     const operator = currentAdmin || ChurchDataStore.getCurrentUser();
     if (!operator) return;
-    const note = prompt(`Optional reason to reject Admin application for "${req.userName}":`) || undefined;
+    const note = prompt(`Optional reason to reject Admin application for "${req.userName}":`);
+    if (note === null) return;
     const res = await AdminService.rejectAdminRequest(req.id, operator as any, note);
     if (res.success) {
       setSuccessMessage(`Rejected Admin access request for ${req.userName}.`);
@@ -141,7 +143,7 @@ export const AdminMinistryRequestsView: React.FC<AdminMinistryRequestsViewProps>
 
   const pendingJoin = joinRequests.filter(r => r.status === 'pending');
   const pastJoin = joinRequests.filter(r => r.status !== 'pending');
-  const pendingAdmin = adminRequests.filter(r => r.status === 'pending');
+  const pendingAdmin = canReviewAdmins ? adminRequests.filter(r => r.status === 'pending') : [];
   const pastAdmin = adminRequests.filter(r => r.status !== 'pending');
 
   const getMinistryBadgeColor = (minId: string) => {
@@ -262,7 +264,7 @@ export const AdminMinistryRequestsView: React.FC<AdminMinistryRequestsViewProps>
           )}
         </button>
 
-        <button
+        {canReviewAdmins && <button
           onClick={() => setActiveSubTab('admin_requests')}
           className={`flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-bold transition cursor-pointer shrink-0 ${
             activeSubTab === 'admin_requests'
@@ -279,7 +281,7 @@ export const AdminMinistryRequestsView: React.FC<AdminMinistryRequestsViewProps>
               {pendingAdmin.length}
             </span>
           )}
-        </button>
+        </button>}
       </div>
 
       {/* TAB 1: NEW REGISTRATIONS (MINISTRY MEMBERS PENDING) */}
@@ -451,7 +453,7 @@ export const AdminMinistryRequestsView: React.FC<AdminMinistryRequestsViewProps>
       )}
 
       {/* TAB 3: ADMIN ACCESS APPLICATIONS */}
-      {activeSubTab === 'admin_requests' && (
+      {canReviewAdmins && activeSubTab === 'admin_requests' && (
         <div className="space-y-6">
           <div className="space-y-3">
             <div className="flex items-center justify-between">

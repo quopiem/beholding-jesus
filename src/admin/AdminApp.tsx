@@ -1,5 +1,4 @@
 import React, { useState, useEffect } from 'react';
-import { supabase } from '../lib/supabase';
 import { AdminAuthService } from './services/adminAuthService';
 import { AdminUser, AdminAnnouncement } from './types';
 import { AdminLayout, AdminViewType } from './components/AdminLayout';
@@ -22,28 +21,30 @@ export const AdminApp: React.FC = () => {
   const [checkingAuth, setCheckingAuth] = useState(true);
 
   useEffect(() => {
-    // Check existing Super Admin session
-    const active = AdminAuthService.getCurrentAdmin();
-    setCurrentAdmin(active);
-    setCheckingAuth(false);
+    let mounted = true;
+    const cached = AdminAuthService.getCurrentAdmin();
+    const restore = async () => {
+      const valid = cached && await AdminAuthService.verifyAccess(cached);
+      if (!mounted) return;
+      if (valid) setCurrentAdmin(cached);
+      else if (cached) AdminAuthService.logout();
+      setCheckingAuth(false);
+    };
+    void restore();
+    return () => { mounted = false; };
   }, []);
 
   useEffect(() => {
-    if (!currentAdmin || currentAdmin.role === 'super_admin' || !supabase) return;
-    const client = supabase;
+    if (!currentAdmin) return;
     let active = true;
     const verifyAccess = async () => {
       if (document.hidden) return;
-      const { data, error } = await client.from('church_members_auth')
-        .select('role, lockout_until').eq('id', currentAdmin.id).maybeSingle();
-      if (!active || error) return;
-      if (!data || !['church_admin', 'admin'].includes(data.role) ||
-          (data.lockout_until && Date.parse(data.lockout_until) > Date.now())) {
+      const valid = await AdminAuthService.verifyAccess(currentAdmin);
+      if (active && !valid) {
         AdminAuthService.logout();
         setCurrentAdmin(null);
       }
     };
-    void verifyAccess();
     const timer = window.setInterval(verifyAccess, 60000);
     window.addEventListener('focus', verifyAccess);
     return () => {
@@ -116,7 +117,7 @@ export const AdminApp: React.FC = () => {
           onNavigateToAudit={() => setCurrentView('audit')}
           onNavigateToRequests={() => setCurrentView('requests')}
           onNavigateToRecovery={() => setCurrentView('recovery')}
-          onNavigateToAdminManagement={() => setCurrentView('admin_management')}
+          onNavigateToAdminManagement={currentAdmin.role === 'super_admin' ? () => setCurrentView('admin_management') : undefined}
           onOpenCreateModal={handleCreateFromDashboard}
           onEditAnnouncement={handleEditFromDashboard}
         />
@@ -128,7 +129,7 @@ export const AdminApp: React.FC = () => {
 
       {currentView === 'requests' && (
         <AdminMinistryRequestsView 
-          onNavigateToAdminManagement={() => setCurrentView('admin_management')}
+          onNavigateToAdminManagement={currentAdmin.role === 'super_admin' ? () => setCurrentView('admin_management') : undefined}
           currentAdmin={currentAdmin}
         />
       )}

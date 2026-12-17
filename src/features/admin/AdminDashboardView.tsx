@@ -52,7 +52,7 @@ export const AdminDashboardView: React.FC = () => {
         ChurchDataStore.fetchJoinRequestsFromCloud(),
         AuthService.fetchRecoveryRequestsFromCloud(),
         ChurchDataStore.fetchUsersFromCloud(),
-        AdminService.fetchAdminRequestsFromCloud(),
+        AdminService.isSuperAdmin(ChurchDataStore.getCurrentUser()) ? AdminService.fetchAdminRequestsFromCloud() : [],
         ChurchDataStore.fetchEventsFromCloud(true)
       ]);
       if (cloudAnn) setAnnList(cloudAnn);

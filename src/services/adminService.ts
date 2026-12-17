@@ -251,6 +251,7 @@ export class AdminService {
     if (latest?.status === 'pending') {
       return { 
         success: false, 
+        request: latest,
         error: 'You already have an active Admin Access Request pending review by the Super Admin.' 
       };
     }
@@ -335,12 +336,14 @@ export class AdminService {
         .select('id, category, title, description, user_id, author_name, is_answered, testimony_text, created_at')
         .eq('category', 'sys_admin_access_request')
         .order('created_at', { ascending: false })
-        .limit(50);
+        .order('id');
 
       if (data && !error) {
         const cloudRequests: AdminAccessRequest[] = data.map(d => {
           try {
-            return JSON.parse(d.testimony_text || '{}');
+            const parsed = JSON.parse(d.testimony_text);
+            if (parsed.id !== d.id || parsed.userId !== d.user_id) throw new Error('Invalid application');
+            return parsed;
           } catch {
             return {
               id: d.id,
@@ -355,18 +358,8 @@ export class AdminService {
           }
         });
 
-        const local = this.getAdminRequests();
-        const map = new Map<string, AdminAccessRequest>();
-        cloudRequests.forEach(r => map.set(r.id, r));
-        local.forEach(r => {
-          if (!map.has(r.id)) map.set(r.id, r);
-        });
-
-        const merged = Array.from(map.values()).sort((a, b) => 
-          new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime()
-        );
-        this.saveAdminRequests(merged);
-        return merged;
+        this.saveAdminRequests(cloudRequests);
+        return cloudRequests;
       }
     } catch (e) {
       console.warn('fetchAdminRequestsFromCloud error:', e);
@@ -436,6 +429,35 @@ export class AdminService {
     }
   }
 
+  // Recheck the request and member identity before acting on a cached review card.
+  private static async pendingApplication(requestId: string) {
+    if (!supabase) throw new Error('Connect to the church server to review applications.');
+    const cached = this.getAdminRequests().find(r => r.id === requestId);
+    if (!cached || cached.status !== 'pending') throw new Error('This application is no longer pending.');
+    const { data, error } = await supabase.from('church_prayer_requests')
+      .select('testimony_text').eq('category', 'sys_admin_access_request')
+      .eq('id', requestId).eq('user_id', cached.userId).eq('is_answered', false).single();
+    if (error || !data?.testimony_text) throw new Error('Could not confirm this application. Refresh and try again.');
+    const request: AdminAccessRequest = JSON.parse(data.testimony_text);
+    if (request.id !== requestId || request.userId !== cached.userId || request.status !== 'pending' ||
+        request.userUsername !== cached.userUsername || request.userName !== cached.userName ||
+        request.userEmail !== cached.userEmail || request.reason !== cached.reason) {
+      throw new Error('Application changed. Refresh before making a decision.');
+    }
+    return request;
+  }
+
+  private static async saveDecision(request: AdminAccessRequest) {
+    if (!supabase) throw new Error('Could not connect to the church server.');
+    const { error } = await supabase.from('church_prayer_requests')
+      .update({ is_answered: true, testimony_text: JSON.stringify(request) })
+      .eq('category', 'sys_admin_access_request').eq('id', request.id)
+      .eq('user_id', request.userId).eq('is_answered', false)
+      .select('id').single();
+    if (error) throw new Error('Could not save the decision. Refresh and try again.');
+    this.saveAdminRequests(this.getAdminRequests().map(r => r.id === request.id ? request : r));
+  }
+
   /**
    * Super Admin approves an applicant to become Admin.
    * Strictly enforces that caller must be the Super Admin.
@@ -452,38 +474,25 @@ export class AdminService {
       };
     }
 
-    const requests = this.getAdminRequests();
-    const req = requests.find(r => r.id === requestId);
-    if (!req) return { success: false, error: 'Admin request not found.' };
-
-    if (req.status === 'approved') {
-      return { success: false, error: 'This request has already been approved.' };
-    }
-
+    let req: AdminAccessRequest;
+    let granted = false;
     try {
-      await this.changeAdminRole(req.userId, caller, true);
-    } catch (err) {
-      return { success: false, error: err instanceof Error ? err.message : 'Could not grant admin access.' };
-    }
-
-    // Update request record
-    req.status = 'approved';
-    req.resolvedAt = new Date().toISOString();
-    req.resolvedBy = caller.name;
-    this.saveAdminRequests(requests);
-
-    if (supabase) {
-      try {
-        await supabase
-          .from('church_prayer_requests')
-          .update({
-            is_answered: true,
-            testimony_text: JSON.stringify(req)
-          })
-          .eq('id', requestId);
-      } catch (err) {
-        console.warn('approveAdminRequest cloud update error:', err);
+      const request = await this.pendingApplication(requestId);
+      const members = await ChurchDataStore.fetchUsersFromCloud(true, true);
+      const account = members.find(user => user.id === request.userId);
+      if (!account || account.username !== request.userUsername || account.email !== request.userEmail ||
+          account.name !== request.userName || account.isSuspended) {
+        return { success: false, error: 'Account details changed or access is suspended. Verify the member before approval.' };
       }
+      // Allow retrying the decision if the role write succeeded but saving the review failed.
+      if (account.role !== 'church_admin') await this.changeAdminRole(account.id, caller, true);
+      granted = true;
+      req = { ...request, status: 'approved', resolvedAt: new Date().toISOString(), resolvedBy: caller.name };
+      await this.saveDecision(req);
+    } catch (err) {
+      return { success: false, error: granted
+        ? 'Admin access was granted, but the decision was not confirmed. Refresh and retry approval.'
+        : err instanceof Error ? err.message : 'Could not grant admin access.' };
     }
 
     // Record audit log
@@ -537,28 +546,16 @@ export class AdminService {
       };
     }
 
-    const requests = this.getAdminRequests();
-    const req = requests.find(r => r.id === requestId);
-    if (!req) return { success: false, error: 'Admin request not found.' };
-
-    req.status = 'rejected';
-    req.rejectionReason = note?.trim() || 'Request was not approved at this time.';
-    req.resolvedAt = new Date().toISOString();
-    req.resolvedBy = caller.name;
-    this.saveAdminRequests(requests);
-
-    if (supabase) {
-      try {
-        await supabase
-          .from('church_prayer_requests')
-          .update({
-            is_answered: false,
-            testimony_text: JSON.stringify(req)
-          })
-          .eq('id', requestId);
-      } catch (err) {
-        console.warn('rejectAdminRequest cloud update error:', err);
-      }
+    let req: AdminAccessRequest;
+    try {
+      const request = await this.pendingApplication(requestId);
+      req = {
+        ...request, status: 'rejected', rejectionReason: note?.trim() || 'Request was not approved at this time.',
+        resolvedAt: new Date().toISOString(), resolvedBy: caller.name
+      };
+      await this.saveDecision(req);
+    } catch (err) {
+      return { success: false, error: err instanceof Error ? err.message : 'Could not decline application.' };
     }
 
     await this.recordAuditLog({

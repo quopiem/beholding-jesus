@@ -80,7 +80,7 @@ export const AdminDashboardHome: React.FC<AdminDashboardHomeProps> = ({
         ChurchDataStore.fetchJoinRequestsFromCloud(),
         ChurchDataStore.fetchUsersFromCloud(true, true).catch(() => null),
         AuthService.fetchRecoveryRequestsFromCloud(),
-        AdminService.fetchAdminRequestsFromCloud(),
+        onNavigateToAdminManagement ? AdminService.fetchAdminRequestsFromCloud() : [],
         MemberModerationService.fetchRestrictionsFromCloud(true)
       ]);
       const statsData = await AdminAnnouncementService.getDashboardStats(allAnnouncements);
@@ -414,7 +414,7 @@ export const AdminDashboardHome: React.FC<AdminDashboardHomeProps> = ({
         </div>
 
         {/* Admin Requests */}
-        <div
+        {onNavigateToAdminManagement && <div
           onClick={onNavigateToAdminManagement}
           className={`p-5 rounded-2xl border transition-all cursor-pointer group col-span-2 lg:col-span-2 ${
             pendingAdminCount > 0
@@ -444,7 +444,7 @@ export const AdminDashboardHome: React.FC<AdminDashboardHomeProps> = ({
                 : 'No pending administrator access requests — system roles healthy'}
             </div>
           </div>
-        </div>
+        </div>}
       </div>
 
       {/* Main Content Grid: Recent Announcements + Audit Feed */}

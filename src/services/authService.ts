@@ -59,16 +59,12 @@ export class AuthService {
 
     const existing = this.getCredentials();
     if (existing.length === 0) {
-      const defaultPasswords: Record<string, string> = {
-        johnmiko: 'Password123!'
-      };
-
-      const users = ChurchDataStore.getUsers();
+      const users = ChurchDataStore.getUsers().filter(u => u.role === 'regular_member');
       const initialCreds: AuthCredential[] = [];
 
       for (const u of users) {
         const uname = (u.username || u.name.toLowerCase().replace(/[^a-z0-9]/g, '')).toLowerCase();
-        const pwd = defaultPasswords[uname] || 'Member2026!';
+        const pwd = 'Member2026!';
         const salt = this.generateSalt();
         const passwordHash = await this.hashPassword(pwd, salt);
 
@@ -266,7 +262,8 @@ export class AuthService {
   // -------------------------------------------------------------
   // 5. LOGIN WORKFLOW (With Rate Limiting & Lockout & Cloud Supabase Sync)
   // -------------------------------------------------------------
-  static async login(rawUsername: string, rawPassword: string): Promise<AuthResult> {
+  // Verify an existing account without creating a member or administrator session.
+  static async verifyCredentials(rawUsername: string, rawPassword: string, requireCloud = true): Promise<AuthResult> {
     await this.initializeDefaultCredentials();
 
     const username = rawUsername.trim().toLowerCase();
@@ -279,8 +276,8 @@ export class AuthService {
       try {
         const { data: cloudMember, error } = await supabase
           .from('church_members_auth')
-          .select('*')
-          .eq('username', username)
+          .select('id, username, name, email, role, role_title, avatar, bio, salt, password_hash, failed_attempts, lockout_until, created_at, updated_at')
+          .eq(username.includes('@') ? 'email' : 'username', username)
           .maybeSingle();
 
         if (error) {
@@ -328,6 +325,10 @@ export class AuthService {
         console.warn('Cloud login fetch error:', err);
         cloudServiceError = 'Unable to connect to the church server. Please check your internet connection and try again.';
       }
+    }
+
+    if (requireCloud && !cloudUserObj) {
+      return { success: false, error: cloudServiceError || 'Invalid member username or password.' };
     }
 
     // 2. If not found in cloud, fall back to local credentials (for demo users / offline)
@@ -400,7 +401,7 @@ export class AuthService {
           supabase.from('church_members_auth').update({
             failed_attempts: credential.failedAttempts,
             lockout_until: credential.lockoutUntil
-          }).eq('username', username).then();
+          }).eq('id', cloudUserObj.id).then();
         }
 
         return {
@@ -412,7 +413,7 @@ export class AuthService {
       if (supabase && cloudUserObj) {
         supabase.from('church_members_auth').update({
           failed_attempts: credential.failedAttempts
-        }).eq('username', username).then();
+        }).eq('id', cloudUserObj.id).then();
       }
 
       const attemptsLeft = MAX_FAILED_ATTEMPTS - credential.failedAttempts;
@@ -429,7 +430,7 @@ export class AuthService {
       supabase.from('church_members_auth').update({
         failed_attempts: 0,
         lockout_until: null
-      }).eq('username', username).then();
+      }).eq('id', cloudUserObj.id).then();
     }
 
     // Resolve user profile
@@ -480,12 +481,20 @@ export class AuthService {
       };
     }
 
+    return { success: true, user };
+  }
+
+  static async login(rawUsername: string, rawPassword: string): Promise<AuthResult> {
+    const result = await this.verifyCredentials(rawUsername, rawPassword, false);
+    if (!result.success || !result.user) return result;
+    const user = result.user;
+
     // Create Secure Session
     const sessionToken = `bjc_sess_${Date.now()}_${this.generateSalt()}`;
     const session: AuthSession = {
       token: sessionToken,
       userId: user.id,
-      username: user.username || credential.username,
+      username: user.username || rawUsername.trim().toLowerCase(),
       role: user.role,
       user,
       expiresAt: new Date(Date.now() + 7 * 24 * 60 * 60 * 1000).toISOString(), // 7 days

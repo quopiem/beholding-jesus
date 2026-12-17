@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
-import { Shield, Lock, User, ArrowLeft, AlertCircle, CheckCircle2, Eye, EyeOff, Sparkles } from 'lucide-react';
+import { Shield, Lock, User, ArrowLeft, AlertCircle, UserPlus, Eye, EyeOff } from 'lucide-react';
 import { AdminAuthService } from '../services/adminAuthService';
+import { AdminRegistrationDialog } from './AdminRegistrationDialog';
 import { AdminUser } from '../types';
 
 interface AdminLoginViewProps {
@@ -9,7 +10,8 @@ interface AdminLoginViewProps {
 }
 
 export const AdminLoginView: React.FC<AdminLoginViewProps> = ({ onLoginSuccess, onGoToMemberApp }) => {
-  const [identifier, setIdentifier] = useState('johnmiko');
+  const [identifier, setIdentifier] = useState('');
+  const [applying, setApplying] = useState(false);
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
   const [loading, setLoading] = useState(false);
@@ -64,7 +66,7 @@ export const AdminLoginView: React.FC<AdminLoginViewProps> = ({ onLoginSuccess, 
 
       {/* Main Login Card */}
       <main className="flex-1 flex items-center justify-center p-4 sm:p-6 my-6">
-        <div className="w-full max-w-md bg-white rounded-2xl border border-[#E8DBD4] shadow-xl p-8 sm:p-10 relative overflow-hidden">
+        <div className="w-full max-w-md bg-white rounded-2xl border border-[#E8DBD4] shadow-xl p-5 sm:p-8 relative overflow-hidden">
           {/* Subtle Top Accent Bar in BJC Rose/Mauve */}
           <div className="absolute top-0 left-0 right-0 h-1.5 bg-gradient-to-r from-[#C29B9B] via-[#8C5858] to-[#603D3D]" />
 
@@ -77,18 +79,16 @@ export const AdminLoginView: React.FC<AdminLoginViewProps> = ({ onLoginSuccess, 
               Administrator Console
             </h1>
             <p className="text-xs sm:text-sm text-[#6B6360] mt-1.5 max-w-xs mx-auto">
-              Authorized management console for Beholding Jesus Church administration & governance
+              Sign in with your approved church account.
             </p>
           </div>
 
-          {/* Security Notice Pill */}
-          <div className="mb-6 p-3 rounded-xl bg-[#FBF7F5] border border-[#EEDFD8] flex items-start gap-3">
-            <Lock className="w-4 h-4 text-[#8C5858] mt-0.5 shrink-0" />
-            <div className="text-xs text-[#5C5654] leading-relaxed">
-              <strong className="text-[#1F1D1D] block mb-0.5">Strict Authorized Access Only</strong>
-              Only the designated Super Admin and approved Church Administrators may log in. Public registration is restricted.
-            </div>
-          </div>
+          <button type="button" aria-haspopup="dialog" disabled={loading}
+            onClick={() => { setPassword(''); setError(null); setApplying(true); }}
+            className="mb-6 flex w-full items-center justify-center gap-2 rounded-xl border border-[#DABFBA] bg-[#FBF7F5] px-4 py-3 text-sm font-bold text-[#784444] hover:bg-[#F5ECE8]">
+            <UserPlus className="w-4 h-4" />
+            Apply for Admin
+          </button>
 
           {/* Error Banner */}
           {error && (
@@ -116,7 +116,7 @@ export const AdminLoginView: React.FC<AdminLoginViewProps> = ({ onLoginSuccess, 
                   required
                   value={identifier}
                   onChange={(e) => setIdentifier(e.target.value)}
-                  placeholder="johnmiko or johnmiko@beholdingjesus.org"
+                  name="identifier" autoComplete="username" placeholder="Username or email"
                   className="w-full pl-10 pr-3 py-2.5 bg-[#FAF7F5] border border-[#DDD0C8] rounded-xl text-sm text-[#1F1D1D] placeholder-[#A09894] focus:outline-none focus:ring-2 focus:ring-[#8C5858]/30 focus:border-[#8C5858] transition-all"
                 />
               </div>
@@ -137,11 +137,12 @@ export const AdminLoginView: React.FC<AdminLoginViewProps> = ({ onLoginSuccess, 
                   required
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
-                  placeholder="Enter your master password"
+                  name="password" autoComplete="current-password" placeholder="Your password"
                   className="w-full pl-10 pr-10 py-2.5 bg-[#FAF7F5] border border-[#DDD0C8] rounded-xl text-sm text-[#1F1D1D] placeholder-[#A09894] focus:outline-none focus:ring-2 focus:ring-[#8C5858]/30 focus:border-[#8C5858] transition-all"
                 />
                 <button
                   type="button"
+                  aria-label={showPassword ? "Hide password" : "Show password"}
                   onClick={() => setShowPassword(!showPassword)}
                   className="absolute inset-y-0 right-0 pr-3.5 flex items-center text-[#8C8380] hover:text-[#1F1D1D]"
                 >
@@ -169,18 +170,19 @@ export const AdminLoginView: React.FC<AdminLoginViewProps> = ({ onLoginSuccess, 
             </button>
           </form>
 
-          {/* Designate Super Admin Hint for Convenience */}
-          <div className="mt-8 pt-6 border-t border-[#EFE6E1] text-center">
-            <p className="text-[11px] text-[#78716E]">
-              Protected with Supabase SHA-256 salted encryption and RLS server-side policies.
-            </p>
-            <div className="mt-3 inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#F5ECE8] text-[#8C5858] text-[11px] font-medium border border-[#EBDCD5]">
-              <Sparkles className="w-3 h-3" />
-              <span>Designated Owner: John Miko Sarsalijo</span>
-            </div>
-          </div>
         </div>
       </main>
+
+      {applying && (
+        <AdminRegistrationDialog
+          onClose={() => setApplying(false)}
+          onReturn={username => {
+            setIdentifier(username);
+            setShowPassword(false);
+            setApplying(false);
+          }}
+        />
+      )}
 
       {/* Footer */}
       <footer className="py-4 text-center text-xs text-[#827A77] border-t border-[#EBDCD5]">
