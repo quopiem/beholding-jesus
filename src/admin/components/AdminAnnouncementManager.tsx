@@ -47,12 +47,14 @@ const CATEGORIES = [
 ];
 
 interface AdminAnnouncementManagerProps {
+  initialFilter?: AnnouncementStatus | 'all';
   initialEditItem?: AdminAnnouncement | null;
   onClearInitialEdit?: () => void;
   openCreateOnMount?: boolean;
 }
 
 export const AdminAnnouncementManager: React.FC<AdminAnnouncementManagerProps> = ({
+  initialFilter = 'all',
   initialEditItem,
   onClearInitialEdit,
   openCreateOnMount = false
@@ -60,7 +62,7 @@ export const AdminAnnouncementManager: React.FC<AdminAnnouncementManagerProps> =
   const [announcements, setAnnouncements] = useState<AdminAnnouncement[]>([]);
   const [loading, setLoading] = useState(true);
   const [searchQuery, setSearchQuery] = useState('');
-  const [statusFilter, setStatusFilter] = useState<'all' | AnnouncementStatus>('all');
+  const [statusFilter, setStatusFilter] = useState<'all' | AnnouncementStatus>(initialFilter);
   const [categoryFilter, setCategoryFilter] = useState<string>('all');
 
   // Modal states
@@ -78,8 +80,8 @@ export const AdminAnnouncementManager: React.FC<AdminAnnouncementManagerProps> =
   const [formEventDate, setFormEventDate] = useState('');
   const [formExpirationDate, setFormExpirationDate] = useState('');
   const [formTargetAudience, setFormTargetAudience] = useState('all');
-  const [formAuthorName, setFormAuthorName] = useState('Pastor Daniel Santos');
-  const [formAuthorRole, setFormAuthorRole] = useState('Senior Pastor');
+  const [formAuthorName, setFormAuthorName] = useState('Church Leadership');
+  const [formAuthorRole, setFormAuthorRole] = useState('Administration');
   const [formImageUrl, setFormImageUrl] = useState('');
   const [formCustomUrl, setFormCustomUrl] = useState('');
   const [uploadingImage, setUploadingImage] = useState(false);
@@ -126,8 +128,9 @@ export const AdminAnnouncementManager: React.FC<AdminAnnouncementManagerProps> =
     setFormEventDate('');
     setFormExpirationDate('');
     setFormTargetAudience('all');
-    setFormAuthorName('Pastor Daniel Santos');
-    setFormAuthorRole('Senior Pastor');
+    const author = AdminAuthService.getCurrentAdmin();
+    setFormAuthorName(author?.name || 'Church Leadership');
+    setFormAuthorRole(author?.role_title || 'Administration');
     setFormImageUrl('');
     setFormCustomUrl('');
     setFormError(null);
@@ -144,8 +147,8 @@ export const AdminAnnouncementManager: React.FC<AdminAnnouncementManagerProps> =
     setFormEventDate(item.event_date ? item.event_date.split('T')[0] : '');
     setFormExpirationDate(item.expiration_date ? item.expiration_date.split('T')[0] : '');
     setFormTargetAudience(item.target_audience || 'all');
-    setFormAuthorName(item.author_name || 'Pastor Daniel Santos');
-    setFormAuthorRole(item.author_role || 'Senior Pastor');
+    setFormAuthorName(item.author_name || 'Church Leadership');
+    setFormAuthorRole(item.author_role || 'Administration');
     setFormImageUrl(item.image_url || item.cover_image || '');
     setFormCustomUrl('');
     setFormError(null);
@@ -265,19 +268,19 @@ export const AdminAnnouncementManager: React.FC<AdminAnnouncementManagerProps> =
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
           <div className="flex items-center gap-2">
-            <h1 className="font-serif text-2xl font-bold text-[#1F1D1D]">Announcements CMS</h1>
-            <span className="px-2.5 py-0.5 rounded-full text-xs font-semibold bg-[#F5ECE8] text-[#8C5858] border border-[#EBDCD5]">
+            <h1 className="font-serif text-2xl font-bold text-[#142c42]">Announcements</h1>
+            <span className="px-2.5 py-0.5 rounded-full text-xs font-semibold bg-[#eaf1f7] text-[#214361] border border-[#dee5eb]">
               {announcements.length} Total
             </span>
           </div>
-          <p className="text-xs text-[#78716E] mt-1">
-            Create, schedule, and publish official church broadcasts to the member landing page
+          <p className="text-xs text-[#536479] mt-1">
+            Write, schedule and publish updates for the church.
           </p>
         </div>
 
         <button
           onClick={handleOpenCreate}
-          className="inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded-xl bg-[#8C5858] hover:bg-[#724444] text-white font-bold text-xs uppercase tracking-wider shadow-sm hover:shadow-md transition-all shrink-0"
+          className="inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded-xl bg-[#214361] hover:bg-[#152e48] text-white font-bold text-xs uppercase tracking-wider shadow-sm hover:shadow-md transition-all shrink-0"
         >
           <Plus className="w-4 h-4 stroke-[2.5]" />
           <span>New Announcement</span>
@@ -285,9 +288,9 @@ export const AdminAnnouncementManager: React.FC<AdminAnnouncementManagerProps> =
       </div>
 
       {/* Filter and Search Controls */}
-      <div className="bg-white p-4 rounded-2xl border border-[#E8DBD4] shadow-xs flex flex-col md:flex-row md:items-center justify-between gap-4">
+      <div className="bg-white p-4 rounded-2xl border border-[#dee5eb] shadow-xs flex flex-col xl:flex-row xl:items-center justify-between gap-4">
         {/* Status Tabs */}
-        <div className="flex items-center gap-1 overflow-x-auto pb-1 md:pb-0">
+        <div className="grid grid-cols-2 sm:flex sm:flex-wrap items-center gap-1">
           {(['all', 'published', 'draft', 'scheduled'] as const).map((s) => {
             const active = statusFilter === s;
             const count = s === 'all' 
@@ -297,16 +300,17 @@ export const AdminAnnouncementManager: React.FC<AdminAnnouncementManagerProps> =
             return (
               <button
                 key={s}
+                aria-pressed={active}
                 onClick={() => setStatusFilter(s)}
-                className={`px-3 py-1.5 rounded-lg text-xs font-semibold capitalize transition-all whitespace-nowrap flex items-center gap-1.5 ${
+                className={`px-1 sm:px-3 py-1.5 rounded-lg text-xs font-semibold capitalize transition-all flex justify-center items-center gap-1.5 ${
                   active
-                    ? 'bg-[#1F1D1D] text-white shadow-xs'
-                    : 'text-[#6B6360] hover:text-[#1F1D1D] hover:bg-[#F8F3F0]'
+                    ? 'bg-[#142c42] text-white shadow-xs'
+                    : 'text-[#6B6360] hover:text-[#142c42] hover:bg-[#f1f5f9]'
                 }`}
               >
                 <span>{s}</span>
                 <span className={`text-[10px] px-1.5 py-0.2 rounded-full ${
-                  active ? 'bg-white/20 text-white' : 'bg-[#F0E6E1] text-[#78716E]'
+                  active ? 'bg-white/20 text-white' : 'bg-[#F0E6E1] text-[#536479]'
                 }`}>
                   {count}
                 </span>
@@ -320,9 +324,10 @@ export const AdminAnnouncementManager: React.FC<AdminAnnouncementManagerProps> =
           {/* Category Dropdown */}
           <div className="relative w-full sm:w-auto">
             <select
+              aria-label="Filter announcements by category"
               value={categoryFilter}
               onChange={(e) => setCategoryFilter(e.target.value)}
-              className="w-full sm:w-44 px-3 py-2 bg-[#FAF7F5] border border-[#DDD0C8] rounded-xl text-xs text-[#1F1D1D] focus:outline-none focus:ring-2 focus:ring-[#8C5858]/30"
+              className="w-full sm:w-44 px-3 py-2 bg-[#f8fafc] border border-[#d6dfe8] rounded-xl text-xs text-[#142c42] focus:outline-none focus:ring-2 focus:ring-[#214361]/30"
             >
               <option value="all">All Categories</option>
               {CATEGORIES.map((cat) => (
@@ -340,30 +345,31 @@ export const AdminAnnouncementManager: React.FC<AdminAnnouncementManagerProps> =
               type="text"
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
+              aria-label="Search announcements"
               placeholder="Search announcements..."
-              className="w-full pl-9 pr-3 py-2 bg-[#FAF7F5] border border-[#DDD0C8] rounded-xl text-xs text-[#1F1D1D] placeholder-[#A09894] focus:outline-none focus:ring-2 focus:ring-[#8C5858]/30"
+              className="w-full pl-9 pr-3 py-2 bg-[#f8fafc] border border-[#d6dfe8] rounded-xl text-xs text-[#142c42] placeholder-[#A09894] focus:outline-none focus:ring-2 focus:ring-[#214361]/30"
             />
           </div>
         </div>
       </div>
 
       {/* Announcements List Table / Cards */}
-      <div className="bg-white rounded-2xl border border-[#E8DBD4] shadow-xs overflow-hidden">
+      <div className="bg-white rounded-2xl border border-[#dee5eb] shadow-xs overflow-hidden">
         {loading ? (
-          <div className="p-12 text-center text-xs text-[#78716E]">
-            <div className="w-6 h-6 border-2 border-[#8C5858] border-t-transparent rounded-full animate-spin mx-auto mb-2" />
+          <div className="p-12 text-center text-xs text-[#536479]">
+            <div className="w-6 h-6 border-2 border-[#214361] border-t-transparent rounded-full animate-spin mx-auto mb-2" />
             Synchronizing announcements from Supabase...
           </div>
         ) : filtered.length === 0 ? (
           <div className="p-12 text-center space-y-3">
             <Megaphone className="w-10 h-10 text-[#C4B7B0] mx-auto" />
-            <div className="text-sm font-semibold text-[#1F1D1D]">No matching announcements found</div>
-            <p className="text-xs text-[#78716E] max-w-sm mx-auto">
+            <div className="text-sm font-semibold text-[#142c42]">No matching announcements found</div>
+            <p className="text-xs text-[#536479] max-w-sm mx-auto">
               Try adjusting your search filters or click below to create a new church announcement.
             </p>
             <button
               onClick={handleOpenCreate}
-              className="px-4 py-2 bg-[#8C5858] text-white rounded-xl text-xs font-bold uppercase tracking-wider"
+              className="px-4 py-2 bg-[#214361] text-white rounded-xl text-xs font-bold uppercase tracking-wider"
             >
               Create Announcement
             </button>
@@ -377,13 +383,13 @@ export const AdminAnnouncementManager: React.FC<AdminAnnouncementManagerProps> =
               return (
                 <div 
                   key={item.id} 
-                  className="p-4 sm:p-5 flex flex-col md:flex-row md:items-center justify-between gap-4 hover:bg-[#FAF6F3] transition-colors"
+                  className="p-4 sm:p-5 flex flex-col md:flex-row md:items-center justify-between gap-4 hover:bg-[#f6f8fa] transition-colors"
                 >
                   <div className="flex items-start gap-4 flex-1 min-w-0">
                     {/* Cover Thumbnail */}
                     <div 
                       onClick={() => handleOpenPreviewModal(item)}
-                      className="w-16 h-16 sm:w-20 sm:h-20 rounded-xl bg-[#F5ECE8] border border-[#E8DBD4] shrink-0 overflow-hidden cursor-pointer group relative flex items-center justify-center"
+                      className="w-16 h-16 sm:w-20 sm:h-20 rounded-xl bg-[#eaf1f7] border border-[#dee5eb] shrink-0 overflow-hidden cursor-pointer group relative flex items-center justify-center"
                     >
                       {hasCover ? (
                         <>
@@ -397,7 +403,7 @@ export const AdminAnnouncementManager: React.FC<AdminAnnouncementManagerProps> =
                           </div>
                         </>
                       ) : (
-                        <Megaphone className="w-7 h-7 text-[#8C5858]/60" />
+                        <Megaphone className="w-7 h-7 text-[#214361]/60" />
                       )}
                     </div>
 
@@ -417,7 +423,7 @@ export const AdminAnnouncementManager: React.FC<AdminAnnouncementManagerProps> =
                         </span>
 
                         {/* Category */}
-                        <span className="text-[10px] font-semibold text-[#8C5858] bg-[#F5ECE8] px-2 py-0.5 rounded-full border border-[#EBDCD5]">
+                        <span className="text-[10px] font-semibold text-[#214361] bg-[#eaf1f7] px-2 py-0.5 rounded-full border border-[#dee5eb]">
                           {item.category}
                         </span>
 
@@ -430,14 +436,14 @@ export const AdminAnnouncementManager: React.FC<AdminAnnouncementManagerProps> =
 
                         {/* Event Date badge if present */}
                         {item.event_date && (
-                          <span className="text-[10px] font-medium text-[#5C5654] bg-white px-2 py-0.5 rounded-full border border-[#E8DBD4] flex items-center gap-1">
-                            <Calendar className="w-2.5 h-2.5 text-[#8C5858]" />
+                          <span className="text-[10px] font-medium text-[#5C5654] bg-white px-2 py-0.5 rounded-full border border-[#dee5eb] flex items-center gap-1">
+                            <Calendar className="w-2.5 h-2.5 text-[#214361]" />
                             {new Date(item.event_date).toLocaleDateString([], { month: 'short', day: 'numeric', year: 'numeric' })}
                           </span>
                         )}
                       </div>
 
-                      <h3 className="font-serif font-bold text-base text-[#1F1D1D] leading-snug">
+                      <h3 className="font-serif font-bold text-base text-[#142c42] leading-snug">
                         {item.title}
                       </h3>
 
@@ -454,14 +460,14 @@ export const AdminAnnouncementManager: React.FC<AdminAnnouncementManagerProps> =
                   </div>
 
                   {/* Action Buttons */}
-                  <div className="flex items-center gap-2 shrink-0 self-end md:self-center pt-2 md:pt-0 border-t md:border-t-0 border-[#F5ECE8] w-full md:w-auto justify-end">
+                  <div className="flex items-center gap-2 shrink-0 self-end md:self-center pt-2 md:pt-0 border-t md:border-t-0 border-[#eaf1f7] w-full md:w-auto justify-end">
                     {/* 1-Click Pin / Unpin Button */}
                     <button
                       onClick={() => handleTogglePin(item)}
                       className={`px-2.5 py-1.5 rounded-lg text-xs font-semibold transition-all border flex items-center gap-1.5 ${
                         item.priority === 'pinned'
                           ? 'bg-purple-50 hover:bg-purple-100 text-purple-700 border-purple-200 shadow-xs'
-                          : 'bg-white hover:bg-[#F8F3F0] text-[#5C5654] border-[#E8DBD4]'
+                          : 'bg-white hover:bg-[#f1f5f9] text-[#5C5654] border-[#dee5eb]'
                       }`}
                       title={item.priority === 'pinned' ? 'Unpin from Member Hero' : 'Pin to Member Hero (Top)'}
                     >
@@ -472,7 +478,7 @@ export const AdminAnnouncementManager: React.FC<AdminAnnouncementManagerProps> =
                         </>
                       ) : (
                         <>
-                          <Pin className="w-3.5 h-3.5 text-[#78716E]" />
+                          <Pin className="w-3.5 h-3.5 text-[#536479]" />
                           <span>Pin Hero</span>
                         </>
                       )}
@@ -483,7 +489,7 @@ export const AdminAnnouncementManager: React.FC<AdminAnnouncementManagerProps> =
                       onClick={() => handleToggleStatus(item)}
                       className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-all border ${
                         isPublished
-                          ? 'bg-white hover:bg-amber-50 text-[#78716E] hover:text-amber-700 border-[#E8DBD4]'
+                          ? 'bg-white hover:bg-amber-50 text-[#536479] hover:text-amber-700 border-[#dee5eb]'
                           : 'bg-emerald-600 hover:bg-emerald-700 text-white border-emerald-600 shadow-xs'
                       }`}
                       title={isPublished ? 'Unpublish to Draft' : 'Publish live to member app'}
@@ -494,7 +500,7 @@ export const AdminAnnouncementManager: React.FC<AdminAnnouncementManagerProps> =
                     {/* Preview Button */}
                     <button
                       onClick={() => handleOpenPreviewModal(item)}
-                      className="p-2 rounded-lg text-[#5C5654] hover:text-[#1F1D1D] hover:bg-[#EBDCD5]/40 border border-[#E8DBD4] transition-colors"
+                      className="p-2 rounded-lg text-[#5C5654] hover:text-[#142c42] hover:bg-[#dee5eb]/40 border border-[#dee5eb] transition-colors"
                       title="Preview how members see this"
                     >
                       <Eye className="w-4 h-4" />
@@ -503,7 +509,7 @@ export const AdminAnnouncementManager: React.FC<AdminAnnouncementManagerProps> =
                     {/* Edit Button */}
                     <button
                       onClick={() => handleOpenEdit(item)}
-                      className="p-2 rounded-lg text-[#5C5654] hover:text-[#1F1D1D] hover:bg-[#EBDCD5]/40 border border-[#E8DBD4] transition-colors"
+                      className="p-2 rounded-lg text-[#5C5654] hover:text-[#142c42] hover:bg-[#dee5eb]/40 border border-[#dee5eb] transition-colors"
                       title="Edit Announcement"
                     >
                       <Edit3 className="w-4 h-4" />
@@ -528,33 +534,34 @@ export const AdminAnnouncementManager: React.FC<AdminAnnouncementManagerProps> =
       {/* CREATE / EDIT MODAL */}
       {isFormModalOpen && (
         <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-center justify-center p-4 overflow-y-auto animate-fadeIn">
-          <div className="bg-white rounded-3xl border border-[#E8DBD4] shadow-2xl w-full max-w-2xl my-8 overflow-hidden">
+          <div className="bg-white rounded-3xl border border-[#dee5eb] shadow-2xl w-full max-w-2xl max-h-[92dvh] flex flex-col overflow-hidden">
             {/* Header */}
-            <div className="px-6 py-4 bg-[#FAF6F3] border-b border-[#E8DBD4] flex items-center justify-between">
+            <div className="px-6 py-4 bg-[#f6f8fa] border-b border-[#dee5eb] flex items-center justify-between">
               <div className="flex items-center gap-2.5">
-                <div className="w-8 h-8 rounded-xl bg-[#8C5858] text-white flex items-center justify-center">
+                <div className="w-8 h-8 rounded-xl bg-[#214361] text-white flex items-center justify-center">
                   <Megaphone className="w-4 h-4" />
                 </div>
                 <div>
-                  <h3 className="font-serif font-bold text-base text-[#1F1D1D]">
+                  <h3 className="font-serif font-bold text-base text-[#142c42]">
                     {editingId ? 'Edit Announcement' : 'Create New Announcement'}
                   </h3>
-                  <p className="text-[11px] text-[#78716E]">
-                    Saves to Supabase <code className="text-[#8C5858]">church_announcements</code> and updates landing page
+                  <p className="text-[11px] text-[#536479]">
+                    Choose a draft or publish your update.
                   </p>
                 </div>
               </div>
 
               <button
                 onClick={() => setIsFormModalOpen(false)}
-                className="p-2 rounded-xl text-[#78716E] hover:text-[#1F1D1D] hover:bg-[#EBDCD5]/40"
+                aria-label="Close announcement"
+                className="p-2 rounded-xl text-[#536479] hover:text-[#142c42] hover:bg-[#dee5eb]/40"
               >
                 <X className="w-5 h-5" />
               </button>
             </div>
 
             {/* Form */}
-            <form onSubmit={handleSaveForm} className="p-6 space-y-5 max-h-[80vh] overflow-y-auto">
+            <form onSubmit={handleSaveForm} className="min-h-0 p-4 sm:p-6 space-y-5 overflow-y-auto overscroll-contain">
               {formError && (
                 <div className="p-3.5 rounded-xl bg-red-50 border border-red-200 text-red-800 text-xs flex items-start gap-2.5">
                   <AlertCircle className="w-4 h-4 text-red-600 mt-0.5 shrink-0" />
@@ -573,7 +580,7 @@ export const AdminAnnouncementManager: React.FC<AdminAnnouncementManagerProps> =
                   value={formTitle}
                   onChange={(e) => setFormTitle(e.target.value)}
                   placeholder="e.g. Sunday Worship Service & Expository Teaching"
-                  className="w-full px-3.5 py-2.5 bg-[#FAF7F5] border border-[#DDD0C8] rounded-xl text-sm text-[#1F1D1D] focus:outline-none focus:ring-2 focus:ring-[#8C5858]/30 font-medium"
+                  className="w-full px-3.5 py-2.5 bg-[#f8fafc] border border-[#d6dfe8] rounded-xl text-sm text-[#142c42] focus:outline-none focus:ring-2 focus:ring-[#214361]/30 font-medium"
                 />
               </div>
 
@@ -587,7 +594,7 @@ export const AdminAnnouncementManager: React.FC<AdminAnnouncementManagerProps> =
                   <select
                     value={formCategory}
                     onChange={(e) => setFormCategory(e.target.value)}
-                    className="w-full px-3 py-2 bg-[#FAF7F5] border border-[#DDD0C8] rounded-xl text-xs text-[#1F1D1D] focus:outline-none focus:ring-2 focus:ring-[#8C5858]/30"
+                    className="w-full px-3 py-2 bg-[#f8fafc] border border-[#d6dfe8] rounded-xl text-xs text-[#142c42] focus:outline-none focus:ring-2 focus:ring-[#214361]/30"
                   >
                     {CATEGORIES.map((c) => (
                       <option key={c} value={c}>{c}</option>
@@ -603,7 +610,7 @@ export const AdminAnnouncementManager: React.FC<AdminAnnouncementManagerProps> =
                   <select
                     value={formStatus}
                     onChange={(e) => setFormStatus(e.target.value as AnnouncementStatus)}
-                    className="w-full px-3 py-2 bg-[#FAF7F5] border border-[#DDD0C8] rounded-xl text-xs text-[#1F1D1D] focus:outline-none focus:ring-2 focus:ring-[#8C5858]/30 font-semibold"
+                    className="w-full px-3 py-2 bg-[#f8fafc] border border-[#d6dfe8] rounded-xl text-xs text-[#142c42] focus:outline-none focus:ring-2 focus:ring-[#214361]/30 font-semibold"
                   >
                     <option value="published">Published (Live to members)</option>
                     <option value="draft">Draft (Hidden from members)</option>
@@ -619,7 +626,7 @@ export const AdminAnnouncementManager: React.FC<AdminAnnouncementManagerProps> =
                   <select
                     value={formPriority}
                     onChange={(e) => setFormPriority(e.target.value as AnnouncementPriority)}
-                    className="w-full px-3 py-2 bg-[#FAF7F5] border border-[#DDD0C8] rounded-xl text-xs text-[#1F1D1D] focus:outline-none focus:ring-2 focus:ring-[#8C5858]/30"
+                    className="w-full px-3 py-2 bg-[#f8fafc] border border-[#d6dfe8] rounded-xl text-xs text-[#142c42] focus:outline-none focus:ring-2 focus:ring-[#214361]/30"
                   >
                     <option value="normal">Normal</option>
                     <option value="high">High Importance</option>
@@ -632,27 +639,27 @@ export const AdminAnnouncementManager: React.FC<AdminAnnouncementManagerProps> =
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
                   <label className="block text-xs font-bold uppercase tracking-wider text-[#4A4543] mb-1.5 flex items-center gap-1">
-                    <Calendar className="w-3.5 h-3.5 text-[#8C5858]" />
+                    <Calendar className="w-3.5 h-3.5 text-[#214361]" />
                     <span>Event Date (Optional)</span>
                   </label>
                   <input
                     type="date"
                     value={formEventDate}
                     onChange={(e) => setFormEventDate(e.target.value)}
-                    className="w-full px-3 py-2 bg-[#FAF7F5] border border-[#DDD0C8] rounded-xl text-xs text-[#1F1D1D] focus:outline-none focus:ring-2 focus:ring-[#8C5858]/30"
+                    className="w-full px-3 py-2 bg-[#f8fafc] border border-[#d6dfe8] rounded-xl text-xs text-[#142c42] focus:outline-none focus:ring-2 focus:ring-[#214361]/30"
                   />
                 </div>
 
                 <div>
                   <label className="block text-xs font-bold uppercase tracking-wider text-[#4A4543] mb-1.5 flex items-center gap-1">
-                    <Clock className="w-3.5 h-3.5 text-[#8C5858]" />
+                    <Clock className="w-3.5 h-3.5 text-[#214361]" />
                     <span>Expiration Date (Optional)</span>
                   </label>
                   <input
                     type="date"
                     value={formExpirationDate}
                     onChange={(e) => setFormExpirationDate(e.target.value)}
-                    className="w-full px-3 py-2 bg-[#FAF7F5] border border-[#DDD0C8] rounded-xl text-xs text-[#1F1D1D] focus:outline-none focus:ring-2 focus:ring-[#8C5858]/30"
+                    className="w-full px-3 py-2 bg-[#f8fafc] border border-[#d6dfe8] rounded-xl text-xs text-[#142c42] focus:outline-none focus:ring-2 focus:ring-[#214361]/30"
                   />
                 </div>
               </div>
@@ -668,15 +675,15 @@ export const AdminAnnouncementManager: React.FC<AdminAnnouncementManagerProps> =
                   value={formDescription}
                   onChange={(e) => setFormDescription(e.target.value)}
                   placeholder="Detail the announcement, service times, location, scripture theme, or ministry instructions..."
-                  className="w-full px-3.5 py-2.5 bg-[#FAF7F5] border border-[#DDD0C8] rounded-xl text-xs sm:text-sm text-[#1F1D1D] focus:outline-none focus:ring-2 focus:ring-[#8C5858]/30 leading-relaxed"
+                  className="w-full px-3.5 py-2.5 bg-[#f8fafc] border border-[#d6dfe8] rounded-xl text-xs sm:text-sm text-[#142c42] focus:outline-none focus:ring-2 focus:ring-[#214361]/30 leading-relaxed"
                 />
               </div>
 
               {/* Cover Photo Upload & Presets */}
-              <div className="space-y-3 p-4 rounded-2xl bg-[#FAF6F3] border border-[#EBDCD5]">
+              <div className="space-y-3 p-4 rounded-2xl bg-[#f6f8fa] border border-[#dee5eb]">
                 <div className="flex items-center justify-between">
                   <label className="text-xs font-bold uppercase tracking-wider text-[#4A4543] flex items-center gap-1.5">
-                    <ImageIcon className="w-4 h-4 text-[#8C5858]" />
+                    <ImageIcon className="w-4 h-4 text-[#214361]" />
                     <span>Cover Photo / Poster</span>
                   </label>
                   {formImageUrl && (
@@ -704,16 +711,16 @@ export const AdminAnnouncementManager: React.FC<AdminAnnouncementManagerProps> =
                     type="button"
                     disabled={uploadingImage}
                     onClick={() => fileInputRef.current?.click()}
-                    className="px-3.5 py-2 rounded-xl bg-white border border-[#DDD0C8] hover:border-[#8C5858] text-xs font-semibold text-[#1F1D1D] flex items-center gap-2 shadow-2xs hover:shadow-xs transition-all"
+                    className="px-3.5 py-2 rounded-xl bg-white border border-[#d6dfe8] hover:border-[#214361] text-xs font-semibold text-[#142c42] flex items-center gap-2 shadow-2xs hover:shadow-xs transition-all"
                   >
                     {uploadingImage ? (
                       <>
-                        <div className="w-3.5 h-3.5 border-2 border-[#8C5858] border-t-transparent rounded-full animate-spin" />
+                        <div className="w-3.5 h-3.5 border-2 border-[#214361] border-t-transparent rounded-full animate-spin" />
                         <span>Uploading...</span>
                       </>
                     ) : (
                       <>
-                        <Upload className="w-3.5 h-3.5 text-[#8C5858]" />
+                        <Upload className="w-3.5 h-3.5 text-[#214361]" />
                         <span>Upload Custom Photo</span>
                       </>
                     )}
@@ -728,8 +735,8 @@ export const AdminAnnouncementManager: React.FC<AdminAnnouncementManagerProps> =
                       onClick={() => setFormImageUrl(preset.url)}
                       className={`px-2.5 py-1.5 rounded-lg text-[11px] font-medium border transition-all ${
                         formImageUrl === preset.url
-                          ? 'bg-[#8C5858] text-white border-[#8C5858]'
-                          : 'bg-white text-[#5C5654] border-[#E8DBD4] hover:bg-[#F8F3F0]'
+                          ? 'bg-[#214361] text-white border-[#214361]'
+                          : 'bg-white text-[#5C5654] border-[#dee5eb] hover:bg-[#f1f5f9]'
                       }`}
                     >
                       {preset.label}
@@ -739,7 +746,7 @@ export const AdminAnnouncementManager: React.FC<AdminAnnouncementManagerProps> =
 
                 {/* Preview Thumbnail in form */}
                 {formImageUrl && (
-                  <div className="relative rounded-xl overflow-hidden border border-[#E8DBD4] h-36 bg-black/5 flex items-center justify-center">
+                  <div className="relative rounded-xl overflow-hidden border border-[#dee5eb] h-36 bg-black/5 flex items-center justify-center">
                     <img 
                       src={formImageUrl} 
                       alt="Cover Preview" 
@@ -762,7 +769,7 @@ export const AdminAnnouncementManager: React.FC<AdminAnnouncementManagerProps> =
                     type="text"
                     value={formAuthorName}
                     onChange={(e) => setFormAuthorName(e.target.value)}
-                    className="w-full px-3 py-2 bg-[#FAF7F5] border border-[#DDD0C8] rounded-xl text-xs text-[#1F1D1D]"
+                    className="w-full px-3 py-2 bg-[#f8fafc] border border-[#d6dfe8] rounded-xl text-xs text-[#142c42]"
                   />
                 </div>
 
@@ -774,7 +781,7 @@ export const AdminAnnouncementManager: React.FC<AdminAnnouncementManagerProps> =
                     type="text"
                     value={formAuthorRole}
                     onChange={(e) => setFormAuthorRole(e.target.value)}
-                    className="w-full px-3 py-2 bg-[#FAF7F5] border border-[#DDD0C8] rounded-xl text-xs text-[#1F1D1D]"
+                    className="w-full px-3 py-2 bg-[#f8fafc] border border-[#d6dfe8] rounded-xl text-xs text-[#142c42]"
                   />
                 </div>
 
@@ -785,7 +792,7 @@ export const AdminAnnouncementManager: React.FC<AdminAnnouncementManagerProps> =
                   <select
                     value={formTargetAudience}
                     onChange={(e) => setFormTargetAudience(e.target.value)}
-                    className="w-full px-3 py-2 bg-[#FAF7F5] border border-[#DDD0C8] rounded-xl text-xs text-[#1F1D1D]"
+                    className="w-full px-3 py-2 bg-[#f8fafc] border border-[#d6dfe8] rounded-xl text-xs text-[#142c42]"
                   >
                     <option value="all">All Church Members</option>
                     <option value="worship">Worship Ministry Only</option>
@@ -797,11 +804,11 @@ export const AdminAnnouncementManager: React.FC<AdminAnnouncementManagerProps> =
               </div>
 
               {/* Modal Actions */}
-              <div className="pt-4 border-t border-[#E8DBD4] flex items-center justify-end gap-3">
+              <div className="pt-4 border-t border-[#dee5eb] flex items-center justify-end gap-3">
                 <button
                   type="button"
                   onClick={() => setIsFormModalOpen(false)}
-                  className="px-4 py-2.5 rounded-xl border border-[#DDD0C8] text-xs font-semibold text-[#5C5654] hover:bg-[#F8F3F0]"
+                  className="px-4 py-2.5 rounded-xl border border-[#d6dfe8] text-xs font-semibold text-[#5C5654] hover:bg-[#f1f5f9]"
                 >
                   Cancel
                 </button>
@@ -809,7 +816,7 @@ export const AdminAnnouncementManager: React.FC<AdminAnnouncementManagerProps> =
                 <button
                   type="submit"
                   disabled={saving}
-                  className="px-6 py-2.5 rounded-xl bg-[#8C5858] hover:bg-[#724444] text-white font-bold text-xs uppercase tracking-wider shadow-sm hover:shadow-md transition-all flex items-center gap-2"
+                  className="px-6 py-2.5 rounded-xl bg-[#214361] hover:bg-[#152e48] text-white font-bold text-xs uppercase tracking-wider shadow-sm hover:shadow-md transition-all flex items-center gap-2"
                 >
                   {saving ? (
                     <>
@@ -832,26 +839,26 @@ export const AdminAnnouncementManager: React.FC<AdminAnnouncementManagerProps> =
       {/* LIVE PREVIEW MODAL (Shows exact landing page card view) */}
       {isPreviewModalOpen && previewTarget && (
         <div className="fixed inset-0 z-50 bg-black/70 backdrop-blur-xs flex items-center justify-center p-4 animate-fadeIn">
-          <div className="bg-white rounded-3xl border border-[#E8DBD4] shadow-2xl w-full max-w-lg overflow-hidden">
+          <div className="bg-white rounded-3xl border border-[#dee5eb] shadow-2xl w-full max-w-lg overflow-hidden">
             {/* Header */}
-            <div className="px-6 py-3.5 bg-[#FAF6F3] border-b border-[#E8DBD4] flex items-center justify-between">
+            <div className="px-6 py-3.5 bg-[#f6f8fa] border-b border-[#dee5eb] flex items-center justify-between">
               <div className="flex items-center gap-2">
-                <Sparkles className="w-4 h-4 text-[#8C5858]" />
-                <span className="font-serif font-bold text-xs uppercase tracking-wider text-[#1F1D1D]">
+                <Sparkles className="w-4 h-4 text-[#214361]" />
+                <span className="font-serif font-bold text-xs uppercase tracking-wider text-[#142c42]">
                   Member App Landing Page Preview
                 </span>
               </div>
               <button
                 onClick={() => setIsPreviewModalOpen(false)}
-                className="p-1 rounded-lg text-[#78716E] hover:text-[#1F1D1D]"
+                className="p-1 rounded-lg text-[#536479] hover:text-[#142c42]"
               >
                 <X className="w-4 h-4" />
               </button>
             </div>
 
             {/* Simulated Card */}
-            <div className="p-6 bg-[#F8F3F0]">
-              <div className="bg-white rounded-2xl border border-[#E8DBD4] shadow-lg overflow-hidden">
+            <div className="p-6 bg-[#f1f5f9]">
+              <div className="bg-white rounded-2xl border border-[#dee5eb] shadow-lg overflow-hidden">
                 {/* Cover Image */}
                 {(previewTarget.image_url || previewTarget.cover_image) ? (
                   <div className="h-48 w-full bg-slate-900 overflow-hidden relative">
@@ -861,13 +868,13 @@ export const AdminAnnouncementManager: React.FC<AdminAnnouncementManagerProps> =
                       className="w-full h-full object-cover"
                     />
                     <div className="absolute top-3 left-3 flex items-center gap-2">
-                      <span className="px-2.5 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-wider bg-white/90 backdrop-blur-md text-[#8C5858]">
+                      <span className="px-2.5 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-wider bg-white/90 backdrop-blur-md text-[#214361]">
                         {previewTarget.category}
                       </span>
                     </div>
                   </div>
                 ) : (
-                  <div className="h-28 bg-gradient-to-r from-[#8C5858] to-[#5F3A3A] p-4 flex items-center text-white">
+                  <div className="h-28 bg-gradient-to-r from-[#214361] to-[#5F3A3A] p-4 flex items-center text-white">
                     <span className="px-2.5 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-wider bg-white/20 text-white">
                       {previewTarget.category}
                     </span>
@@ -877,13 +884,13 @@ export const AdminAnnouncementManager: React.FC<AdminAnnouncementManagerProps> =
                 {/* Content */}
                 <div className="p-5 space-y-3">
                   {previewTarget.event_date && (
-                    <div className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#8C5858]">
+                    <div className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#214361]">
                       <Calendar className="w-3.5 h-3.5" />
                       <span>{new Date(previewTarget.event_date).toLocaleDateString([], { weekday: 'long', month: 'long', day: 'numeric', year: 'numeric' })}</span>
                     </div>
                   )}
 
-                  <h3 className="font-serif font-bold text-lg text-[#1F1D1D] leading-snug">
+                  <h3 className="font-serif font-bold text-lg text-[#142c42] leading-snug">
                     {previewTarget.title}
                   </h3>
 
@@ -891,7 +898,7 @@ export const AdminAnnouncementManager: React.FC<AdminAnnouncementManagerProps> =
                     {previewTarget.description || previewTarget.content}
                   </p>
 
-                  <div className="pt-3 border-t border-[#F5ECE8] flex items-center justify-between text-xs text-[#8C8380]">
+                  <div className="pt-3 border-t border-[#eaf1f7] flex items-center justify-between text-xs text-[#8C8380]">
                     <span>{previewTarget.author_name} &bull; {previewTarget.author_role}</span>
                     <span className="capitalize">{previewTarget.status}</span>
                   </div>
@@ -900,11 +907,11 @@ export const AdminAnnouncementManager: React.FC<AdminAnnouncementManagerProps> =
             </div>
 
             {/* Footer */}
-            <div className="px-6 py-3 bg-[#FAF6F3] border-t border-[#E8DBD4] flex items-center justify-between text-xs text-[#78716E]">
+            <div className="px-6 py-3 bg-[#f6f8fa] border-t border-[#dee5eb] flex items-center justify-between text-xs text-[#536479]">
               <span>This is how regular members see your post.</span>
               <button
                 onClick={() => setIsPreviewModalOpen(false)}
-                className="px-4 py-1.5 rounded-xl bg-[#1F1D1D] text-white text-xs font-semibold"
+                className="px-4 py-1.5 rounded-xl bg-[#142c42] text-white text-xs font-semibold"
               >
                 Close Preview
               </button>
@@ -916,17 +923,17 @@ export const AdminAnnouncementManager: React.FC<AdminAnnouncementManagerProps> =
       {/* DELETE CONFIRMATION MODAL */}
       {deleteCandidate && (
         <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-center justify-center p-4 animate-fadeIn">
-          <div className="bg-white rounded-3xl border border-[#E8DBD4] shadow-2xl w-full max-w-md p-6 space-y-4">
+          <div className="bg-white rounded-3xl border border-[#dee5eb] shadow-2xl w-full max-w-md p-6 space-y-4">
             <div className="w-12 h-12 rounded-2xl bg-red-50 text-red-600 flex items-center justify-center mx-auto border border-red-100">
               <Trash2 className="w-6 h-6" />
             </div>
 
             <div className="text-center space-y-1">
-              <h3 className="font-serif font-bold text-lg text-[#1F1D1D]">Delete Announcement?</h3>
+              <h3 className="font-serif font-bold text-lg text-[#142c42]">Delete Announcement?</h3>
               <p className="text-xs text-[#6B6360]">
                 Are you sure you want to permanently delete:
               </p>
-              <p className="text-xs font-semibold text-[#1F1D1D] px-2 py-1 bg-[#FAF6F3] rounded-lg mt-2 truncate">
+              <p className="text-xs font-semibold text-[#142c42] px-2 py-1 bg-[#f6f8fa] rounded-lg mt-2 truncate">
                 "{deleteCandidate.title}"
               </p>
               <p className="text-[11px] text-[#8C8380] pt-1">
@@ -937,7 +944,7 @@ export const AdminAnnouncementManager: React.FC<AdminAnnouncementManagerProps> =
             <div className="flex items-center justify-center gap-3 pt-2">
               <button
                 onClick={() => setDeleteCandidate(null)}
-                className="px-4 py-2 rounded-xl border border-[#DDD0C8] text-xs font-semibold text-[#5C5654] hover:bg-[#F8F3F0]"
+                className="px-4 py-2 rounded-xl border border-[#d6dfe8] text-xs font-semibold text-[#5C5654] hover:bg-[#f1f5f9]"
               >
                 Cancel
               </button>

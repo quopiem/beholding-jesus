@@ -267,18 +267,11 @@ export const AdminEventsManager: React.FC<AdminEventsManagerProps> = ({
 
   return (
     <div className="space-y-6">
-      {/* Header Card */}
-      <div className="rounded-3xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 p-5 sm:p-7 shadow-card flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div className="space-y-1">
-          <div className="inline-flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wider text-[#9E7634] dark:text-[#DDA74F]">
-            <Sparkles className="w-3.5 h-3.5" />
-            <span>Website & Church Calendar CMS</span>
-          </div>
-          <h2 className="font-serif font-bold text-xl sm:text-2xl text-slate-900 dark:text-white">
-            Upcoming Events Manager
-          </h2>
+          <h1 className="font-serif font-bold text-2xl text-slate-900 dark:text-white">Events</h1>
           <p className="text-xs sm:text-sm text-slate-500 dark:text-slate-400">
-            Upload event posters, edit dates, times, venues, and descriptions — changes appear live on the public website.
+            Manage gatherings on the church calendar.
           </p>
         </div>
 
@@ -294,10 +287,10 @@ export const AdminEventsManager: React.FC<AdminEventsManagerProps> = ({
 
           <button
             onClick={openCreateModal}
-            className="px-4 py-2.5 rounded-xl bg-gradient-to-r from-[#DDA74F] via-[#F4C978] to-[#DDA74F] hover:brightness-105 text-slate-950 font-bold text-xs shadow-md flex items-center gap-1.5 transition cursor-pointer active:scale-95"
+            className="px-4 py-2.5 rounded-xl bg-[#163650] hover:bg-[#254d70] text-white font-bold text-xs shadow-md flex items-center gap-1.5 transition cursor-pointer active:scale-95"
           >
             <Plus className="w-4 h-4 stroke-[2.5]" />
-            <span>Upload Upcoming Event</span>
+            <span>New Event</span>
           </button>
         </div>
       </div>
@@ -491,7 +484,7 @@ export const AdminEventsManager: React.FC<AdminEventsManagerProps> = ({
             <div className="shrink-0 px-5 sm:px-6 py-4 border-b border-slate-100 dark:border-slate-800 flex items-center justify-between">
               <div>
                 <h3 className="font-serif font-bold text-lg text-slate-900 dark:text-white">
-                  {editingEvent ? 'Edit Upcoming Event' : 'Upload Upcoming Event'}
+                  {editingEvent ? 'Edit Upcoming Event' : 'New Event'}
                 </h3>
                 <p className="text-[11px] text-slate-500 dark:text-slate-400">
                   Updates publish directly to the Beholding Jesus Church website & calendar.

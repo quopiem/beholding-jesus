@@ -421,20 +421,8 @@ export class AdminAnnouncementService {
   /**
    * Retrieves dashboard analytics & KPI metrics (Fast & Non-blocking)
    */
-  static async getDashboardStats(preloadedAnnouncements?: AdminAnnouncement[]): Promise<AdminDashboardStats> {
-    const announcements = preloadedAnnouncements || await this.getAllAnnouncements();
+  static getDashboardStats(announcements: AdminAnnouncement[], eventsCount: number): AdminDashboardStats {
     const membersCount = ChurchDataStore.getUsers().length;
-    let eventsCount = 4;
-
-    try {
-      const cloudEvents = await ChurchDataStore.fetchEventsFromCloud(true);
-      if (cloudEvents) {
-        eventsCount = cloudEvents.length;
-      }
-    } catch {
-      // fallback
-    }
-
     const publishedCount = announcements.filter(a => a.status === 'published').length;
     const draftCount = announcements.filter(a => a.status === 'draft').length;
     const scheduledCount = announcements.filter(a => a.status === 'scheduled').length;

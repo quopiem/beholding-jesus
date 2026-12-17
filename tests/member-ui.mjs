@@ -30,6 +30,12 @@ try {
     const headers = {'access-control-allow-origin':'*','access-control-allow-methods':'GET, HEAD, PATCH, POST, DELETE, OPTIONS','access-control-allow-headers':'*','access-control-expose-headers':'content-range','content-type':'application/json'};
     if (req.method()==='OPTIONS') return req.respond({status:200,headers});
     let data = [], status = 200;
+    if (url.pathname.endsWith('/church_events')) {
+      data = [
+        {id:'past', title:'Past gathering', date:'2000-01-01', start_time:'09:00', location:'Sanctuary'},
+        {id:'future', title:'Sunday Gathering', date:'2099-11-08', start_time:'09:00', location:'Sanctuary'}
+      ];
+    }
     if (url.pathname.endsWith('/church_prayer_requests') && req.method() === 'POST') {
       const record = JSON.parse(req.postData());
       if (record.category === 'sys_admin_access_request') {
@@ -92,6 +98,11 @@ try {
     await page.waitForFunction(b=>!b.disabled,{},el);
     await el.asElement().click();
   };
+  const checkWidth = async name => {
+    const bounds = await page.evaluate(()=>[document.documentElement.scrollWidth,innerWidth]);
+    if (process.env.ADMIN_SCREENSHOTS) await page.screenshot({path:'scratch/admin-'+name+'.png'});
+    assert(bounds[0]<=bounds[1]+1, name+' overflows '+bounds.join('/'));
+  };
   const checkPanel = async ()=>{
     await page.waitForSelector('dialog[open]');
     const bounds=await page.$eval('dialog > div',el=>{
@@ -121,9 +132,36 @@ try {
   await page.waitForSelector('dialog',{hidden:true});
   console.log('Mobile panels passed');
   await page.goto(base+'admin.html',{waitUntil:'domcontentloaded'});
+  await hasText('Manage Members');
+  await hasText('Sunday Gathering');
+  assert(!await page.evaluate(()=>document.body.innerText.includes('Past gathering')));
+  await checkWidth('mobile');
+  await button('Drafts');
+  await page.waitForFunction(()=>[...document.querySelectorAll('button[aria-pressed=true]')].some(el=>el.textContent.startsWith('draft')));
+  await checkWidth('drafts');
+  assert(await page.$$eval('button[aria-pressed]',buttons=>buttons.some(b=>
+    b.textContent.startsWith('scheduled') && b.getBoundingClientRect().right <= innerWidth
+  )));
   await click('[aria-label="Open menu"]');
-  await button('Church Members');
+  await button('Overview');
+  await hasText('Manage Members');
+  await button('New Announcement');
+  await hasText('Create New Announcement');
+  await checkWidth('new-post');
+  await click('[aria-label="Close announcement"]');
+  for (const label of ['Activity Log','Account Recovery','Ministry Approvals','Events','Site Setup','Church Members']) {
+    await click('[aria-label="Open menu"]');
+    await page.waitForSelector('dialog[open] .admin-nav-item');
+    const item = await page.evaluateHandle(text=>[...document.querySelectorAll('dialog .admin-nav-item')].find(el=>el.innerText.includes(text)),label);
+    await item.asElement().click();
+    await page.waitForFunction(text=>document.title.startsWith(text),{},label);
+    await checkWidth(label.replaceAll(' ','-'));
+  }
   await hasText('2 Registered');
+  await page.type('[aria-label="Search church members"]', 'absent-name');
+  await hasText('No members match your filter');
+  await button('Clear filters');
+  await hasText('Test Member');
   page.on('dialog',dialog=>dialog.accept());
   failWrite=true;
   await button('Make Admin');
@@ -135,8 +173,11 @@ try {
   await hasText('Remove Admin');
   assert.equal(member.role,'church_admin');
   await page.setViewport({width:1366,height:800});
+  await hasText('Manage Members');
+  await checkWidth('desktop');
   await button('Manage Members');
   await hasText('Remove Admin');
+  await checkWidth('desktop-members');
   await button('Remove Admin');
   await hasText('Make Admin');
   assert.equal(member.role,'regular_member');
@@ -221,11 +262,14 @@ try {
     await button('Admin Management');
     await button('Pending Requests');
     await hasText('Review the Sunday calendar');
+    await checkWidth('review');
   };
   const noSession = async () => assert(await page.evaluate(()=>
     !localStorage.getItem('bjc_super_admin_session_v1') && !localStorage.getItem('bjc_auth_session_v1')));
   const password='ExampleTest123';
   await visitPortal(null);
+  await hasText('Enter Admin Dashboard');
+  await checkWidth('login');
   await button('Apply for Admin');
   await checkCentered();
   for (const [name,value] of Object.entries({
@@ -280,6 +324,10 @@ try {
   await hasText('Church Members');
   assert(!await page.evaluate(()=>document.body.innerText.includes('Admin Management')));
   console.log('Portal registration, retry, rejection, reapplication, approval and sign-in passed');
+  await page.setViewport({width:1280,height:800});
+  await visitPortal(null);
+  await hasText('Enter Admin Dashboard');
+  await checkWidth('desktop-login');
   assert.deepEqual(errors,[]);
   console.log('Admin directory, failure handling, promotion and removal passed');
 } finally {

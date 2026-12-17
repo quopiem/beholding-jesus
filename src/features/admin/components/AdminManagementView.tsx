@@ -27,11 +27,13 @@ import { ChurchDataStore } from '../../../services/churchDataStore';
 
 interface AdminManagementViewProps {
   currentUser: UserProfile;
+  initialTab?: 'overview' | 'requests';
 }
 
-export const AdminManagementView: React.FC<AdminManagementViewProps> = ({ currentUser }) => {
-  const [subTab, setSubTab] = useState<'overview' | 'requests' | 'admins' | 'logs' | 'security'>('overview');
+export const AdminManagementView: React.FC<AdminManagementViewProps> = ({ currentUser, initialTab = 'overview' }) => {
+  const [subTab, setSubTab] = useState<'overview' | 'requests' | 'admins' | 'logs' | 'security'>(initialTab);
   
+  const [showPast, setShowPast] = useState(false);
   const [requests, setRequests] = useState<AdminAccessRequest[]>(() => AdminService.getAdminRequests());
   const [adminAccounts, setAdminAccounts] = useState<UserProfile[]>([]);
   const [auditLogs, setAuditLogs] = useState<SystemAdminAuditLog[]>(() => AdminService.getAuditLogs());
@@ -202,36 +204,25 @@ export const AdminManagementView: React.FC<AdminManagementViewProps> = ({ curren
   }
 
   const pendingRequests = requests.filter(r => r.status === 'pending');
+  const visibleRequests = showPast ? requests.filter(r => r.status !== 'pending') : pendingRequests;
   const activeAdmins = adminAccounts.filter(a => !a.isSuspended && (a.role === 'super_admin' || a.role === 'church_admin'));
   const suspendedAdmins = adminAccounts.filter(a => a.isSuspended);
 
   return (
     <div className="space-y-6">
-      {/* Top Banner / Security Header */}
-      <div className="p-6 rounded-3xl bg-gradient-to-r from-purple-900 via-slate-900 to-amber-950 text-white shadow-card border border-purple-800/40 relative overflow-hidden">
-        <div className="relative z-10 flex flex-col md:flex-row items-start md:items-center justify-between gap-4">
-          <div className="space-y-1">
-            <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-purple-500/20 border border-purple-400/30 text-purple-200 text-xs font-semibold uppercase tracking-wider">
-              <ShieldCheck className="w-3.5 h-3.5 text-purple-300" />
-              <span>Super Admin Management • Exclusive Authority</span>
-            </div>
-            <h2 className="text-xl sm:text-2xl font-serif font-bold text-white">
-              Administrator Governance & Role Control
-            </h2>
-            <p className="text-xs text-slate-300 max-w-2xl leading-relaxed">
-              Exclusively review admin applications, promote trusted members, manage administrative lifecycles, and monitor full audit logs.
-            </p>
-          </div>
-
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+        <div>
+          <h1 className="font-serif text-2xl font-bold">Admin Management</h1>
+          <p className="text-sm mt-1 text-slate-600 dark:text-slate-400">Review applications and manage who can access the admin portal.</p>
+        </div>
           <button
             onClick={loadData}
             disabled={loading}
-            className="px-3.5 py-2 rounded-xl bg-white/10 hover:bg-white/20 border border-white/20 text-xs font-semibold text-white flex items-center gap-2 transition cursor-pointer disabled:opacity-50"
+            className="flex items-center gap-2 rounded-xl border bg-white dark:bg-slate-800 px-4 py-2.5 text-sm font-semibold self-start"
           >
-            <RefreshCw className={`w-3.5 h-3.5 text-purple-300 ${loading ? 'animate-spin' : ''}`} />
-            <span>{loading ? 'Refreshing...' : 'Refresh Data'}</span>
+            <RefreshCw size={16} className={loading ? 'animate-spin' : ''} />
+            {loading ? 'Refreshing…' : 'Refresh'}
           </button>
-        </div>
       </div>
 
       {/* Action Notification Feedback */}
@@ -251,20 +242,20 @@ export const AdminManagementView: React.FC<AdminManagementViewProps> = ({ curren
       )}
 
       {/* Sub-Navigation Tabs */}
-      <div className="flex items-center gap-2 border-b border-slate-200 dark:border-slate-800 pb-3 overflow-x-auto text-xs sm:text-sm font-semibold">
+      <div className="flex flex-wrap items-center gap-1 border-b border-slate-200 dark:border-slate-800 pb-3 text-xs sm:text-sm font-semibold">
         <button
           onClick={() => setSubTab('overview')}
           className={`px-4 py-2 rounded-xl transition ${
-            subTab === 'overview' ? 'bg-purple-900 text-white shadow-soft font-bold' : 'text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800'
+            subTab === 'overview' ? 'bg-[#163650] text-white font-bold' : 'text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800'
           }`}
         >
           Overview
         </button>
 
         <button
-          onClick={() => setSubTab('requests')}
+          onClick={() => { setShowPast(false); setSubTab('requests'); }}
           className={`px-4 py-2 rounded-xl transition flex items-center gap-2 cursor-pointer ${
-            subTab === 'requests' ? 'bg-purple-900 text-white shadow-soft font-bold' : 'text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800'
+            subTab === 'requests' ? 'bg-[#163650] text-white font-bold' : 'text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800'
           }`}
         >
           <span>Pending Requests</span>
@@ -278,7 +269,7 @@ export const AdminManagementView: React.FC<AdminManagementViewProps> = ({ curren
         <button
           onClick={() => setSubTab('admins')}
           className={`px-4 py-2 rounded-xl transition flex items-center gap-2 ${
-            subTab === 'admins' ? 'bg-purple-900 text-white shadow-soft font-bold' : 'text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800'
+            subTab === 'admins' ? 'bg-[#163650] text-white font-bold' : 'text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800'
           }`}
         >
           <span>Admin Accounts</span>
@@ -290,7 +281,7 @@ export const AdminManagementView: React.FC<AdminManagementViewProps> = ({ curren
         <button
           onClick={() => setSubTab('logs')}
           className={`px-4 py-2 rounded-xl transition flex items-center gap-2 ${
-            subTab === 'logs' ? 'bg-purple-900 text-white shadow-soft font-bold' : 'text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800'
+            subTab === 'logs' ? 'bg-[#163650] text-white font-bold' : 'text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800'
           }`}
         >
           <span>Activity Logs</span>
@@ -299,10 +290,10 @@ export const AdminManagementView: React.FC<AdminManagementViewProps> = ({ curren
         <button
           onClick={() => setSubTab('security')}
           className={`px-4 py-2 rounded-xl transition flex items-center gap-2 ${
-            subTab === 'security' ? 'bg-purple-900 text-white shadow-soft font-bold' : 'text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800'
+            subTab === 'security' ? 'bg-[#163650] text-white font-bold' : 'text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800'
           }`}
         >
-          <span>Security & Protection</span>
+          <span>Permissions</span>
         </button>
       </div>
 
@@ -313,7 +304,7 @@ export const AdminManagementView: React.FC<AdminManagementViewProps> = ({ curren
             <div className="p-5 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 shadow-card space-y-1">
               <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400">Total Admins</span>
               <div className="text-3xl font-serif font-bold text-slate-900 dark:text-white">{adminAccounts.length}</div>
-              <div className="text-[11px] text-purple-600 dark:text-purple-400 font-semibold">1 Super Admin &bull; {adminAccounts.length - 1} Admins</div>
+              <div className="text-[11px] text-purple-600 dark:text-purple-400 font-semibold">{adminAccounts.filter(a => a.role === 'super_admin').length} Super Admin &bull; {adminAccounts.filter(a => a.role !== 'super_admin').length} Admins</div>
             </div>
 
             <div className="p-5 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 shadow-card space-y-1">
@@ -345,7 +336,7 @@ export const AdminManagementView: React.FC<AdminManagementViewProps> = ({ curren
                   <span>Pending Applications</span>
                 </h3>
                 <button
-                  onClick={() => setSubTab('requests')}
+                  onClick={() => { setShowPast(false); setSubTab('requests'); }}
                   className="text-xs text-purple-600 dark:text-purple-400 font-semibold hover:underline"
                 >
                   View All ({pendingRequests.length})
@@ -435,19 +426,22 @@ export const AdminManagementView: React.FC<AdminManagementViewProps> = ({ curren
           <div className="flex items-center justify-between">
             <h3 className="text-base font-bold text-slate-900 dark:text-white flex items-center gap-2">
               <UserPlus className="w-5 h-5 text-amber-500" />
-              <span>Admin Access Applications ({requests.length})</span>
+              <span>{showPast ? 'Past decisions' : 'Awaiting review'} ({visibleRequests.length})</span>
             </h3>
+            <button type="button" className="text-xs font-semibold text-slate-600 dark:text-slate-300 underline" onClick={() => setShowPast(!showPast)}>
+              {showPast ? 'Show pending' : 'Past decisions'}
+            </button>
           </div>
 
-          {requests.length === 0 ? (
+          {visibleRequests.length === 0 ? (
             <div className="p-12 text-center bg-white dark:bg-slate-900 rounded-3xl border border-slate-200/80 dark:border-slate-800 space-y-2">
               <CheckCircle2 className="w-10 h-10 text-emerald-500 mx-auto" />
               <h4 className="font-bold text-slate-900 dark:text-white">All Clear</h4>
-              <p className="text-xs text-slate-400">There are no pending or archived Admin Access Requests.</p>
+              <p className="text-xs text-slate-400">{showPast ? 'No decisions yet.' : 'There are no applications to review.'}</p>
             </div>
           ) : (
             <div className="space-y-3">
-              {requests.map(req => {
+              {visibleRequests.map(req => {
                 const isPending = req.status === 'pending';
                 const isApproved = req.status === 'approved';
                 const isRejected = req.status === 'rejected';

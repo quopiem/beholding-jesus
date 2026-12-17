@@ -124,25 +124,25 @@ export const AdminAccountRecoveryView: React.FC = () => {
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
           <div className="flex items-center gap-2">
-            <h1 className="font-serif text-2xl font-bold text-[#1F1D1D]">
-              Account Recovery & Security Management
+            <h1 className="font-serif text-2xl font-bold text-[#142c42]">
+              Account Recovery
             </h1>
-            <span className="px-2.5 py-0.5 rounded-full text-xs font-semibold bg-[#8C5858]/10 text-[#8C5858] border border-[#8C5858]/20">
+            <span className="px-2.5 py-0.5 rounded-full text-xs font-semibold bg-[#214361]/10 text-[#214361] border border-[#214361]/20">
               {pendingList.length} Pending
             </span>
           </div>
-          <p className="text-xs text-[#78716E] mt-1">
-            Review member password reset requests, unlock locked accounts, and securely issue temporary credentials.
+          <p className="text-xs text-[#536479] mt-1">
+            Review password reset requests and unlock member accounts.
           </p>
         </div>
 
         <button
           onClick={refreshData}
           disabled={isRefreshing}
-          className="inline-flex items-center gap-2 px-3.5 py-2 rounded-xl border border-[#EBDCD5] bg-white hover:bg-[#FDFBF9] text-xs font-semibold text-[#5C5654] transition shadow-xs disabled:opacity-50 cursor-pointer self-start sm:self-auto"
+          className="inline-flex items-center gap-2 px-3.5 py-2 rounded-xl border border-[#dee5eb] bg-white hover:bg-[#FDFBF9] text-xs font-semibold text-[#5C5654] transition shadow-xs disabled:opacity-50 cursor-pointer self-start sm:self-auto"
         >
-          <RefreshCw className={`w-3.5 h-3.5 text-[#8C5858] ${isRefreshing ? 'animate-spin' : ''}`} />
-          <span>{isRefreshing ? 'Syncing Cloud...' : 'Sync Cloud Data'}</span>
+          <RefreshCw className={`w-3.5 h-3.5 text-[#214361] ${isRefreshing ? 'animate-spin' : ''}`} />
+          <span>{isRefreshing ? 'Syncing Cloud...' : 'Refresh'}</span>
         </button>
       </div>
 
@@ -167,12 +167,12 @@ export const AdminAccountRecoveryView: React.FC = () => {
           </p>
 
           <div className="flex items-center gap-3 bg-white p-3.5 rounded-2xl border border-amber-200">
-            <code className="text-base font-mono font-bold text-[#8C5858] tracking-wider flex-1">
+            <code className="text-base font-mono font-bold text-[#214361] tracking-wider flex-1">
               {resolvedCard.tempPass}
             </code>
             <button
               onClick={() => handleCopyPassword(resolvedCard.tempPass)}
-              className="px-3 py-1.5 rounded-xl bg-[#8C5858] hover:bg-[#754444] text-white font-bold text-xs flex items-center gap-1.5 transition shadow-xs cursor-pointer"
+              className="px-3 py-1.5 rounded-xl bg-[#214361] hover:bg-[#754444] text-white font-bold text-xs flex items-center gap-1.5 transition shadow-xs cursor-pointer"
             >
               {copiedKey ? <Check className="w-3.5 h-3.5" /> : <Copy className="w-3.5 h-3.5" />}
               <span>{copiedKey ? 'Copied!' : 'Copy Password'}</span>
@@ -183,18 +183,18 @@ export const AdminAccountRecoveryView: React.FC = () => {
 
       {/* PENDING REQUESTS LIST */}
       <div className="space-y-4">
-        <h3 className="font-serif font-bold text-base text-[#1F1D1D] flex items-center gap-2">
+        <h3 className="font-serif font-bold text-base text-[#142c42] flex items-center gap-2">
           <Clock className="w-4 h-4 text-amber-600" />
           <span>Pending Password Recovery Requests ({pendingList.length})</span>
         </h3>
 
         {pendingList.length === 0 ? (
-          <div className="p-8 rounded-3xl bg-white border border-[#EBDCD5] text-center space-y-2 shadow-xs">
+          <div className="p-8 rounded-3xl bg-white border border-[#dee5eb] text-center space-y-2 shadow-xs">
             <CheckCircle2 className="w-10 h-10 text-emerald-500 mx-auto" />
-            <div className="font-serif font-bold text-base text-[#1F1D1D]">
+            <div className="font-serif font-bold text-base text-[#142c42]">
               No Pending Account Recovery Requests
             </div>
-            <p className="text-xs text-[#78716E] max-w-sm mx-auto">
+            <p className="text-xs text-[#536479] max-w-sm mx-auto">
               All member password recovery submissions have been resolved and accounts are in good standing.
             </p>
           </div>
@@ -202,12 +202,12 @@ export const AdminAccountRecoveryView: React.FC = () => {
           pendingList.map((req) => (
             <div
               key={req.id}
-              className="p-5 sm:p-6 rounded-3xl bg-white border border-[#EBDCD5] shadow-xs flex flex-col md:flex-row md:items-center justify-between gap-4"
+              className="p-5 sm:p-6 rounded-3xl bg-white border border-[#dee5eb] shadow-xs flex flex-col md:flex-row md:items-center justify-between gap-4"
             >
               <div className="space-y-2">
                 <div className="flex flex-wrap items-center gap-2">
-                  <span className="font-bold text-sm text-[#1F1D1D]">{req.fullName}</span>
-                  <span className="text-xs font-mono text-[#8C5858] bg-[#F5ECE8] px-2 py-0.5 rounded-md">
+                  <span className="font-bold text-sm text-[#142c42]">{req.fullName}</span>
+                  <span className="text-xs font-mono text-[#214361] bg-[#eaf1f7] px-2 py-0.5 rounded-md">
                     @{req.username}
                   </span>
                   <span className="px-2 py-0.5 rounded-full text-[10px] font-bold uppercase bg-amber-50 text-amber-800 border border-amber-200 flex items-center gap-1">
@@ -215,12 +215,12 @@ export const AdminAccountRecoveryView: React.FC = () => {
                   </span>
                 </div>
 
-                <div className="text-xs text-[#5C5654] italic bg-[#F8F3F0] p-3 rounded-2xl border border-[#EBDCD5]">
-                  <span className="font-semibold text-[#1F1D1D] not-italic">Member's Reason: </span>
+                <div className="text-xs text-[#5C5654] italic bg-[#f1f5f9] p-3 rounded-2xl border border-[#dee5eb]">
+                  <span className="font-semibold text-[#142c42] not-italic">Member's Reason: </span>
                   "{req.requestReason}"
                 </div>
 
-                <div className="text-[11px] text-[#78716E]">
+                <div className="text-[11px] text-[#536479]">
                   Requested: {new Date(req.createdAt).toLocaleString()}
                 </div>
               </div>
@@ -228,7 +228,7 @@ export const AdminAccountRecoveryView: React.FC = () => {
               <div className="flex items-center gap-2 shrink-0">
                 <button
                   onClick={() => handleResolve(req)}
-                  className="px-4 py-2.5 rounded-xl bg-[#8C5858] hover:bg-[#754444] text-white font-bold text-xs flex items-center gap-1.5 transition shadow-xs cursor-pointer"
+                  className="px-4 py-2.5 rounded-xl bg-[#214361] hover:bg-[#754444] text-white font-bold text-xs flex items-center gap-1.5 transition shadow-xs cursor-pointer"
                 >
                   <KeyRound className="w-4 h-4" />
                   <span>Generate Temp Password & Unlock</span>
@@ -240,14 +240,14 @@ export const AdminAccountRecoveryView: React.FC = () => {
       </div>
 
       {/* DIRECT EMERGENCY PASSWORD RESET TOOL */}
-      <div className="p-6 rounded-3xl bg-white border border-[#EBDCD5] shadow-xs space-y-4">
-        <div className="flex items-center gap-2 text-[#8C5858]">
+      <div className="p-6 rounded-3xl bg-white border border-[#dee5eb] shadow-xs space-y-4">
+        <div className="flex items-center gap-2 text-[#214361]">
           <ShieldCheck className="w-5 h-5" />
-          <h3 className="font-serif font-bold text-base text-[#1F1D1D]">
+          <h3 className="font-serif font-bold text-base text-[#142c42]">
             Direct Member Password Reset Tool
           </h3>
         </div>
-        <p className="text-xs text-[#78716E]">
+        <p className="text-xs text-[#536479]">
           If a congregation member reaches out to you directly by phone, SMS, or in person, select their account to reset their password immediately without waiting for a form submission.
         </p>
 
@@ -264,7 +264,7 @@ export const AdminAccountRecoveryView: React.FC = () => {
               required
               value={manualUser}
               onChange={(e) => setManualUser(e.target.value)}
-              className="w-full px-3 py-2 rounded-xl border border-[#EBDCD5] bg-[#F8F3F0] text-xs text-[#1F1D1D] focus:outline-none focus:ring-1 focus:ring-[#8C5858]"
+              className="w-full px-3 py-2 rounded-xl border border-[#dee5eb] bg-[#f1f5f9] text-xs text-[#142c42] focus:outline-none focus:ring-1 focus:ring-[#214361]"
             >
               <option value="">-- Choose Member Account --</option>
               {users.map(u => (
@@ -282,14 +282,14 @@ export const AdminAccountRecoveryView: React.FC = () => {
               value={manualPass}
               onChange={(e) => setManualPass(e.target.value)}
               placeholder="Leave blank to auto-generate"
-              className="w-full px-3 py-2 rounded-xl border border-[#EBDCD5] bg-[#F8F3F0] text-xs text-[#1F1D1D] focus:outline-none focus:ring-1 focus:ring-[#8C5858]"
+              className="w-full px-3 py-2 rounded-xl border border-[#dee5eb] bg-[#f1f5f9] text-xs text-[#142c42] focus:outline-none focus:ring-1 focus:ring-[#214361]"
             />
           </div>
 
           <button
             type="submit"
             disabled={isManualSubmitting || !manualUser}
-            className="w-full py-2 px-4 rounded-xl bg-[#8C5858] hover:bg-[#754444] text-white font-bold text-xs flex items-center justify-center gap-1.5 transition disabled:opacity-50 cursor-pointer shadow-xs"
+            className="w-full py-2 px-4 rounded-xl bg-[#214361] hover:bg-[#754444] text-white font-bold text-xs flex items-center justify-center gap-1.5 transition disabled:opacity-50 cursor-pointer shadow-xs"
           >
             <Lock className="w-3.5 h-3.5" />
             <span>{isManualSubmitting ? 'Resetting...' : 'Reset Password Now'}</span>
@@ -299,18 +299,18 @@ export const AdminAccountRecoveryView: React.FC = () => {
 
       {/* RESOLVED HISTORY */}
       {resolvedList.length > 0 && (
-        <div className="space-y-3 pt-4 border-t border-[#EBDCD5]">
-          <h3 className="font-serif font-bold text-sm text-[#78716E]">
+        <div className="space-y-3 pt-4 border-t border-[#dee5eb]">
+          <h3 className="font-serif font-bold text-sm text-[#536479]">
             Resolved Recovery History ({resolvedList.length})
           </h3>
-          <div className="divide-y divide-[#EBDCD5] bg-white rounded-3xl border border-[#EBDCD5] p-4 shadow-xs">
+          <div className="divide-y divide-[#dee5eb] bg-white rounded-3xl border border-[#dee5eb] p-4 shadow-xs">
             {resolvedList.map((req) => (
               <div key={req.id} className="py-3 flex items-center justify-between gap-4 text-xs">
                 <div>
-                  <span className="font-bold text-[#1F1D1D]">{req.fullName}</span>
-                  <span className="text-[#78716E]"> (@{req.username})</span>
+                  <span className="font-bold text-[#142c42]">{req.fullName}</span>
+                  <span className="text-[#536479]"> (@{req.username})</span>
                   {req.resolvedBy && (
-                    <span className="text-[11px] text-[#78716E] ml-2">
+                    <span className="text-[11px] text-[#536479] ml-2">
                       • Resolved by {req.resolvedBy} on {req.resolvedAt ? new Date(req.resolvedAt).toLocaleDateString() : 'Recently'}
                     </span>
                   )}

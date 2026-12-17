@@ -12,7 +12,7 @@ interface Props {
   onReturn: (username: string) => void;
 }
 
-const field = 'mt-1 block w-full rounded-xl border border-[#DDD0C8] bg-[#FAF7F5] px-3 py-2 text-base font-normal focus:ring-2 focus:ring-[#8C5858]/30';
+const field = 'mt-1 block w-full rounded-xl border border-[#d2dbe3] bg-[#fafbfc] px-3 py-2 text-base font-normal focus:ring-2 focus:ring-[#183852]/30';
 
 export function AdminRegistrationDialog({ onClose, onReturn }: Props) {
   const [existing, setExisting] = useState(false);
@@ -66,9 +66,9 @@ export function AdminRegistrationDialog({ onClose, onReturn }: Props) {
 
   return (
     <HeaderDialog centered label="Apply for Admin" onClose={busy ? () => {} : onClose}>
-      <div className="min-h-0 overflow-y-auto overscroll-contain rounded-2xl bg-white text-[#302A29]">
-        <div className="sticky top-0 z-10 flex items-center gap-2 border-b border-[#EBDCD5] bg-white px-4 py-2">
-          <ShieldCheck className="w-5 h-5 text-[#8C5858]" />
+      <div className="min-h-0 overflow-y-auto overscroll-contain rounded-2xl bg-white text-[#152c41]">
+        <div className="sticky top-0 z-10 flex items-center gap-2 border-b border-[#e2e8f0] bg-white px-4 py-2">
+          <ShieldCheck className="w-5 h-5 text-[#183852]" />
           <h2 className="font-serif font-bold text-lg">Apply for Admin</h2>
           <button aria-label="Close application" disabled={busy} onClick={onClose} className="ml-auto p-2">
             <X className="w-5 h-5" />
@@ -78,16 +78,16 @@ export function AdminRegistrationDialog({ onClose, onReturn }: Props) {
           <div role="status" className="space-y-4 p-5 text-sm">
             <p className="flex items-center gap-2 font-bold"><Clock className="w-4 h-4" />Application pending review</p>
             <p>Once the Super Admin approves your request, return here and sign in with <strong>@{submitted}</strong> and your password.</p>
-            <button onClick={() => onReturn(submitted)} className="w-full rounded-xl bg-[#302A29] py-3 font-semibold text-white">Back to sign in</button>
+            <button onClick={() => onReturn(submitted)} className="w-full rounded-xl bg-[#152c41] py-3 font-semibold text-white">Back to sign in</button>
           </div>
         ) : (
           <form onSubmit={apply} className="p-4 text-sm">
             <fieldset disabled={busy} className="space-y-3 min-w-0">
-              <div className="grid grid-cols-2 rounded-xl bg-[#F8F3F0] p-1 text-xs">
+              <div className="grid grid-cols-2 rounded-xl bg-[#eef2f6] p-1 text-xs">
                 {[false, true].map(member => (
                   <button key={String(member)} type="button" aria-pressed={existing === member}
                     onClick={() => { setExisting(member); setError(''); }}
-                    className="rounded-lg py-2.5 font-semibold aria-pressed:bg-white aria-pressed:text-[#784444] aria-pressed:shadow-sm">
+                    className="rounded-lg py-2.5 font-semibold aria-pressed:bg-white aria-pressed:text-[#183852] aria-pressed:shadow-sm">
                     {member ? 'Existing member' : 'New account'}
                   </button>
                 ))}
@@ -122,7 +122,7 @@ export function AdminRegistrationDialog({ onClose, onReturn }: Props) {
                   placeholder="Describe your church responsibilities" className={field} />
               </label>
               {error && <p role="alert" className="text-sm text-red-800">{error}</p>}
-              <button type="submit" className="w-full rounded-xl bg-[#784444] py-3 font-semibold text-white disabled:opacity-60">
+              <button type="submit" className="w-full rounded-xl bg-[#183852] py-3 font-semibold text-white disabled:opacity-60">
                 {busy ? 'Submitting...' : 'Submit Application'}
               </button>
             </fieldset>

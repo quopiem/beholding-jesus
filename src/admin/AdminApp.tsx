@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { AdminAuthService } from './services/adminAuthService';
-import { AdminUser, AdminAnnouncement } from './types';
+import { AdminUser, AdminAnnouncement, AnnouncementStatus } from './types';
 import { AdminLayout, AdminViewType } from './components/AdminLayout';
 import { AdminLoginView } from './components/AdminLoginView';
 import { AdminDashboardHome } from './components/AdminDashboardHome';
@@ -17,6 +17,7 @@ export const AdminApp: React.FC = () => {
   const [currentAdmin, setCurrentAdmin] = useState<AdminUser | null>(null);
   const [currentView, setCurrentView] = useState<AdminViewType>('dashboard');
   const [initialEditItem, setInitialEditItem] = useState<AdminAnnouncement | null>(null);
+  const [announcementFilter, setAnnouncementFilter] = useState<AnnouncementStatus | 'all'>('all');
   const [openCreateFlag, setOpenCreateFlag] = useState(false);
   const [checkingAuth, setCheckingAuth] = useState(true);
 
@@ -104,6 +105,7 @@ export const AdminApp: React.FC = () => {
       onSelectView={(v) => {
         setCurrentView(v);
         setInitialEditItem(null);
+        setAnnouncementFilter('all');
         setOpenCreateFlag(false);
       }}
       onLogout={handleLogout}
@@ -111,7 +113,8 @@ export const AdminApp: React.FC = () => {
     >
       {currentView === 'dashboard' && (
         <AdminDashboardHome
-          onNavigateToAnnouncements={() => setCurrentView('announcements')}
+          name={currentAdmin.name}
+          onNavigateToAnnouncements={filter => { setAnnouncementFilter(filter ?? 'all'); setCurrentView('announcements'); }}
           onNavigateToEvents={() => setCurrentView('events')}
           onNavigateToMembers={() => setCurrentView('members')}
           onNavigateToAudit={() => setCurrentView('audit')}
@@ -124,7 +127,7 @@ export const AdminApp: React.FC = () => {
       )}
 
       {currentView === 'admin_management' && currentAdmin.role === 'super_admin' && (
-        <AdminManagementView currentUser={currentAdmin as any} />
+        <AdminManagementView currentUser={currentAdmin as any} initialTab="requests" />
       )}
 
       {currentView === 'requests' && (
@@ -144,6 +147,7 @@ export const AdminApp: React.FC = () => {
 
       {currentView === 'announcements' && (
         <AdminAnnouncementManager
+          initialFilter={announcementFilter}
           initialEditItem={initialEditItem}
           onClearInitialEdit={() => setInitialEditItem(null)}
           openCreateOnMount={openCreateFlag}

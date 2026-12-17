@@ -1,0 +1,91 @@
+/* Admin-only styles live outside the member application's entry point. */
+#admin-root {
+  --ink: #10283f;
+  --line: #dfe5eb;
+  --muted: #526577;
+  font-family: 'Plus Jakarta Sans', system-ui, sans-serif;
+  color: var(--ink);
+  overflow-wrap: anywhere;
+}
+#admin-root .font-display, #admin-root h1, #admin-root h2.font-serif {
+  font-family: 'Playfair Display', Georgia, serif;
+  font-weight: 600;
+  letter-spacing: -.025em;
+}
+#admin-root .font-serif:not(h1,h2) {font-family: inherit}
+#admin-root button:not(:disabled), #admin-root summary {cursor:pointer}
+#admin-root button:disabled {opacity:.6;cursor:default}
+#admin-root :focus-visible {outline: 3px solid #ba852f; outline-offset: 2px}
+#admin-root .admin-shell main h1 {font-size: clamp(1.75rem, 2.6vw, 2.15rem); line-height:1.2}
+#admin-root .admin-shell main h1 + span {white-space:nowrap}
+#admin-root .admin-shell main div:has(> h1 + span) {flex-wrap:wrap}
+.admin-container {width:100%;max-width:1440px;margin:auto;padding-inline:clamp(16px,3vw,44px)}
+.admin-login-photo {
+  background:linear-gradient(180deg,rgba(12,31,50,.75),transparent 32%,transparent 50%,rgba(8,26,42,.94)),
+    url('/icons/hero-cross-perfect.jpg') 44% 40% / cover;
+}
+.admin-input {
+  display:block; width:100%; padding:13px 15px; margin-top:8px;
+  font-weight:400;font-size:16px; border:1px solid #ced7df;
+  border-radius:11px; background:white; color:var(--ink);
+}
+.admin-input.pr-12 {padding-right:48px}
+.admin-nav-item {
+  width:100%; display:flex;align-items:center; gap:11px; padding:11px 12px;
+  border-radius:10px; color:#d2deea; font-size:13px; font-weight:500; min-height:44px;
+}
+.admin-nav-item svg {width:18px; height:18px; opacity:.9; flex-shrink:0}
+.admin-nav-item:hover {background:#203b52;color:white}
+.admin-nav-item[aria-current] {background:#29455e;color:white;font-weight:700;box-shadow:inset 3px 0 #ebc782}
+.admin-nav-item[aria-current] svg {color:#f4d59c}
+.admin-action, .admin-secondary, .admin-outline, .admin-gold, .admin-icon, .admin-link {
+  display:inline-flex; align-items:center; justify-content:center; gap:8px;
+  font-size:13px; font-weight:600; line-height:1.35; padding:11px 15px;
+  border-radius:10px; transition:background-color .16s, border-color .16s;
+}
+.admin-action {background:#163650; color:white}
+.admin-action:hover {background:#254d70}
+.admin-secondary,.admin-icon {background:white;border:1px solid var(--line); color:#274158}
+.admin-secondary:hover,.admin-icon:hover,.admin-icon[aria-pressed=true] {background:#edf3f7;border-color:#bccdda}
+.admin-gold {background:#f3d49a; color:#192d40}
+.admin-gold:hover {background:#fce4b6}
+.admin-outline {border:1px solid #ffffff66;color:#fff;background:#ffffff12}
+.admin-outline:hover {background:#ffffff29}
+.admin-icon {padding:10px}
+.admin-link {padding:7px 0;color:#315e86;font-size:12px;white-space:nowrap}
+.admin-link:hover {text-decoration:underline}
+.admin-welcome {
+  background:linear-gradient(90deg,#10283f 0%,#10283ff5 27%,#10283f85 61%,#10283f20),url('/images/bjc-sanctuary-worship-bg.jpg') right 40% / 75% auto no-repeat,#10283f;
+}
+.admin-panel {background:white;border:1px solid var(--line);border-radius:16px;box-shadow:0 2px 4px #10283f04;overflow:hidden}
+.admin-panel-title,.admin-list-row {display:flex;align-items:center;gap:12px;width:100%;padding:13px 20px}
+.admin-panel-title {justify-content:space-between;min-height:60px}
+.admin-panel-title h2 {font-size:16px;font-weight:700;letter-spacing:-.02em}
+.admin-list-row {border-top:1px solid #edf0f3;min-height:59px}
+.admin-empty {display:flex;align-items:center;justify-content:center;gap:9px;flex-direction:column;border-top:1px solid #edf0f3;min-height:160px;color:var(--muted);font-size:14px}
+.admin-empty svg {color:#91a1ae}
+#admin-root main .fixed {margin:0}
+body:has(#admin-root dialog[open]),body:has(#admin-root main .fixed.inset-0) {overflow:hidden}
+#admin-root .admin-shell main .fixed.inset-0 > div {max-height:calc(100dvh - 2rem);overflow-y:auto;overscroll-behavior:contain}
+#admin-root .admin-shell main .fixed.inset-0 > div.flex.flex-col {overflow:hidden}
+#admin-root main :is(input,select,textarea) {min-width:0;max-width:100%}
+@media(max-width:767px) {
+  .admin-login-photo {background:linear-gradient(90deg,#10283f 50%,#10283f55),url('/icons/hero-cross-perfect.jpg') right 29% / 51% auto no-repeat}
+  .admin-welcome {
+    background-image:linear-gradient(90deg,#10283ff7,#10283f85),url('/images/bjc-sanctuary-worship-bg.jpg');
+    background-size:cover,cover;background-position:center,70% center;
+  }
+  .admin-panel.group {position:relative; padding:12px}
+  .admin-panel.group > span:first-child {position:absolute;right:10px;top:10px;width:31px;height:31px;border-radius:9px}
+  .admin-panel.group svg {width:16px}
+  .admin-panel.group .text-2xl {padding-right:30px}
+  .admin-welcome .admin-outline,.admin-welcome .admin-gold {padding:10px 12px;font-size:12px}
+  .admin-panel-title,.admin-list-row {padding-inline:14px;gap:8px}
+  .admin-container .admin-secondary,.admin-container .admin-action {padding-inline:11px}
+  #admin-root :is(input,textarea,select):not([type=checkbox],[type=radio]) {font-size:16px}
+  #admin-root main button:not(.absolute) {min-height:40px}
+  #admin-root main .fixed.inset-0 {padding:12px}
+}
+@media(prefers-reduced-motion:reduce) {
+  #admin-root * {animation:none!important;transition:none!important}
+}

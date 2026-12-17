@@ -18,7 +18,7 @@ export const AdminSetupView: React.FC = () => {
 -- BEHOLDING JESUS CHURCH (BJC) — SUPER ADMIN & ANNOUNCEMENTS SETUP
 -- ==============================================================
 -- Run this script in your Supabase SQL Editor:
--- https://supabase.com/dashboard/project/szsjuyncsmiliatuvnsf/sql
+-- Open the SQL editor in your own Supabase project.
 -- ==============================================================
 
 -- 1. Ensure required extensions
@@ -169,6 +169,7 @@ create policy "Allow insert announcement cover photos"
         supabase.from('church_members_auth').select('id', { count: 'exact' })
       ]);
 
+      if (annRes.error || memRes.error) throw annRes.error || memRes.error;
       const end = performance.now();
       const latency = Math.round(end - start);
 
@@ -192,23 +193,23 @@ create policy "Allow insert announcement cover photos"
     <div className="space-y-8 animate-fadeIn max-w-5xl mx-auto">
       {/* Title */}
       <div>
-        <h1 className="font-serif text-2xl font-bold text-[#1F1D1D]">Cloud Infrastructure & Deployment</h1>
-        <p className="text-xs text-[#78716E] mt-1">
-          Complete deployment instructions for Netlify (<code className="text-[#8C5858]">admin.bjcchurch.com</code>) and Supabase database schema
+        <h1 className="font-serif text-2xl font-bold text-[#142c42]">Site Setup</h1>
+        <p className="text-xs text-[#536479] mt-1">
+          Check the database connection or open the advanced deployment guides.
         </p>
       </div>
 
       {/* Supabase Diagnostic Card */}
-      <div className="bg-white p-6 rounded-2xl border border-[#E8DBD4] shadow-xs space-y-4">
+      <div className="bg-white p-6 rounded-2xl border border-[#dee5eb] shadow-xs space-y-4">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
           <div className="flex items-center gap-3">
             <div className="w-10 h-10 rounded-xl bg-emerald-50 text-emerald-700 flex items-center justify-center border border-emerald-100">
               <Database className="w-5 h-5" />
             </div>
             <div>
-              <h2 className="font-serif font-bold text-base text-[#1F1D1D]">Supabase Cloud Project Diagnostic</h2>
-              <p className="text-xs text-[#78716E]">
-                Target: <code className="text-[#8C5858]">https://szsjuyncsmiliatuvnsf.supabase.co</code>
+              <h2 className="font-serif font-bold text-base text-[#142c42]">Database connection</h2>
+              <p className="text-xs text-[#536479]">
+                Check access to announcements and members.
               </p>
             </div>
           </div>
@@ -216,10 +217,10 @@ create policy "Allow insert announcement cover photos"
           <button
             onClick={runDiagnostic}
             disabled={testingSupabase}
-            className="px-4 py-2 rounded-xl bg-[#8C5858] hover:bg-[#724444] text-white text-xs font-bold uppercase tracking-wider transition-all flex items-center gap-2 self-start sm:self-center"
+            className="px-4 py-2 rounded-xl bg-[#214361] hover:bg-[#152e48] text-white text-xs font-bold uppercase tracking-wider transition-all flex items-center gap-2 self-start sm:self-center"
           >
             <RefreshCw className={`w-3.5 h-3.5 ${testingSupabase ? 'animate-spin' : ''}`} />
-            <span>{testingSupabase ? 'Testing Connection...' : 'Run Live Diagnostic'}</span>
+            <span>{testingSupabase ? 'Testing Connection...' : 'Test connection'}</span>
           </button>
         </div>
 
@@ -238,7 +239,7 @@ create policy "Allow insert announcement cover photos"
                     &bull; Announcements in cloud: <strong>{diagnosticResult.announcementsCount}</strong>
                   </div>
                   <div>
-                    &bull; Church members authenticated in cloud: <strong>{diagnosticResult.membersCount}</strong>
+                    &bull; Member accounts <strong>{diagnosticResult.membersCount}</strong>
                   </div>
                 </div>
               </div>
@@ -249,64 +250,42 @@ create policy "Allow insert announcement cover photos"
         )}
       </div>
 
-      {/* Netlify Subdomain Deployment Guide */}
-      <div className="bg-white p-6 rounded-2xl border border-[#E8DBD4] shadow-xs space-y-5">
-        <div className="flex items-center gap-3">
-          <div className="w-10 h-10 rounded-xl bg-[#F5ECE8] text-[#8C5858] flex items-center justify-center border border-[#E8DBD4]">
-            <Globe className="w-5 h-5" />
-          </div>
-          <div>
-            <h2 className="font-serif font-bold text-base text-[#1F1D1D]">Netlify Deployment & Domain Guide</h2>
-            <p className="text-xs text-[#78716E]">
-              Current Live Site: <a href="https://beholding-jesus.netlify.app" target="_blank" rel="noreferrer" className="text-[#8C5858] font-semibold underline">https://beholding-jesus.netlify.app</a>
-            </p>
-          </div>
+      <section className="admin-panel p-5">
+        <h2 className="font-bold flex items-center gap-2 mb-3"><Globe size={18} />Portal links</h2>
+        <div className="text-sm space-y-2">
+          <p>Member app <a className="underline" href="/">{window.location.origin}</a></p>
+          <p>Admin portal <a className="underline" href={window.location.pathname}>{window.location.origin}{window.location.pathname}</a></p>
         </div>
-
-        {/* Live Site Notice */}
-        <div className="p-4 rounded-xl bg-emerald-50 border border-emerald-200 text-xs text-emerald-900 space-y-1">
-          <div className="font-bold flex items-center gap-1.5">
-            <CheckCircle2 className="w-4 h-4 text-emerald-600" />
-            <span>Existing Netlify Site: beholding-jesus.netlify.app</span>
-          </div>
-          <p className="text-emerald-800 leading-relaxed">
-            Your admin dashboard is already wired to your existing deployment! Once you deploy your build, you can immediately access the Super Admin portal at:
-          </p>
-          <div className="pt-1 flex flex-wrap items-center gap-2">
-            <code className="bg-white px-2 py-1 rounded border border-emerald-300 font-bold text-[#1F1D1D]">
-              https://beholding-jesus.netlify.app/admin
-            </code>
-            <span className="text-[11px] text-emerald-700">(or <code className="bg-white px-1.5 py-0.5 rounded border border-emerald-300">https://beholding-jesus.netlify.app/admin.html</code>)</span>
-          </div>
-        </div>
-
+      </section>
+      <details className="admin-panel p-5 space-y-4">
+        <summary className="font-semibold">Advanced · Netlify deployment examples</summary>
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4 text-xs">
           {/* Option A */}
-          <div className="p-4 rounded-xl bg-[#FAF6F3] border border-[#EBDCD5] space-y-2">
-            <span className="font-serif font-bold text-sm text-[#8C5858] block">
+          <div className="p-4 rounded-xl bg-[#f6f8fa] border border-[#dee5eb] space-y-2">
+            <span className="font-serif font-bold text-sm text-[#214361] block">
               Method 1: Two Netlify Sites (Recommended)
             </span>
             <p className="text-[#5C5654] leading-relaxed">
               In your Netlify Dashboard, create two sites linked to the same GitHub repository:
             </p>
             <ol className="list-decimal pl-4 space-y-1 text-[#4A4543]">
-              <li><strong>Site 1 (Member App):</strong> Custom Domain <code className="bg-white px-1 py-0.5 rounded border border-[#E8DBD4]">bjcchurch.com</code>, Build: <code className="bg-white px-1 py-0.5 rounded border border-[#E8DBD4]">npm run build</code>, Publish: <code className="bg-white px-1 py-0.5 rounded border border-[#E8DBD4]">dist</code></li>
-              <li><strong>Site 2 (Admin Portal):</strong> Custom Domain <code className="bg-white px-1 py-0.5 rounded border border-[#E8DBD4]">admin.bjcchurch.com</code>, Build: <code className="bg-white px-1 py-0.5 rounded border border-[#E8DBD4]">npm run build</code>, Publish: <code className="bg-white px-1 py-0.5 rounded border border-[#E8DBD4]">dist</code></li>
-              <li>Set Redirect in Site 2's Netlify environment to route <code className="bg-white px-1 py-0.5 rounded border border-[#E8DBD4]">/* -&gt; /admin.html 200</code>.</li>
+              <li><strong>Site 1 (Member App):</strong> Custom Domain <code className="bg-white px-1 py-0.5 rounded border border-[#dee5eb]">bjcchurch.com</code>, Build: <code className="bg-white px-1 py-0.5 rounded border border-[#dee5eb]">npm run build</code>, Publish: <code className="bg-white px-1 py-0.5 rounded border border-[#dee5eb]">dist</code></li>
+              <li><strong>Site 2 (Admin Portal):</strong> Custom Domain <code className="bg-white px-1 py-0.5 rounded border border-[#dee5eb]">admin.bjcchurch.com</code>, Build: <code className="bg-white px-1 py-0.5 rounded border border-[#dee5eb]">npm run build</code>, Publish: <code className="bg-white px-1 py-0.5 rounded border border-[#dee5eb]">dist</code></li>
+              <li>Set Redirect in Site 2's Netlify environment to route <code className="bg-white px-1 py-0.5 rounded border border-[#dee5eb]">/* -&gt; /admin.html 200</code>.</li>
             </ol>
           </div>
 
           {/* Option B */}
-          <div className="p-4 rounded-xl bg-[#FAF6F3] border border-[#EBDCD5] space-y-2">
-            <span className="font-serif font-bold text-sm text-[#8C5858] block">
+          <div className="p-4 rounded-xl bg-[#f6f8fa] border border-[#dee5eb] space-y-2">
+            <span className="font-serif font-bold text-sm text-[#214361] block">
               Method 2: Single Netlify Site with Subdomain Rewrite
             </span>
             <p className="text-[#5C5654] leading-relaxed">
               If deploying under one single Netlify project with wildcard DNS or domain alias:
             </p>
             <ul className="list-disc pl-4 space-y-1 text-[#4A4543]">
-              <li>Add both <code className="bg-white px-1 py-0.5 rounded border border-[#E8DBD4]">bjcchurch.com</code> and <code className="bg-white px-1 py-0.5 rounded border border-[#E8DBD4]">admin.bjcchurch.com</code> to Domain Management.</li>
-              <li>Our bundled <code className="bg-white px-1 py-0.5 rounded border border-[#E8DBD4]">netlify.toml</code> already rewrites <code className="bg-white px-1 py-0.5 rounded border border-[#E8DBD4]">/admin/*</code> to <code className="bg-white px-1 py-0.5 rounded border border-[#E8DBD4]">/admin.html</code>.</li>
+              <li>Add both <code className="bg-white px-1 py-0.5 rounded border border-[#dee5eb]">bjcchurch.com</code> and <code className="bg-white px-1 py-0.5 rounded border border-[#dee5eb]">admin.bjcchurch.com</code> to Domain Management.</li>
+              <li>Our bundled <code className="bg-white px-1 py-0.5 rounded border border-[#dee5eb]">netlify.toml</code> already rewrites <code className="bg-white px-1 py-0.5 rounded border border-[#dee5eb]">/admin/*</code> to <code className="bg-white px-1 py-0.5 rounded border border-[#dee5eb]">/admin.html</code>.</li>
               <li>Both apps connect seamlessly to the same Supabase project!</li>
             </ul>
           </div>
@@ -314,7 +293,7 @@ create policy "Allow insert announcement cover photos"
 
         {/* netlify.toml snippet */}
         <div className="relative">
-          <div className="flex items-center justify-between px-4 py-2 bg-[#1F1D1D] rounded-t-xl text-white text-xs">
+          <div className="flex items-center justify-between px-4 py-2 bg-[#142c42] rounded-t-xl text-white text-xs">
             <span className="font-mono">netlify.toml</span>
             <button
               onClick={handleCopyNetlify}
@@ -328,26 +307,25 @@ create policy "Allow insert announcement cover photos"
             {netlifyConfigCode}
           </pre>
         </div>
-      </div>
-
-      {/* Supabase SQL Migration Box */}
-      <div className="bg-white p-6 rounded-2xl border border-[#E8DBD4] shadow-xs space-y-4">
+      </details>
+      <details className="admin-panel p-5 space-y-4">
+        <summary className="font-semibold">Advanced · Database setup script</summary>
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
           <div className="flex items-center gap-3">
-            <div className="w-10 h-10 rounded-xl bg-[#FAF6F3] text-[#8C5858] flex items-center justify-center border border-[#E8DBD4]">
+            <div className="w-10 h-10 rounded-xl bg-[#f6f8fa] text-[#214361] flex items-center justify-center border border-[#dee5eb]">
               <Terminal className="w-5 h-5" />
             </div>
             <div>
-              <h2 className="font-serif font-bold text-base text-[#1F1D1D]">Complete Supabase SQL Migration Script</h2>
-              <p className="text-xs text-[#78716E]">
-                Run once in Supabase SQL Editor to apply RLS policies, tables, and storage buckets
+              <h2 className="font-serif font-bold text-base text-[#142c42]">Complete Supabase SQL Migration Script</h2>
+              <p className="text-xs text-[#536479]">
+                Review permissions and back up the database before making changes.
               </p>
             </div>
           </div>
 
           <button
             onClick={handleCopySQL}
-            className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-[#1F1D1D] hover:bg-[#383331] text-white text-xs font-bold uppercase tracking-wider shadow-sm transition-all self-start sm:self-center"
+            className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-[#142c42] hover:bg-[#383331] text-white text-xs font-bold uppercase tracking-wider shadow-sm transition-all self-start sm:self-center"
           >
             {copiedSQL ? <Check className="w-3.5 h-3.5 text-emerald-400" /> : <Copy className="w-3.5 h-3.5" />}
             <span>{copiedSQL ? 'SQL Script Copied!' : 'Copy SQL Script'}</span>
@@ -359,7 +337,7 @@ create policy "Allow insert announcement cover photos"
             {sqlSetupCode}
           </pre>
         </div>
-      </div>
+      </details>
     </div>
   );
 };
