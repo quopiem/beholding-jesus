@@ -197,6 +197,29 @@ export class AdminService {
     StorageManager.safeSetItem(STORAGE_ADMIN_REQUESTS, JSON.stringify(requests));
   }
 
+  static async refreshMemberApplication(userId: string): Promise<AdminAccessRequest | undefined> {
+    const latest = () => this.getAdminRequests().find(request => request.userId === userId);
+    if (!supabase) return latest();
+    try {
+      const { data, error } = await supabase.from('church_prayer_requests')
+        .select('id, testimony_text')
+        .eq('category', 'sys_admin_access_request')
+        .eq('user_id', userId)
+        .order('created_at', { ascending: false })
+        .limit(1);
+      if (error || !data?.length) return latest();
+      const request: AdminAccessRequest = JSON.parse(data[0].testimony_text);
+      if (request.userId !== userId || request.id !== data[0].id) return latest();
+      const current = latest();
+      if (current && Date.parse(current.createdAt) > Date.parse(request.createdAt)) return current;
+      this.saveAdminRequests([request, ...this.getAdminRequests().filter(r => r.id !== request.id)]);
+      window.dispatchEvent(new Event('bjc_admin_requests_change'));
+      return request;
+    } catch {
+      return latest();
+    }
+  }
+
   /**
    * Member submits an Admin Access Request.
    * Validates that the user does not have an existing active pending request.
@@ -214,7 +237,7 @@ export class AdminService {
       return { success: false, error: 'You are already the Super Admin.' };
     }
 
-    if (user.role === 'church_admin') {
+    if (this.isAdmin(user)) {
       return { success: false, error: 'You already have Church Administrator access.' };
     }
 
@@ -224,9 +247,8 @@ export class AdminService {
     }
 
     // Check for existing pending request
-    const existing = this.getAdminRequests();
-    const activePending = existing.find(r => r.userId === user.id && r.status === 'pending');
-    if (activePending) {
+    const latest = await this.refreshMemberApplication(user.id);
+    if (latest?.status === 'pending') {
       return { 
         success: false, 
         error: 'You already have an active Admin Access Request pending review by the Super Admin.' 
@@ -234,7 +256,7 @@ export class AdminService {
     }
 
     const newRequest: AdminAccessRequest = {
-      id: `admin-req-${Date.now()}`,
+      id: `admin-req-${crypto.randomUUID()}`,
       userId: user.id,
       userName: user.name,
       userEmail: user.email,
@@ -245,13 +267,10 @@ export class AdminService {
       createdAt: new Date().toISOString()
     };
 
-    existing.unshift(newRequest);
-    this.saveAdminRequests(existing);
-
-    // Sync to Supabase Cloud
+    // Only mark the application pending after the server accepts it.
     if (supabase) {
       try {
-        await supabase.from('church_prayer_requests').upsert({
+        const { error } = await supabase.from('church_prayer_requests').insert({
           id: newRequest.id,
           user_id: user.id,
           author_name: user.name,
@@ -265,10 +284,13 @@ export class AdminService {
           testimony_text: JSON.stringify(newRequest),
           created_at: newRequest.createdAt
         });
-      } catch (err) {
-        console.warn('submitAdminRequest cloud sync error:', err);
+        if (error) throw error;
+      } catch {
+        return { success: false, error: 'Could not confirm submission. Check your connection and try again.' };
       }
     }
+
+    this.saveAdminRequests([newRequest, ...this.getAdminRequests()]);
 
     // Record audit log
     await this.recordAuditLog({

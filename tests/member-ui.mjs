@@ -20,6 +20,7 @@ try {
   const users = [owner, member];
   let failWrite = false;
   let failRead = false;
+  let application = null;
   await page.setRequestInterception(true);
   page.on('request', async req=>{
     const url = new URL(req.url());
@@ -28,6 +29,16 @@ try {
     const headers = {'access-control-allow-origin':'*','access-control-allow-methods':'GET, HEAD, PATCH, POST, OPTIONS','access-control-allow-headers':'*','access-control-expose-headers':'content-range','content-type':'application/json'};
     if (req.method()==='OPTIONS') return req.respond({status:200,headers});
     let data = [], status = 200;
+    if (url.pathname.endsWith('/church_prayer_requests') && req.method() === 'POST') {
+      const record = JSON.parse(req.postData());
+      if (record.category === 'sys_admin_access_request') {
+        if (failWrite) status = 403;
+        else application = record;
+      }
+    }
+    if (url.searchParams.get('category') === 'eq.sys_admin_access_request' && application) {
+      data = [application];
+    }
     if (url.pathname.endsWith('/church_members_auth')) {
       const id = url.searchParams.get('id')?.slice(3);
       const row = users.find(u=>u.id===id);
@@ -134,6 +145,48 @@ try {
   admin.role='regular_member';
   await page.evaluate(()=>window.dispatchEvent(new Event('focus')));
   await page.waitForFunction(()=>!localStorage.getItem('bjc_super_admin_session_v1'));
+  await page.setViewport(mobile);
+  await page.evaluate(user => localStorage.setItem('bjc_auth_session_v1', JSON.stringify({
+    userId:user.id, username:user.username, user:{...user,ministryIds:[]}, expiresAt:new Date(Date.now()+86400000)
+  })),member);
+  await page.goto(base,{waitUntil:'domcontentloaded'});
+  const openApplication = async () => {
+    await click('nav button[aria-label="More"]');
+    await button('Apply for Admin');
+    await page.waitForSelector('dialog[aria-label="Apply for Admin"][open]');
+  };
+  const checkCentered = async () => {
+    const centered = await page.$eval('dialog > div', element => {
+      const rect = element.getBoundingClientRect();
+      return Math.abs(rect.top+rect.bottom-innerHeight)<2 && Math.abs(rect.left+rect.right-innerWidth)<2 &&
+        rect.top>=0 && rect.bottom<=innerHeight;
+    });
+    assert(centered, 'Application should stay centered');
+  };
+  await openApplication();
+  await checkCentered();
+  await button('Cancel');
+  await page.waitForSelector('dialog',{hidden:true});
+  await openApplication();
+  await page.type('#admin-reason','I manage the service calendar.');
+  await page.setViewport({...mobile,height:300});
+  await new Promise(resolve => setTimeout(resolve,150));
+  await checkCentered();
+  await page.setViewport(mobile);
+  failWrite=true;
+  await button('Submit Application');
+  await hasText('Could not confirm submission');
+  assert.equal(application,null);
+  failWrite=false;
+  await button('Submit Application');
+  await hasText('Application pending review');
+  assert.equal(application.user_id,member.id);
+  await button('Done');
+  await openApplication();
+  await hasText('Application pending review');
+  assert.equal(await page.$('#admin-reason'),null);
+  await checkCentered();
+  console.log('Centered application, retry and pending status passed');
   assert.deepEqual(errors,[]);
   console.log('Admin directory, failure handling, promotion and removal passed');
 } finally {

@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useRef } from 'react';
+import { AdminApplicationDialog } from '../components/AdminApplicationDialog';
 import { HeaderDialog } from '../components/HeaderDialog';
 import { 
   Home, BookOpen, MessageSquare, Users, Music, Calendar, 
@@ -121,6 +122,7 @@ export const AppLayout: React.FC<AppLayoutProps> = ({
     }
   }, [isDarkMode]);
 
+  const [showAdminApplication, setShowAdminApplication] = useState(false);
   const [isMoreDrawerOpen, setIsMoreDrawerOpen] = useState(false);
 
   const [unreadChatCount, setUnreadChatCount] = useState<number>(() => {
@@ -1104,6 +1106,10 @@ export const AppLayout: React.FC<AppLayoutProps> = ({
           </div>
         </nav>
 
+        {showAdminApplication && !AdminService.isAdmin(currentUser) && (
+          <AdminApplicationDialog key={currentUser.id} user={currentUser} onClose={() => setShowAdminApplication(false)} />
+        )}
+
         {/* Mobile Slide-Up "More" Sheet / Drawer */}
         {isMoreDrawerOpen && (
           <div className="md:hidden fixed inset-0 z-50 flex flex-col justify-end">
@@ -1149,6 +1155,22 @@ export const AppLayout: React.FC<AppLayoutProps> = ({
                   <X className="w-5 h-5" />
                 </button>
               </div>
+
+              {!AdminService.isAdmin(currentUser) && !currentUser.isSuspended && (
+                <button
+                  type="button"
+                  aria-haspopup="dialog"
+                  onClick={() => {
+                    setIsMoreDrawerOpen(false);
+                    setShowAdminApplication(true);
+                  }}
+                  className="mb-4 flex w-full items-center gap-3 rounded-xl border border-amber-500/30 bg-amber-500/10 p-3 text-sm font-semibold text-amber-900 dark:text-amber-300"
+                >
+                  <Shield className="w-5 h-5" />
+                  Apply for Admin
+                  <ChevronRight className="w-4 h-4 ml-auto" />
+                </button>
+              )}
 
               {/* Grid of Secondary Modules */}
               <div className="space-y-4">
