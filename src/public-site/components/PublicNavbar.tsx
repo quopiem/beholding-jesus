@@ -22,12 +22,13 @@ interface SearchItem {
 }
 
 const SEARCH_CATALOG: SearchItem[] = [
+  {title:'Sermon library',category:'Watch',page:'sermons',keywords:'sermons watch online speaker preaching livestream videos'},
   { title: 'Home & Welcome', category: 'General', page: 'home', keywords: 'home welcome church services hours cavite' },
   { title: 'About Us & Senior Pastors', category: 'About', page: 'about', keywords: 'pastor story history founders lead' },
   { title: 'Vision and Mission', category: 'About', page: 'vision-mission', keywords: 'vision mission calling values purpose' },
   { title: 'Statement of Faith & Beliefs', category: 'About', page: 'beliefs', keywords: 'beliefs doctrine bible salvation holy spirit jesus' },
-  { title: 'Sunday Worship Service (9:00 AM)', category: 'Schedules', page: 'events', keywords: 'sunday worship 9am gathering service morning' },
-  { title: 'Jesus Gen Youth (1:00 PM)', category: 'Schedules', page: 'ministries', keywords: 'youth nextgen 1pm students teenagers discipleship' },
+  { title: 'Sunday Worship Service', category: 'Schedules', page: 'events', keywords: 'sunday worship 9am gathering service morning' },
+  { title: 'Jesus Gen Youth', category: 'Schedules', page: 'ministries', keywords: 'youth nextgen 1pm students teenagers discipleship' },
   { title: 'Life Groups & Fellowship', category: 'Ministries', page: 'life-groups', keywords: 'life groups cell group small group fellowship families' },
   { title: 'Prayer & Intercession Altar', category: 'Ministries', page: 'prayer', keywords: 'prayer intercession Friday warfare healing request' },
   { title: 'Ministries (Worship, Media, Ushers)', category: 'Ministries', page: 'ministries', keywords: 'ministries music audio video volunteering serve' },
@@ -114,7 +115,7 @@ export const PublicNavbar: React.FC<PublicNavbarProps> = ({
               onClick={()=>setDropdown(dropdown===label?'':label)}>{label}<ChevronDown size={14}/></button>
             {dropdown===label && <div className="site-drop">{ids.map(id=>link(id))}</div>}
           </div>)}
-          {link('events')}{link('first-time','Visit Us')}{link('contact','Contact')}
+          {link('events')}{link('sermons')}{link('first-time','Visit Us')}{link('contact','Contact')}
         </nav>
         <div className="site-tools">
           <button aria-label="Search website" onClick={()=>{setDropdown('');setPanel('search');}}><Search size={19}/></button>
@@ -135,10 +136,11 @@ export const PublicNavbar: React.FC<PublicNavbarProps> = ({
         </div>
         {panel==='menu' ? <>
           <nav aria-label="All pages">
-            {link('home')}{link('first-time')}{link('events')}
+            {link('home')}{link('first-time')}{link('events')}{link('sermons')}
             {groups.map(g=><div key={g.label}><small>{g.label}</small>{g.ids.map(id=>link(id))}</div>)}
             {link('contact')}
           </nav>
+          <a href="#offline-bible" onClick={close}>Read the Bible</a>
           {app}
           {!isLoggedIn && <button className="site-link" onClick={()=>{close();onOpenRegister();}}>Create an account</button>}
         </> : <>

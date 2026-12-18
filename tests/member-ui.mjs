@@ -244,6 +244,12 @@ try {
     await page.setViewport(mobile);
   }
   await checkScrollControls('Home','#bjc-main-scroll');
+  await click('.home-reading summary');
+  await button('Mark complete');
+  await hasText('1 / 7 complete');
+  await button('Undo last day');
+  await click('.home-reading summary');
+  await page.$eval('#bjc-main-scroll',el=>el.scrollTop=0);
   await hasText('Sunday Gathering');
   await button('How are you today?');
   await button('Need Prayer');
@@ -284,6 +290,10 @@ try {
     })), 'Feed must fill the viewport at '+width);
   }
   await page.setViewport(mobile);
+  await click('.feed-list img[alt="Post attachment"]');
+  await page.waitForSelector('dialog[aria-label="Full screen media"]',{visible:true});
+  await click('[aria-label="Close media"]');
+  await page.$eval('#bjc-main-scroll',el=>el.scrollTop=0);
   await button('Filters');
   await button('Saved');
   await button('For you');
@@ -313,12 +323,22 @@ try {
   await page.waitForSelector(timeline+' .chat-unread',{visible:true});
   await page.waitForSelector('.chat-jump',{visible:true});
   await checkWidth('chat-top');
+  await click('[aria-label="Find messages"]');
+  await page.type('[aria-label="Search this chat"]','message 14');
+  await hasText('1 matches in');
+  await button('Shared media');
+  await hasText('0 matches in');
+  await click('[aria-label="Close search"]');
   await click('[aria-label="Conversation settings"]');
   await page.waitForSelector('[role="dialog"][aria-label="Conversation options"]',{visible:true});
   await checkWidth('chat-settings');
   await button('Unmute in-app alerts');
   await page.click('#msg-chat-1 .chat-in',{button:'right'});
   await page.waitForSelector('dialog[aria-label="Message actions"]',{visible:true});
+  await button('Pin for me');
+  await hasText('Pinned for you');
+  await click('[aria-label="Unpin message"]');
+  await page.click('#msg-chat-1 .chat-in',{button:'right'});
   await button('Reply');
   await click('[title="Cancel reply"]');
   const before = await page.$eval(timeline, el=>el.scrollTop);
@@ -581,6 +601,10 @@ try {
     await page.type('[name=identifier]',owner.username);
     await page.type('[name=password]',ownerPassword);
     await button('Enter Admin Dashboard');
+    await click('[aria-label="Open menu"]');
+    await button('Website & Care');
+    await hasText('Staff tools are unavailable');
+    await checkWidth('website setup');
     await click('[aria-label="Open menu"]');
     await button('Admin Management');
     await button('Pending Requests');

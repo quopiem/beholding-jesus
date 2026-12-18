@@ -1,7 +1,7 @@
 import type { PublicPageId } from './types';
 
 export const pages: Record<PublicPageId, string> = {
-  home: 'Home', about: 'Our church', 'vision-mission': 'Vision & mission', beliefs: 'What we believe',
+  home: 'Home', sermons:'Sermons', about: 'Our church', 'vision-mission': 'Vision & mission', beliefs: 'What we believe',
   ministries: 'Our ministries', 'life-groups': 'Life groups', prayer: 'Prayer',
   events: 'Events', 'first-time': 'Plan your visit', contact: 'Contact & directions'
 };

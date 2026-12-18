@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { ArrowDown, ArrowLeft, ArrowRight, ArrowUpRight, CalendarPlus, Clock3, MapPin, Play } from 'lucide-react';
 import { ChurchMomentsLightboxModal } from '../../components/ChurchMomentsLightboxModal';
 import { CHURCH_MOMENT_PHOTOS as photos } from '../../features/landing/churchMomentsData';
+import { usePublication, weekly } from '../../services/publication';
 import { PrayerButton } from '../components/ChurchMessage';
 import { PublicUpcomingEventsSection } from '../components/PublicUpcomingEventsSection';
 import { PUBLIC_CHURCH_DATA as church } from '../data/publicChurchData';
@@ -15,16 +16,17 @@ const pathways = [
   {id:'prayer', photo:2, title:'Prayer', intro:'Pray with us or ask the church for prayer.'}
 ] as const;
 
-function Sunday() {
+function Sunday({times}:{times:string[]}) {
   const [now,setNow] = useState(Date.now);
   useEffect(()=>{
     const timer = window.setInterval(()=>setNow(Date.now()),30000);
     return ()=>window.clearInterval(timer);
   },[]);
-  // Sunday 9 AM in the Philippines is 01:00 UTC year-round.
-  const start = new Date(now);
-  start.setUTCHours(1,0,0,0);
+  // Compute the service date in Manila even for a visitor in another time zone.
+  const [hour,minute]=times[0].split(':').map(Number);
+  const start = new Date(now+8*3600000);
   start.setUTCDate(start.getUTCDate() + (7-start.getUTCDay())%7);
+  start.setUTCHours(hour-8,minute,0,0);
   if (start.getTime() <= now) start.setUTCDate(start.getUTCDate()+7);
   const minutes = Math.ceil((start.getTime()-now)/60000);
   const stamp = (date:Date) => date.toISOString().slice(0,19).replace(/[-:]/g,'')+'Z';
@@ -42,7 +44,7 @@ function Sunday() {
       </a>
     </div>
     <div className="site-schedule">
-      {church.schedules.map(s=><a href={pageLink('events')} key={s.name}>
+      {weekly(times).map(s=><a href={pageLink('events')} key={s.name}>
         <span>{s.dayAbbr}</span><strong>{s.name}</strong><time>{s.time.split(' – ')[0]}</time><ArrowUpRight size={16}/>
       </a>)}
     </div>
@@ -59,25 +61,32 @@ export function PublicHomePage({onNavigate,onOpenRegister}:Props) {
   const [slide,setSlide] = useState(0);
   const [photo,setPhoto] = useState(-1);
   const pastor = church.seniorPastor;
+  const site=usePublication();
+  const [album,setAlbum]=useState('all');
+  const gallery=photos.filter(p=>album==='all'||p.category===album);
+  const [clock,setClock]=useState(Date.now);
+  useEffect(()=>{const timer=setInterval(()=>setClock(Date.now()),30000);return ()=>clearInterval(timer);},[]);
+  const live=site.stream && Date.parse(site.liveUntil)>clock;
 
   return <div className="site-home">
     <section className="site-hero">
-      <img key={slide} className="site-scene" src={scenes[slide].imageUrl} alt={scenes[slide].title} fetchPriority="high"/>
+      <img key={slide} className="site-scene" src={slide===0 && site.banner || scenes[slide].imageUrl}
+        onError={e=>{if(!e.currentTarget.src.endsWith(scenes[slide].imageUrl))e.currentTarget.src=scenes[slide].imageUrl;}} alt={scenes[slide].title} fetchPriority="high"/>
       <div className="site-wrap">
         <div className="site-welcome">
           <p className="site-label">Welcome to Beholding Jesus Church</p>
           <h1>Fix your eyes<br/><em>on Jesus Christ.</em></h1>
-          <p>A church family in Bacoor, Cavite, growing together in faith, worship, and love.</p>
+          <p>{site.welcome}</p>
           <div className="site-actions">
             <a href={pageLink('first-time')} className="site-primary">Plan your visit <ArrowRight size={18}/></a>
-            <a href={church.socialLinks.facebook} target="_blank" rel="noreferrer" className="site-watch">
-              <span><Play size={14} fill="currentColor"/></span> Watch online
+            <a href={live?site.stream:site.sermons[0]?.url||church.socialLinks.facebook} target="_blank" rel="noreferrer" className="site-watch">
+              <span><Play size={14} fill="currentColor"/></span> {live?'Live now':site.sermons.length?'Watch replay':'Watch online'}
             </a>
           </div>
         </div>
         <div className="site-quick">
           <button onClick={()=>document.getElementById('gatherings')?.scrollIntoView()}>
-            <Clock3/><span><small>Sunday worship</small>{church.schedules[0].time} <ArrowDown size={14}/></span>
+            <Clock3/><span><small>Sunday worship</small>{weekly(site.times)[0].time} <ArrowDown size={14}/></span>
           </button>
           <a href={church.googleMapsUrl} target="_blank" rel="noreferrer">
             <MapPin/><span><small>Get directions</small>Molino 3, Bacoor <ArrowUpRight size={15}/></span>
@@ -90,7 +99,7 @@ export function PublicHomePage({onNavigate,onOpenRegister}:Props) {
         </div>
       </div>
     </section>
-    <Sunday/>
+    <Sunday times={site.times}/>
     <PrayerButton/>
     <section className="site-intro">
       <div className="site-wrap">
@@ -121,15 +130,29 @@ export function PublicHomePage({onNavigate,onOpenRegister}:Props) {
       </div>
     </section>
     <PublicUpcomingEventsSection variant="home" onNavigate={onNavigate} onOpenRegister={onOpenRegister}/>
+    <section className="site-wrap site-recording">
+      <p className="site-label">Watch and listen</p><h2>Sermons</h2>
+      <div className="site-actions">
+        {site.sermons[0]&&<a className="site-primary" href={site.sermons[0].url} target="_blank" rel="noreferrer">
+          <Play size={16}/>{site.sermons[0].title}
+        </a>}
+        <a className="site-link" href={pageLink('sermons')}>Explore sermons <ArrowRight size={16}/></a>
+      </div>
+    </section>
     <section className="site-wrap site-moments">
       <p className="site-label">In pictures</p>
       <h2>Church moments</h2>
+      <nav className="site-actions" aria-label="Photo albums">
+        {['all','worship','fellowship','training','outreach'].map(category=><button key={category}
+          className="capitalize min-h-11 aria-pressed:underline underline-offset-4" aria-pressed={album===category}
+          onClick={()=>setAlbum(category)}>{category}</button>)}
+      </nav>
       <div>
-        {photos.map((p,i)=><button onClick={()=>setPhoto(i)} key={p.id} aria-label={'View '+p.title}>
+        {gallery.map((p,i)=><button onClick={()=>setPhoto(i)} key={p.id} aria-label={'View '+p.title}>
           <img loading="lazy" src={p.imageUrl} alt={p.title}/>
         </button>)}
       </div>
-      <ChurchMomentsLightboxModal isOpen={photo>=0} photos={photos} currentIndex={Math.max(photo,0)}
+      <ChurchMomentsLightboxModal isOpen={photo>=0} photos={gallery} currentIndex={Math.max(photo,0)}
         onNavigateIndex={setPhoto} onClose={()=>setPhoto(-1)}/>
     </section>
     <section className="site-visit">

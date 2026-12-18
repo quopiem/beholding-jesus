@@ -1,3 +1,4 @@
+import { usePublication, weekly } from '../../services/publication';
 import React from 'react';
 import { 
   Calendar, Clock, MapPin, Sparkles, ArrowRight, 
@@ -19,7 +20,7 @@ export const PublicEventsPage: React.FC<PublicEventsPageProps> = ({
   onOpenLogin,
   onOpenRegister
 }) => {
-  const { schedules } = PUBLIC_CHURCH_DATA;
+  const schedules=weekly(usePublication().times);
 
   return (
     <div className="space-y-16 sm:space-y-24 pb-16">

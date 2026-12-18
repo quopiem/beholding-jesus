@@ -1,6 +1,7 @@
 import { BibleVerse, BibleTranslationCode, BibleHighlight, BibleBookmark, BibleNote } from '../../types';
 import { BIBLE_BOOKS, BIBLE_TRANSLATIONS } from './bibleBooks';
 import { CURATED_VERSES, CHAPTER_SECTIONS, VERSE_FOOTNOTES, RED_LETTER_CONFIG } from './bibleContent';
+import { offlineEdition, packs } from './offline';
 import { ChurchDataStore } from '../../services/churchDataStore';
 
 // Local storage keys
@@ -21,11 +22,6 @@ export class BibleService {
 
   // Optional API.Bible ID cache for licensed translations (e.g. FSV, MBB when VITE_BIBLE_API_KEY is set)
   private static apiBibleIdCache: Map<string, string | null> = new Map();
-
-  private static isFilipinoCode(translation: string): boolean {
-    const t = translation.toUpperCase();
-    return t === 'FSV' || t === 'MBB' || t === 'ASD' || t === 'ADB';
-  }
 
   private static async fetchBookChapterFromApiBible(
     bookId: string,
@@ -118,30 +114,23 @@ export class BibleService {
       const primaryUrl = `/bible/${transFolder}/${bookId.toUpperCase()}.json`;
 
       try {
-        let res = await fetch(primaryUrl);
-        let ct = (res.headers.get('content-type') || '').toLowerCase();
-
-        // Guard against SPA HTML fallback returning 200 text/html for missing files
-        if (!res.ok || !ct.includes('application/json')) {
-          if (this.isFilipinoCode(translation)) {
-            const apiChapters = await this.fetchBookChapterFromApiBible(bookId, translation);
-            if (apiChapters) {
-              this.bookCache.set(key, apiChapters);
-              return apiChapters;
-            }
-            return null;
-          }
-
-          // English translations fallback safely to NKJV / KJV JSON
-          const fallbackTrans = transFolder !== 'nkjv' ? 'nkjv' : 'kjv';
-          res = await fetch(`/bible/${fallbackTrans}/${bookId.toUpperCase()}.json`);
-          ct = (res.headers.get('content-type') || '').toLowerCase();
+        const saved = await offlineEdition(translation);
+        const local = saved?.[bookId.toUpperCase()];
+        if (local) {
+          this.bookCache.set(key, local);
+          return local;
         }
-
-        if (res.ok && ct.includes('application/json')) {
-          const chapters = await res.json();
-          if (chapters && typeof chapters === 'object') {
-            this.bookCache.set(key, chapters);
+        if (!navigator.onLine) return null;
+        if (!packs[translation]) {
+          const api = await this.fetchBookChapterFromApiBible(bookId,translation);
+          if (api) this.bookCache.set(key,api);
+          return api;
+        }
+        const res=await fetch(primaryUrl);
+        if (res.ok && res.headers.get('content-type')?.includes('application/json')) {
+          const chapters=await res.json();
+          if (chapters?.[1] && typeof chapters[1]==='object') {
+            this.bookCache.set(key,chapters);
             return chapters;
           }
         }
@@ -166,63 +155,8 @@ export class BibleService {
     chapter: number,
     translation: BibleTranslationCode = 'NKJV'
   ): Promise<BibleVerse[]> {
-    const book = BIBLE_BOOKS.find(b => b.id.toUpperCase() === bookId.toUpperCase());
-    const bookName = book ? book.name : bookId;
-    const cacheKey = `${bookId.toUpperCase()}:${chapter}:${translation.toUpperCase()}`;
-
-    // 1. Return from in-memory verse cache if available
-    if (this.memoryCache.has(cacheKey)) {
-      return this.memoryCache.get(cacheKey)!;
-    }
-
-    // 2. Load the entire book data from static JSON
-    const bookData = await this.loadBookData(bookId, translation);
-
-    if (bookData) {
-      const chapterData = bookData[chapter] || bookData[String(chapter)];
-      if (chapterData && typeof chapterData === 'object') {
-        const chapterKey = `${bookId.toUpperCase()}:${chapter}`;
-        const sectionList = CHAPTER_SECTIONS[chapterKey];
-        const isGospel = ['MAT', 'MRK', 'LUK', 'JHN'].includes(bookId.toUpperCase());
-
-        const verses: BibleVerse[] = Object.entries(chapterData).map(([vStr, text]) => {
-          const vNum = parseInt(vStr, 10);
-          const fullKey = `${bookId.toUpperCase()}:${chapter}:${vNum}`;
-          const section = sectionList?.find(s => s.verse === vNum);
-          const footnote = VERSE_FOOTNOTES[fullKey];
-          const redCfg = RED_LETTER_CONFIG[fullKey];
-
-          return {
-            book: bookName,
-            chapter,
-            verse: vNum,
-            text: (text || '').replace(/\s+/g, ' ').trim(),
-            translation,
-            sectionTitle: section?.title,
-            isJesusWords: redCfg?.all ?? (isGospel && redCfg ? true : false),
-            redSegments: redCfg?.segments,
-            hasNote: !!footnote,
-            footnote
-          };
-        });
-
-        // Ensure numerical order of verses
-        verses.sort((a, b) => a.verse - b.verse);
-
-        // Cache in memory for subsequent instant accesses
-        this.memoryCache.set(cacheKey, verses);
-        return verses;
-      }
-    }
-
-    // 3. Fallback to curated verses if available
-    const curated = this.getChapterVerses(bookId, chapter, translation);
-    if (curated.length > 0) {
-      this.memoryCache.set(cacheKey, curated);
-      return curated;
-    }
-
-    return [];
+    await this.loadBookData(bookId, translation);
+    return this.getChapterVerses(bookId,chapter,translation);
   }
 
   // -------------------------------------------------------------
@@ -278,47 +212,7 @@ export class BibleService {
       }
     }
 
-    // 2. Check curated verses (John 3, Romans 8, Psalm 23, Colossians 1, Matthew 5, Philippians 4)
-    const prefix = `${bookId.toUpperCase()}:${chapter}:`;
-    const curatedKeys = Object.keys(CURATED_VERSES).filter(k => k.startsWith(prefix));
-
-    if (curatedKeys.length > 0) {
-      const chapterKey = `${bookId.toUpperCase()}:${chapter}`;
-      const sectionList = CHAPTER_SECTIONS[chapterKey];
-      const verses: BibleVerse[] = [];
-
-      curatedKeys.forEach(k => {
-        const parts = k.split(':');
-        const vNum = parseInt(parts[2], 10);
-        const transMap = CURATED_VERSES[k];
-        const text = transMap[translation] ||
-          (this.isFilipinoCode(translation)
-            ? ''
-            : (transMap['NKJV'] || transMap['NIV'] || transMap['KJV'] || transMap['WEB'] || ''));
-        if (!text) return;
-        const section = sectionList?.find(s => s.verse === vNum);
-        const footnote = VERSE_FOOTNOTES[k];
-        const redCfg = RED_LETTER_CONFIG[k];
-
-        verses.push({
-          book: bookName,
-          chapter,
-          verse: vNum,
-          text,
-          translation,
-          sectionTitle: section?.title,
-          isJesusWords: redCfg?.all ?? false,
-          redSegments: redCfg?.segments,
-          hasNote: !!footnote,
-          footnote
-        });
-      });
-
-      verses.sort((a, b) => a.verse - b.verse);
-      this.memoryCache.set(cacheKey, verses);
-      return verses;
-    }
-
+    // A sample must never replace or be cached as a complete chapter.
     // 3. Return empty array while async loadBookData is fetching real scripture
     return [];
   }
@@ -348,18 +242,8 @@ export class BibleService {
         text = bookData[chapter][verse];
       } else if (curated && curated[tr.code]) {
         text = curated[tr.code];
-      } else if (!this.isFilipinoCode(tr.code) && curated && (curated['NKJV'] || curated['KJV'])) {
-        text = (curated['NKJV'] || curated['KJV']) + ` [${tr.code}]`;
-      } else if (this.isFilipinoCode(tr.code)) {
-        text = `Full text requires offline license or API key (${tr.code})`;
       } else {
-        // Fallback to NKJV book cache if available
-        const nkjvData = this.bookCache.get(`NKJV:${bookId.toUpperCase()}`);
-        if (nkjvData && nkjvData[chapter] && nkjvData[chapter][verse]) {
-          text = nkjvData[chapter][verse];
-        } else {
-          text = `Reading verse ${verse} in ${tr.name}...`;
-        }
+        text = 'This verse is unavailable in '+tr.code+'.';
       }
 
       return {
@@ -400,9 +284,7 @@ export class BibleService {
 
       if (matchedBook && chap >= 1 && chap <= matchedBook.chaptersCount) {
         // Check if book is already in bookCache
-        const bookData = this.bookCache.get(`${translation.toUpperCase()}:${matchedBook.id}`) ||
-                         this.bookCache.get(`NKJV:${matchedBook.id}`) ||
-                         this.bookCache.get(`KJV:${matchedBook.id}`);
+        const bookData = this.bookCache.get(translation.toUpperCase()+':'+matchedBook.id);
 
         if (bookData && bookData[chap]) {
           if (vNum && bookData[chap][vNum]) {
@@ -441,14 +323,15 @@ export class BibleService {
       const book = BIBLE_BOOKS.find(b => b.id.toUpperCase() === bId.toUpperCase());
       const bName = book ? book.name : bId;
       const refStr = `${bName} ${chap}:${vNum}`.toLowerCase();
-      const verseText = (transMap[translation] || transMap['NKJV'] || transMap['KJV'] || '').toLowerCase();
+      if (!transMap[translation]) continue;
+      const verseText = transMap[translation].toLowerCase();
 
       if (refStr.includes(q) || verseText.includes(q) || bName.toLowerCase().includes(q)) {
         results.push({
           book: bName,
           chapter: chap,
           verse: vNum,
-          text: transMap[translation] || transMap['NKJV'] || transMap['KJV'] || '',
+          text: transMap[translation],
           translation
         });
       }
@@ -505,7 +388,7 @@ export class BibleService {
       const raw = localStorage.getItem(STORAGE_HIGHLIGHTS);
       const list: BibleHighlight[] = raw ? JSON.parse(raw) : [];
       const uid = this.getCurrentUserId(userId);
-      return list.filter(h => h.userId === uid || h.userId === 'current-user');
+      return list.filter(h => h.userId === uid);
     } catch {
       return [];
     }
@@ -516,7 +399,7 @@ export class BibleService {
     const allList: BibleHighlight[] = raw ? JSON.parse(raw) : [];
     const uid = this.getCurrentUserId();
     
-    const existingIndex = allList.findIndex(h => (h.userId === uid || h.userId === 'current-user') && h.book === book && h.chapter === chapter && h.verse === verse);
+    const existingIndex = allList.findIndex(h => (h.userId === uid) && h.book === book && h.chapter === chapter && h.verse === verse);
     
     let updated: BibleHighlight[];
     if (existingIndex >= 0) {
@@ -543,7 +426,7 @@ export class BibleService {
       ];
     }
     localStorage.setItem(STORAGE_HIGHLIGHTS, JSON.stringify(updated));
-    return updated.filter(h => h.userId === uid || h.userId === 'current-user');
+    return updated.filter(h => h.userId === uid);
   }
 
   // --- BOOKMARKS ---
@@ -552,7 +435,7 @@ export class BibleService {
       const raw = localStorage.getItem(STORAGE_BOOKMARKS);
       const list: BibleBookmark[] = raw ? JSON.parse(raw) : [];
       const uid = this.getCurrentUserId(userId);
-      return list.filter(b => b.userId === uid || b.userId === 'current-user');
+      return list.filter(b => b.userId === uid);
     } catch {
       return [];
     }
@@ -563,10 +446,10 @@ export class BibleService {
     const allList: BibleBookmark[] = raw ? JSON.parse(raw) : [];
     const uid = this.getCurrentUserId();
 
-    const existing = allList.find(b => (b.userId === uid || b.userId === 'current-user') && b.book === book && b.chapter === chapter && b.verse === verse);
+    const existing = allList.find(b => (b.userId === uid) && b.book === book && b.chapter === chapter && b.verse === verse);
     let updated: BibleBookmark[];
     if (existing) {
-      updated = allList.filter(b => b.id !== existing.id);
+      updated = allList.filter(b => b.userId !== uid || b.id !== existing.id);
     } else {
       updated = [
         ...allList,
@@ -582,33 +465,16 @@ export class BibleService {
       ];
     }
     localStorage.setItem(STORAGE_BOOKMARKS, JSON.stringify(updated));
-    return updated.filter(b => b.userId === uid || b.userId === 'current-user');
+    return updated.filter(b => b.userId === uid);
   }
 
   // --- PRIVATE NOTES ---
   static getNotes(userId?: string): BibleNote[] {
-    const defaultNotes: BibleNote[] = [
-      {
-        id: 'note-1',
-        userId: 'user-john-miko',
-        book: 'Colossians',
-        chapter: 1,
-        verse: 17,
-        verseText: 'And He is before all things, and in Him all things hold together.',
-        title: 'Supremacy of Christ over All Things',
-        content: 'Christ is not just the creator at the beginning, but the continuous preserver of every atom and life right now. Surrender all anxiety to Him.',
-        topic: 'Christology / Faith',
-        isPrivate: true,
-        createdAt: '2026-11-01T10:00:00.000Z',
-        updatedAt: '2026-11-01T10:00:00.000Z'
-      }
-    ];
-
     try {
       const raw = localStorage.getItem(STORAGE_NOTES);
-      const list: BibleNote[] = raw ? JSON.parse(raw) : defaultNotes;
+      const list: BibleNote[] = raw ? JSON.parse(raw) : [];
       const uid = this.getCurrentUserId(userId);
-      return list.filter(n => n.userId === uid || n.userId === 'current-user' || (!n.isPrivate));
+      return list.filter(n => n.userId === uid);
     } catch {
       return [];
     }
@@ -622,7 +488,7 @@ export class BibleService {
 
     let updated: BibleNote[];
     if (note.id) {
-      updated = list.map(n => n.id === note.id ? { ...n, ...note, userId: uid, updatedAt: now } : n);
+      updated = list.map(n => n.userId === uid && n.id === note.id ? { ...n, ...note, userId: uid, updatedAt: now } : n);
     } else {
       const newNote: BibleNote = {
         ...note,
@@ -634,26 +500,26 @@ export class BibleService {
       updated = [newNote, ...list];
     }
     localStorage.setItem(STORAGE_NOTES, JSON.stringify(updated));
-    return updated.filter(n => n.userId === uid || n.userId === 'current-user' || !n.isPrivate);
+    return updated.filter(n => n.userId === uid);
   }
 
   static deleteNote(noteId: string): BibleNote[] {
     const raw = localStorage.getItem(STORAGE_NOTES);
     const list: BibleNote[] = raw ? JSON.parse(raw) : [];
     const uid = this.getCurrentUserId();
-    const updated = list.filter(n => n.id !== noteId);
+    const updated = list.filter(n => n.userId !== uid || n.id !== noteId);
     localStorage.setItem(STORAGE_NOTES, JSON.stringify(updated));
-    return updated.filter(n => n.userId === uid || n.userId === 'current-user' || !n.isPrivate);
+    return updated.filter(n => n.userId === uid);
   }
 
   // --- READING HISTORY ---
   static recordReading(book: string, chapter: number) {
     try {
-      const raw = localStorage.getItem(STORAGE_HISTORY);
+      const raw = localStorage.getItem(STORAGE_HISTORY + this.getCurrentUserId());
       const list: { book: string; chapter: number; timestamp: string }[] = raw ? JSON.parse(raw) : [];
       const filtered = list.filter(item => !(item.book === book && item.chapter === chapter));
       const updated = [{ book, chapter, timestamp: new Date().toISOString() }, ...filtered].slice(0, 20);
-      localStorage.setItem(STORAGE_HISTORY, JSON.stringify(updated));
+      localStorage.setItem(STORAGE_HISTORY + this.getCurrentUserId(), JSON.stringify(updated));
     } catch {
       // ignore storage errors
     }
@@ -661,12 +527,8 @@ export class BibleService {
 
   static getReadingHistory(): { book: string; chapter: number; timestamp: string }[] {
     try {
-      const raw = localStorage.getItem(STORAGE_HISTORY);
-      return raw ? JSON.parse(raw) : [
-        { book: 'Colossians', chapter: 1, timestamp: new Date().toISOString() },
-        { book: 'John', chapter: 3, timestamp: new Date(Date.now() - 86400000).toISOString() },
-        { book: 'Psalms', chapter: 23, timestamp: new Date(Date.now() - 172800000).toISOString() }
-      ];
+      const raw = localStorage.getItem(STORAGE_HISTORY + this.getCurrentUserId());
+      return raw ? JSON.parse(raw) : [];
     } catch {
       return [];
     }

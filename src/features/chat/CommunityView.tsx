@@ -10,6 +10,7 @@ import {
 import { HeaderDialog } from '../../components/HeaderDialog';
 import { ChurchFeedStore } from '../../services/churchFeedStore';
 import { ChatShare, pollOptions, type ShareKind } from './ChatShare';
+import { FindMessages } from './FindMessages';
 import { VoiceNote } from './VoiceNote';
 import { useRoomSignals } from './useRoomSignals';
 import { useChatReading } from './useChatReading';
@@ -379,6 +380,23 @@ export const CommunityView: React.FC<CommunityViewProps> = ({
   const [isEmojiPickerOpen, setIsEmojiPickerOpen] = useState(false);
   const [notesOpen, setNotesOpen] = useState(false);
   const [isComposeModalOpen, setIsComposeModalOpen] = useState(false);
+  const [finding,setFinding]=useState(false);
+  const [editing,setEditing]=useState<ChatMessageItem|null>(null);
+  const [change,setChange]=useState('');
+  const [editError,setEditError]=useState('');
+  const [busy,setBusy]=useState(false);
+  const [groupPhoto,setGroupPhoto]=useState('');
+  const [photoBusy,setPhotoBusy]=useState(false);
+  const [photoError,setPhotoError]=useState('');
+  const [onlineVisible,setOnlineVisible]=useState(()=>localStorage.getItem('bjc-status-'+currentUser.id)!=='false');
+  const pinKey='bjc-pin-'+currentUser.id+'-'+activeRoomId;
+  const [pinnedId,setPinnedId]=useState(()=>localStorage.getItem(pinKey)||'');
+  useEffect(()=>{
+    setPinnedId(localStorage.getItem(pinKey)||'');
+    setFinding(false);
+    setEditing(null);
+    setActionMessage(null);
+  },[pinKey,isActive]);
   const [newChatTitle, setNewChatTitle] = useState('');
   
   // Notification State
@@ -1177,6 +1195,34 @@ export const CommunityView: React.FC<CommunityViewProps> = ({
   );
 
   // Scroll smoothly to a referenced quoted message
+  const personalPin=currentMessages.find(m=>m.id===pinnedId);
+  const pinMessage=(id:string)=>{
+    localStorage.setItem(pinKey,id);
+    setPinnedId(id);
+    setActionMessage(null);
+  };
+  async function saveChange() {
+    const text=change.trim();
+    if(!editing || !text || busy || editing.senderId!==currentUser.id || msgRestriction) return;
+    if(text===editing.content){setEditing(null);return;}
+    if(/^\[(PHOTO|VIDEO|VOICE|REPLY|SHARED_POST):/.test(text)){
+      setEditError('Use the attachment menu for media.');return;
+    }
+    setBusy(true);
+    try {
+      if(!supabase) throw Error();
+      const {data,error}=await supabase.from('church_chat_messages').update({content:text})
+        .eq('room_id',activeRoomId).eq('sender_id',currentUser.id).eq('id',editing.id)
+        .eq('content',editing.content).select('id,content').single();
+      if(error||data?.content!==text||data.id!==editing.id)throw Error();
+      setRoomMessages(prev=>({...prev,[activeRoomId]:(prev[activeRoomId]||[]).map(item=>
+        item.id===editing.id?{...item,content:text}:item)}));
+      if (newest?.id===editing.id) setConversations(prev=>prev.map(c=>c.id===activeRoomId?{...c,lastMessage:text}:c));
+      setEditing(null);
+    } catch {setEditError('Edit not confirmed. Check your connection and reopen the message.');}
+    finally {setBusy(false);}
+  }
+
   const scrollToMessage = (msgId: string) => {
     const el = document.getElementById(`msg-${msgId}`);
     if (el) {
@@ -2377,7 +2423,7 @@ export const CommunityView: React.FC<CommunityViewProps> = ({
       id: newId,
       title,
       symbol: '👥',
-      avatar: '/icons/church-logo.png',
+      avatar: groupPhoto || '/icons/church-logo.png',
       type: 'group',
       lastMessage: `Group chat created by ${currentUser.name}.`,
       timestamp: 'Just now',
@@ -2406,6 +2452,7 @@ export const CommunityView: React.FC<CommunityViewProps> = ({
     });
 
     setNewChatTitle('');
+    setGroupPhoto('');
     setSelectedGroupMemberIds([]);
     setIsComposeModalOpen(false);
 
@@ -2414,7 +2461,7 @@ export const CommunityView: React.FC<CommunityViewProps> = ({
       title,
       type: 'group',
       symbol: symbolMetadata,
-      avatar: '/icons/church-logo.png',
+      avatar: groupPhoto || '/icons/church-logo.png',
       createdBy: currentUser.id
     });
 
@@ -3332,6 +3379,9 @@ export const CommunityView: React.FC<CommunityViewProps> = ({
                 </button>
               )}
 
+              <button type="button" aria-label="Find messages" className="p-2 rounded-full" onClick={()=>setFinding(true)}>
+                <Search size={18}/>
+              </button>
               <button type="button" title="Conversation settings" aria-label="Conversation settings"
                 onClick={() => setLongPressedConv(activeConversation)} className="p-2 rounded-full">
                 <MoreHorizontal size={21} />
@@ -3339,6 +3389,12 @@ export const CommunityView: React.FC<CommunityViewProps> = ({
             </div>
           </div>
 
+          {personalPin&&<div className="flex items-center px-3 py-2 text-xs gap-2 bg-amber-400/10">
+            <Pin size={15}/><button className="text-left flex-1 truncate" onClick={()=>scrollToMessage(personalPin.id)}>
+              Pinned for you · {cleanPreviewText(personalPin.content)}
+            </button>
+            <button className="p-1" aria-label="Unpin message" onClick={()=>pinMessage('')}><X size={15}/></button>
+          </div>}
           {/* Toast Alert Confirmation */}
           {showNotifToast && (
             <div className="px-4 py-2 bg-emerald-600 text-white text-xs font-semibold flex items-center justify-between shadow-md transition-all">
@@ -4517,6 +4573,21 @@ export const CommunityView: React.FC<CommunityViewProps> = ({
             ) : (
               /* Group Chat Creation Form with Member Selection */
               <form onSubmit={handleCreateNewChat} className="space-y-3 flex-1 min-h-0 flex flex-col">
+                <label className="flex items-center text-sm gap-2 cursor-pointer">
+                  <img src={groupPhoto||'/icons/church-logo.png'} className="rounded-full w-10 h-10 object-cover" alt=""/>
+                  {photoBusy?'Saving photo…':groupPhoto?'Change group photo':'Add group photo'}
+                  <input className="sr-only" type="file" accept="image/*" disabled={photoBusy} onChange={async e=>{
+                    const f=e.target.files?.[0];
+                    if(!f?.type.startsWith('image/'))return;
+                    setPhotoBusy(true);setPhotoError('');
+                    try {
+                      const media=await ChurchFeedStore.uploadFeedMedia(f);
+                      if(media.type==='image')setGroupPhoto(media.url);
+                    }catch {setPhotoError('Photo upload failed. Try a smaller picture.');}
+                    finally{setPhotoBusy(false);}
+                  }}/>
+                </label>
+                {photoError&&<p role="alert" className="text-xs">{photoError}</p>}
                 <div>
                   <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">
                     Group or Discussion Name *
@@ -4618,7 +4689,7 @@ export const CommunityView: React.FC<CommunityViewProps> = ({
                   </button>
                   <button
                     type="submit"
-                    disabled={!newChatTitle.trim()}
+                    disabled={photoBusy||!newChatTitle.trim()}
                     className="px-4 py-2 rounded-xl text-xs font-bold bg-[#1e293b] text-white hover:bg-slate-800 shadow-soft disabled:opacity-50 disabled:cursor-not-allowed"
                   >
                     Create Group ({selectedGroupMemberIds.length + 1} members)
@@ -4829,6 +4900,17 @@ export const CommunityView: React.FC<CommunityViewProps> = ({
         setInputText(prev => prev ? prev + '\n' + text : text);
         setShareKind(null);
       }}/>}
+      {finding && isActive && <FindMessages items={currentMessages} parse={parseMessageContent} pin={pinnedId}
+        close={()=>setFinding(false)} jump={id=>{setFinding(false);scrollToMessage(id);}}/>}
+      {editing&&isActive&&<HeaderDialog centered label="Edit message" onClose={()=>setEditing(null)}>
+        <div className="community-shell rounded-2xl p-4 space-y-3 overflow-auto">
+          <h2 className="community-brand">Edit message</h2>
+          <textarea className="w-full p-3 border rounded-xl bg-transparent" aria-label="New message text" rows={4} value={change} maxLength={3000} onChange={e=>setChange(e.target.value)}/>
+          {editError&&<p role="alert" className="text-sm">{editError}</p>}
+          <div className="flex gap-3"><button className="community-tool" disabled={busy||!change.trim()} onClick={saveChange}>Save changes</button>
+          <button disabled={busy} onClick={()=>setEditing(null)}>Cancel</button></div>
+        </div>
+      </HeaderDialog>}
       {voiceRoom && voiceRoom === activeRoomId && isActive && !msgRestriction && (
         <VoiceNote onClose={() => setVoiceRoom('')} onSend={audio => {
           queueMessage('[VOICE:' + audio + ']');
@@ -4845,6 +4927,14 @@ export const CommunityView: React.FC<CommunityViewProps> = ({
                 onClick={() => { handleToggleReaction(actionMessage.id,em.emoji); setActionMessage(null); }}>{em.emoji}</button>)}
             </div>
             <button onClick={() => { handleInitiateReply(actionMessage); setActionMessage(null); }}><Reply size={16}/> Reply</button>
+            <button onClick={()=>pinMessage(actionMessage.id===pinnedId?'':actionMessage.id)}>
+              <Pin size={16}/>{actionMessage.id===pinnedId?'Unpin message':'Pin for me'}
+            </button>
+            {actionMessage.senderId===currentUser.id && !msgRestriction &&
+              !['sending','failed'].includes(actionMessage.status||'') && !actionMessage.content.startsWith('[') &&
+              <button onClick={()=>{setChange(actionMessage.content);setEditing(actionMessage);setActionMessage(null);setEditError('');}}>
+                <SquarePen size={16}/> Edit message
+              </button>}
             <button onClick={() => {handleDeleteMessage(actionMessage);setActionMessage(null);}}><Trash2 size={16}/> Delete message</button>
           </div>
         </HeaderDialog>
@@ -4898,6 +4988,11 @@ export const CommunityView: React.FC<CommunityViewProps> = ({
             <label className="flex items-center gap-3 text-xs">
               <input type="checkbox" checked={signals.enabled} onChange={e=>signals.toggle(e.target.checked)}/>
               Share typing activity and live direct-message read receipts in Fellowship
+            </label>
+            <label className="flex items-center gap-3 text-xs">
+              <input type="checkbox" checked={onlineVisible} onChange={e=>{
+                setOnlineVisible(e.target.checked);PresenceService.shareStatus(currentUser,e.target.checked);
+              }}/> Share my online status from this device
             </label>
             {/* Conversation Action Menu */}
             {longPressedConv.id === 'fellowship' ? (

@@ -11,11 +11,20 @@ try {
   const base = server.resolvedUrls.local[0];
   const page = await browser.newPage();
   const errors=[];
+  let configured=false;
+  let deliveries=0;
   page.setDefaultTimeout(6000);
   page.on('pageerror',e=>errors.push(e.message));
   await page.setRequestInterception(true);
   page.on('request',r=> {
     if (r.url().startsWith(base)||r.url().startsWith('data:')) return r.continue();
+    const headers={'access-control-allow-origin':'*','access-control-allow-headers':'*','access-control-allow-methods':'GET, POST, OPTIONS','content-type':'application/json'};
+    if (r.method()==='OPTIONS')return r.respond({status:200,headers});
+    if(configured && r.url().includes('/rest/v1/bjc_website'))return r.respond({headers,body:JSON.stringify([{content:{receive:true}}])});
+    if(configured && r.url().includes('/rest/v1/bjc_care') && r.method()==='POST'){
+      deliveries++;
+      return r.respond({headers,status:deliveries===1?403:201,body:deliveries===1?'{}':''});
+    }
     if (r.url().includes('/rest/v1/')) return r.respond({contentType:'application/json',body:'[]',headers:{'access-control-allow-origin':'*'}});
     return r.abort();
   });
@@ -74,7 +83,7 @@ try {
   await click('[aria-label="Toggle navigation menu"]');
   await shot('menu');
   const links=await page.$$eval('dialog nav a',links=>links.map(a=>a.hash.slice(2)));
-  assert.equal(new Set(links).size,10);
+  assert.equal(new Set(links).size,11);
   await page.keyboard.press('Escape');
   await click('.site-welcome .site-primary');
   await check('first-time');
@@ -86,6 +95,12 @@ try {
         await click('dialog a[href="#/'+id+'"]');
       } else await page.evaluate(id=>location.hash='#/'+id,id);
       await check(id);
+      if(id==='sermons'){
+        await page.select('[aria-label=Topic]','Christmas');
+        await page.select('[aria-label=Speaker]','Pastor John Eric Manjares');
+        assert.equal(await page.$eval('article a',el=>el.href),'https://www.facebook.com/share/v/1D24hDLZrR/');
+        assert(await page.evaluate(()=>document.body.innerText.includes('Christmas Service and Party')));
+      }
       if (width===390) await shot(id);
     }
     await click('[aria-label="Toggle theme"]');
@@ -99,7 +114,9 @@ try {
   console.log('Prayer and contact draft checks passed');
   await page.goto(base);
   await check('home');
-  await click('.site-moments button');
+  await click('.site-moments nav button:nth-child(2)');
+  await page.waitForSelector('.site-moments nav button:nth-child(2)[aria-pressed=true]');
+  await click('.site-moments div button');
   await click('[aria-label="Close"]');
   await page.evaluate(()=>scrollTo(0,0));
   await wait(330);
@@ -107,6 +124,20 @@ try {
   await page.waitForFunction(()=>location.hash==='#login');
   await page.goBack();
   await check('home');
+  configured=true;
+  await page.goto(base+'#/contact');
+  await page.reload();
+  await check('contact');
+  await page.waitForFunction(()=>document.querySelector('.site-message button.site-primary')?.textContent.includes('Send to pastoral team'));
+  await page.type('.site-message textarea','Test request');
+  await click('.site-message button.site-primary');
+  await page.waitForFunction(()=>document.querySelector('.site-message [role=status]').textContent.includes('not confirmed'));
+  assert.equal(await page.$eval('.site-message textarea',el=>el.value),'Test request');
+  await click('.site-message button.site-primary');
+  await page.waitForFunction(()=>document.querySelector('.site-message [role=status]').textContent.includes('Message received'));
+  assert.equal(await page.$eval('.site-message textarea',el=>el.value),'');
+  assert.equal(deliveries,2);
+  console.log('Mocked pastoral inbox failure, retry and confirmation passed');
   assert.deepEqual(errors,[]);
   console.log('Navigation, search, history, themes, gallery and login passed');
 } finally {

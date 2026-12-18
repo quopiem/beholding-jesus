@@ -181,7 +181,7 @@ export const PUBLIC_CHURCH_DATA = {
       tagline: 'Empowering the Rising Generation for Christ',
       desc: 'Jesus Gen is our passionate youth ministry reaching high school, college, and university students across Cavite with high-energy worship, relevant teaching, and discipleship.',
       responsibilities: [
-        'Sunday Youth Service (1:00 PM)',
+        'Sunday Youth Service',
         'Campus Discipleship & Life Groups',
         'Youth Leadership Training Camps',
         'Music, Creative Arts, and Media Outreaches'
@@ -195,7 +195,7 @@ export const PUBLIC_CHURCH_DATA = {
       tagline: 'Standing in the Gap for Church, Families, & Nation',
       desc: 'A faithful army of intercessors dedicated to spiritual warfare, praying for the sick, supporting church leadership, and bathing every service in prayer.',
       responsibilities: [
-        'Wednesday Night Corporate Prayer (7:00 PM)',
+        'Wednesday Night Corporate Prayer',
         'Sunday Pre-Service Prayer Altar (8:15 AM)',
         'Emergency & 24/7 Prayer Request Network',
         'Fasting & Consecration Weeks'
@@ -318,7 +318,7 @@ export const PUBLIC_CHURCH_DATA = {
     gatherings: [
       {
         title: 'Wednesday Corporate Prayer Night',
-        time: 'Wednesdays • 7:00 PM – 8:30 PM',
+        time: 'Wednesdays',
         location: 'Main Sanctuary & Live Prayer Room',
         desc: 'Our weekly corporate gathering where we lay aside work, enter deep worship, and intercede for revival, families, healings, and the nation.'
       },
@@ -356,7 +356,7 @@ export const PUBLIC_CHURCH_DATA = {
       {
         num: '03',
         title: 'Heartfelt Praise & Worship',
-        desc: 'We begin at 9:00 AM with 25–30 minutes of Spirit-led praise and worship. Feel free to lift your hands, sing along with the lyrics on screen, or simply reflect silently.'
+        desc: 'We begin with 25–30 minutes of Spirit-led praise and worship. Feel free to lift your hands, sing along with the lyrics on screen, or simply reflect silently.'
       },
       {
         num: '04',
@@ -380,7 +380,7 @@ export const PUBLIC_CHURCH_DATA = {
       },
       {
         q: 'How long does the Sunday Worship Service last?',
-        a: 'Our Sunday morning celebration runs from 9:00 AM to approximately 11:15 AM (about 2 hours and 15 minutes of worship, communion, prayer, and Word).'
+        a: 'Our Sunday service usually lasts about 2 hours and 15 minutes, including worship, communion, prayer, and preaching.'
       },
       {
         q: 'Can I bring my kids?',

@@ -1,3 +1,4 @@
+import { usePublication } from '../../services/publication';
 import React, { useEffect, useMemo, useState } from 'react';
 import {
   BookOpen,
@@ -12,13 +13,14 @@ import {
   Heart,
   MapPin,
   MessageSquare,
-  ArrowRight, HeartHandshake, Ellipsis, X,
+  Play, ArrowRight, HeartHandshake, Ellipsis, X,
   Send,
   Shield,
   Sparkles,
 } from 'lucide-react';
 import { formatEventDateParts, isEventPast, sortChurchEvents } from '../../utils/eventFormat';
 import { ChurchEvent, UserProfile } from '../../types';
+import { ReadingToday } from './ReadingToday';
 import { HeaderDialog } from '../../components/HeaderDialog';
 import { CHURCH_INFO } from '../../services/churchInfo';
 import { ChurchDataStore } from '../../services/churchDataStore';
@@ -128,6 +130,15 @@ const RHYTHM_ITEMS = [
 ];
 
 export const WelcomeHomeView: React.FC<WelcomeHomeViewProps> = ({ currentUser, onNavigate, onOpenChapter }) => {
+  const site=usePublication();
+  const [now,setNow]=useState(Date.now);
+  useEffect(()=>{
+    if(!site.stream)return;
+    const timer=setInterval(()=>setNow(Date.now()),30000);
+    return ()=>clearInterval(timer);
+  },[site.stream]);
+  const live=site.stream && Date.parse(site.liveUntil)>now;
+  const featured=site.sermons[0];
   const firstName = currentUser.name.trim().split(/\s+/)[0] || 'Believer';
 
   const [onlineCount, setOnlineCount] = useState<number>(() => PresenceService.getOnlineCount(true));
@@ -223,6 +234,7 @@ export const WelcomeHomeView: React.FC<WelcomeHomeViewProps> = ({ currentUser, o
   }, [verseTools, verseIdx]);
   const nextEvent = sortChurchEvents(events.filter(event => !isEventPast(event.date)))[0];
   const eventDate = formatEventDateParts(nextEvent?.date);
+  const daysUntil = eventDate.timestamp === null ? 0 : Math.round((new Date(eventDate.timestamp).setHours(0,0,0,0) - new Date().setHours(0,0,0,0))/86400000);
   const eventLabel = eventDate.timestamp === null ? eventDate.fullLabel :
     new Date(eventDate.timestamp).toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' });
   const completedCount = RHYTHM_ITEMS.filter((r) => completedRhythms[r.id]).length;
@@ -347,6 +359,7 @@ export const WelcomeHomeView: React.FC<WelcomeHomeViewProps> = ({ currentUser, o
               </HeaderDialog>
             )}
           </div>
+          <ReadingToday open={onOpenChapter}/>
         </section>
         <section className="home-updates">
           <div className="home-heading">
@@ -359,11 +372,19 @@ export const WelcomeHomeView: React.FC<WelcomeHomeViewProps> = ({ currentUser, o
                 onError={event => { if (!event.currentTarget.src.endsWith('/bjc-sanctuary-worship-bg.jpg')) event.currentTarget.src = '/images/bjc-sanctuary-worship-bg.jpg'; }} />
               <span className="flex-1 min-w-0">
                 <span className="community-kicker">{eventLabel}{nextEvent.startTime && ' · ' + nextEvent.startTime}</span>
-                <strong>{nextEvent.title}</strong><small>{nextEvent.location}</small>
+                <strong>{nextEvent.title}</strong><small>{daysUntil>0 && (daysUntil===1?"Tomorrow · ":"In "+daysUntil+" days · ")}{nextEvent.location}</small>
               </span>
             </> : <span className="flex-1"><strong>No upcoming events yet</strong><small>View the church calendar</small></span>}
             <ChevronRight size={17}/>
           </button>
+          {(live || featured) && <a className="community-row py-3" target="_blank" rel="noreferrer"
+            href={live ? site.stream : featured.url}>
+            <span className="home-symbol"><Play size={17}/></span>
+            <span className="flex-1 min-w-0"><small>{live?'Live now':'Watch replay'}</small>
+              <strong className="line-clamp-2 break-words">{live?'Beholding Jesus Church':featured.title}</strong>
+            </span>
+            <ChevronRight size={17}/>
+          </a>}
           <div className="home-heading">
             <h2>From the community</h2>
             <button aria-label="View community feed" onClick={() => onNavigate('feed')}><ArrowRight size={18}/></button>

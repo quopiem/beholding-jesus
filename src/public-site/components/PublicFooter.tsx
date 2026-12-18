@@ -197,6 +197,7 @@ export const PublicFooter: React.FC<PublicFooterProps> = ({
               Are you an active church member? Log in to access the fellowship feed, community chat, worship tools, and Bible studies.
             </p>
             <div className="space-y-2 pt-1">
+              <a className="block py-2 text-sm underline" href="#offline-bible">Read the Bible</a>
               <button
                 onClick={onOpenLogin}
                 className="w-full py-2.5 px-3 rounded-xl bg-white/10 hover:bg-white/15 border border-white/15 text-stone-100 font-bold text-xs flex items-center justify-center gap-2 transition cursor-pointer"

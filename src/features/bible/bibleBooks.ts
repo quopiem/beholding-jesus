@@ -1,4 +1,4 @@
-import { BibleBook, BibleTranslation } from '../../types';
+import type { BibleBook, BibleTranslation } from '../../types/index.ts';
 
 export const BIBLE_TRANSLATIONS: BibleTranslation[] = [
   {

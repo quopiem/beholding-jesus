@@ -28,3 +28,10 @@ if (!isSupabaseConfigured) {
     'ℹ️ Supabase credentials not configured. Running in offline-first mode.'
   );
 }
+
+// Separate, in-memory staff sign-in. Never attach pastoral credentials to the member client.
+export function createStaffClient(){
+  return createClient(effectiveUrl,effectiveKey,{
+    auth:{persistSession:false,detectSessionInUrl:false,autoRefreshToken:false,storageKey:'bjc-verified-staff'}
+  });
+}

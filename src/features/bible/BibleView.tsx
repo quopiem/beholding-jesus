@@ -8,8 +8,10 @@ import {
   Square, Maximize2, Minimize2, Type, CheckCircle2, Globe, Heart, Loader2,
   Lightbulb, Send, MoreHorizontal, CircleEllipsis
 } from 'lucide-react';
-import { BIBLE_BOOKS, BIBLE_TRANSLATIONS } from './bibleBooks';
+import { BIBLE_BOOKS } from './bibleBooks';
 import { CHAPTER_PARAGRAPHS } from './bibleContent';
+import { Library } from './Library';
+import { editions,offlineEdition,packs,readPlace,readerKey,useLibrary } from './offline';
 import { BibleService } from './bibleService';
 import { BjcAiService, BjcAiMessage } from '../../services/bjcAiService';
 import { 
@@ -33,18 +35,21 @@ export const BibleView: React.FC<BibleViewProps> = ({
   // -------------------------------------------------------------
   // NAVIGATION & TRANSLATION STATE
   // -------------------------------------------------------------
-  // Default to Joshua 10 in NLT (matching the exact reference layout) or initial props
+  const library=useLibrary();
+  const [resume]=useState(readPlace);
+  const [reload,setReload]=useState(0);
+  const [spacing,setSpacing]=useState(()=>Number(localStorage.getItem('bjc-reader-spacing'))||1.8);
   const [selectedBook, setSelectedBook] = useState<BibleBook>(() => {
     if (initialBookId) {
       const found = BIBLE_BOOKS.find(b => b.id.toUpperCase() === initialBookId.toUpperCase());
       if (found) return found;
     }
-    return BIBLE_BOOKS.find(b => b.id === 'JOS') || BIBLE_BOOKS.find(b => b.id === 'JHN') || BIBLE_BOOKS[0];
+    return resume?.book || BIBLE_BOOKS.find(b => b.id === 'JOS') || BIBLE_BOOKS.find(b => b.id === 'JHN') || BIBLE_BOOKS[0];
   });
   const [currentChapter, setCurrentChapter] = useState<number>(() => {
-    return initialChapter || 10;
+    return initialChapter || resume?.chapter || 10;
   });
-  const [selectedTranslation, setSelectedTranslation] = useState<BibleTranslationCode>('NLT');
+  const [selectedTranslation, setSelectedTranslation] = useState<BibleTranslationCode>(resume?.code || 'NLT');
   const [comparisonTranslation, setComparisonTranslation] = useState<BibleTranslationCode>('KJV');
   const [viewMode, setViewMode] = useState<'single' | 'parallel' | 'compare-verse'>('single');
   const [isTranslationPickerOpen, setIsTranslationPickerOpen] = useState<boolean>(false);
@@ -61,7 +66,7 @@ export const BibleView: React.FC<BibleViewProps> = ({
   // -------------------------------------------------------------
   const [readingTheme, setReadingTheme] = useState<'dark' | 'midnight' | 'sepia' | 'light'>(() =>
     localStorage.getItem('bjc_theme') === 'dark' ? 'dark' : 'light');
-  const [fontSizePx, setFontSizePx] = useState<number>(18);
+  const [fontSizePx, setFontSizePx] = useState<number>(()=>Number(localStorage.getItem('bjc-reader-size'))||18);
   const [fontFamily, setFontFamily] = useState<'serif' | 'sans'>('serif');
   const [redLetterEnabled, setRedLetterEnabled] = useState<boolean>(true);
   const [isDisplayMenuOpen, setIsDisplayMenuOpen] = useState<boolean>(false);
@@ -151,6 +156,36 @@ export const BibleView: React.FC<BibleViewProps> = ({
   const isAtFirstChapter = currBookIdx <= 0 && currentChapter <= 1;
   const isAtLastChapter = currBookIdx >= BIBLE_BOOKS.length - 1 && currentChapter >= selectedBook.chaptersCount;
 
+  useEffect(()=>{
+    try {
+      localStorage.setItem('bjc-reader-spacing',String(spacing));
+      localStorage.setItem('bjc-reader-size',String(fontSizePx));
+    } catch {}
+  },[spacing,fontSizePx]);
+
+  useEffect(()=>{
+    if (!isActive || !verses.length || verses[0].chapter!==currentChapter ||
+      verses[0].book!==selectedBook.name || verses[0].translation!==selectedTranslation || !packs[selectedTranslation]) return;
+    try {
+      localStorage.setItem(readerKey(),JSON.stringify({id:selectedBook.id,chapter:currentChapter,code:selectedTranslation}));
+      window.dispatchEvent(new Event('bjc-reading-place'));
+    } catch {}
+  },[isActive,verses,currentChapter,selectedBook,selectedTranslation]);
+
+  useEffect(()=>{
+    if (viewMode!=='compare-verse' || !selectedVerse) return;
+    let active=true;
+    const refresh=async()=>{
+      for (const tr of editions) {
+        if(!active) return;
+        await BibleService.loadBookData(selectedBook.id,tr.code);
+        if(active) setVerseComparisonData(BibleService.getVerseComparison(selectedBook.id,currentChapter,selectedVerse.verse));
+      }
+    };
+    void refresh();
+    return ()=>{active=false;};
+  },[viewMode,selectedVerse,selectedBook,currentChapter]);
+
   // Update chapter verses with instant cache + async real scripture fetch
   useEffect(() => {
     let isMounted = true;
@@ -164,6 +199,7 @@ export const BibleView: React.FC<BibleViewProps> = ({
     BibleService.fetchChapterVerses(selectedBook.id, currentChapter, selectedTranslation)
       .then((fullVerses) => {
         if (isMounted) {
+          if (fullVerses.length) BibleService.recordReading(selectedBook.name, currentChapter);
           setVerses(fullVerses);
           setIsLoadingVerses(false);
         }
@@ -172,6 +208,7 @@ export const BibleView: React.FC<BibleViewProps> = ({
         if (isMounted) setIsLoadingVerses(false);
       });
 
+    setParallelVerses([]);
     if (viewMode === 'parallel') {
       BibleService.fetchChapterVerses(selectedBook.id, currentChapter, comparisonTranslation)
         .then((pv) => {
@@ -179,14 +216,13 @@ export const BibleView: React.FC<BibleViewProps> = ({
         });
     }
 
-    BibleService.recordReading(selectedBook.name, currentChapter);
-    setSelectedVerse(null);
+    if (viewMode!=='compare-verse') setSelectedVerse(null);
     stopAudio();
 
     return () => {
       isMounted = false;
     };
-  }, [selectedBook, currentChapter, selectedTranslation, comparisonTranslation, viewMode]);
+  }, [selectedBook, currentChapter, selectedTranslation, comparisonTranslation, viewMode, reload, library.online, library.ready.includes(selectedTranslation), library.ready.includes(comparisonTranslation)]);
 
   // Dispatch active Bible reading context for BJC AI and system assistants
   useEffect(() => {
@@ -205,19 +241,42 @@ export const BibleView: React.FC<BibleViewProps> = ({
 
   // Handle Search Input or Reference Jump
   useEffect(() => {
-    if (searchQuery.trim().length > 1) {
-      const res = BibleService.searchVerses(searchQuery, selectedTranslation);
-      setSearchResults(res);
-    } else {
-      setSearchResults([]);
-    }
-  }, [searchQuery, selectedTranslation]);
+    const q=searchQuery.trim().toLowerCase();
+    if (!isSearchOpen || q.length<2) {setSearchResults([]);return;}
+    let active=true;
+    const timer=setTimeout(async()=>{
+      const edition=await offlineEdition(selectedTranslation);
+      if (!active) return;
+      if (!edition) {setSearchResults(BibleService.searchVerses(q,selectedTranslation));return;}
+      const results:BibleVerse[]=[];
+      const ref=q.match(/^([1-3]?\s*[a-z ]+?)\s*(\d+)(?:[:.](\d+))?$/);
+      for (const book of BIBLE_BOOKS) {
+        if(ref && ![book.name.toLowerCase(),book.id.toLowerCase(),book.id==='JHN'?'jn':''].some(name=>name.startsWith(ref[1].trim())))continue;
+        for (const [chapter,verses] of Object.entries(edition[book.id])) {
+          if(ref && +chapter!==+ref[2]) continue;
+          for (const [verse,text] of Object.entries(verses)) {
+            if (ref ? (!ref[3] || +ref[3]===+verse) : text.toLowerCase().includes(q))
+              results.push({book:book.name,chapter:+chapter,verse:+verse,text,translation:selectedTranslation});
+            if(results.length>=15)break;
+          }
+          if(results.length>=15)break;
+        }
+        if(results.length>=15||ref)break;
+      }
+      setSearchResults(results);
+    },180);
+    return ()=>{active=false;clearTimeout(timer);};
+  }, [searchQuery, selectedTranslation,isSearchOpen]);
 
   // Keyboard shortcut listener (Esc to close modals / exit expand, arrows to navigate)
   useEffect(() => {
+    if (!isActive) return;
     const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape' && (isTranslationPickerOpen || isSearchOpen || (e.target instanceof Element && e.target.closest('input, textarea, select')))) return;
       if (e.key === 'Escape') {
-        if (selectedVerse) setSelectedVerse(null);
+        if (isTranslationPickerOpen) setIsTranslationPickerOpen(false);
+        else if (isSearchOpen) setIsSearchOpen(false);
+        else if (selectedVerse) setSelectedVerse(null);
         else if (isDisplayMenuOpen) setIsDisplayMenuOpen(false);
         else if (isBookPickerOpen) setIsBookPickerOpen(false);
         else if (isExpanded) setIsExpanded(false);
@@ -229,7 +288,7 @@ export const BibleView: React.FC<BibleViewProps> = ({
     };
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [selectedVerse, isDisplayMenuOpen, isBookPickerOpen, isExpanded, currentChapter, selectedBook]);
+  }, [isActive, isTranslationPickerOpen, isSearchOpen, selectedVerse, isDisplayMenuOpen, isBookPickerOpen, isExpanded, currentChapter, selectedBook]);
 
   // Stop audio on unmount
   useEffect(() => {
@@ -328,6 +387,11 @@ export const BibleView: React.FC<BibleViewProps> = ({
     const fullText = verses.map(v => `${v.verse}. ${v.text}`).join(' ');
     const utterance = new SpeechSynthesisUtterance(fullText);
     utterance.rate = audioSpeed;
+    const filipino=['ASD','ADB','MBB','FSV'].includes(selectedTranslation);
+    utterance.lang=filipino?'fil-PH':'en-US';
+    const localVoice=window.speechSynthesis.getVoices().find(v=>v.localService &&
+      (filipino?/^(fil|tl)/i.test(v.lang):/^en/i.test(v.lang)));
+    if (localVoice) utterance.voice=localVoice;
 
     utterance.onstart = () => {
       setIsAudioPlaying(true);
@@ -887,6 +951,12 @@ Please answer pastorally and expositorily, grounded in Scripture.`;
                   </button>
                 </div>
 
+                <label className="flex items-center justify-between text-sm text-neutral-200">
+                  Line spacing
+                  <select className="bg-neutral-800 p-2 rounded-lg" value={spacing} onChange={e=>setSpacing(Number(e.target.value))}>
+                    <option value="1.55">Compact</option><option value="1.8">Normal</option><option value="2.15">Roomy</option>
+                  </select>
+                </label>
                 {/* Font Size Selector */}
                 <div className="space-y-1.5">
                   <div className="text-xs text-neutral-400 flex items-center justify-between">
@@ -1046,7 +1116,13 @@ Please answer pastorally and expositorily, grounded in Scripture.`;
         style={{ WebkitOverflowScrolling: 'touch' }}
       >
         <div className="max-w-[620px] mx-auto">
-          {viewMode === 'single' ? (
+          <button type="button" onClick={()=>setIsTranslationPickerOpen(true)}
+            aria-label="Offline Bible" className="mb-4 text-xs flex items-center gap-2 min-h-8 font-semibold underline underline-offset-4">
+            {library.progress ? 'Saving '+library.progress+'…' :
+              library.ready.includes(selectedTranslation) && library.shell ? selectedTranslation+' · 66 books offline' :
+              !library.online ? 'Offline · Choose a saved Bible' : 'Download for offline reading'}
+          </button>
+          {viewMode !== 'parallel' ? (
             verses.length === 0 ? (
               isLoadingVerses ? (
                 <div className="py-24 flex flex-col items-center justify-center gap-4 text-center">
@@ -1067,71 +1143,16 @@ Please answer pastorally and expositorily, grounded in Scripture.`;
                   </div>
                   <div className="space-y-2">
                     <div className={`font-serif font-bold text-xl ${readingTheme === 'light' || readingTheme === 'sepia' ? 'text-neutral-900' : 'text-white'}`}>
-                      {selectedTranslation} Not Bundled for {selectedBook.name} {currentChapter}
+                      {selectedBook.name} {currentChapter} · {selectedTranslation}
                     </div>
-                    <p className={`text-sm leading-relaxed ${readingTheme === 'light' || readingTheme === 'sepia' ? 'text-neutral-600' : 'text-neutral-400'}`}>
-                      {selectedTranslation === 'FSV' || selectedTranslation === 'MBB'
-                        ? `${selectedTranslation} is copyrighted by the Philippine Bible Society. Full offline chapters require licensed JSON files or VITE_BIBLE_API_KEY configured in your environment.`
-                        : `Unable to load ${selectedBook.name} ${currentChapter} in ${selectedTranslation}.`}
+                    <p className="text-sm">
+                      {!packs[selectedTranslation] ? 'This full edition is unavailable. Try ASD or ADB for Filipino reading.' :
+                       library.online ? 'This chapter could not be loaded. Try again or choose a downloaded edition.' :
+                       'This translation is not saved on this device. Choose a downloaded edition or reconnect to download it.'}
                     </p>
                   </div>
-
-                  {(selectedTranslation === 'FSV' || selectedTranslation === 'MBB') && (
-                    <div className="w-full space-y-2.5 pt-1">
-                      <div className="text-[11px] uppercase tracking-wider font-bold text-[#C5A46D]">
-                        Read Full Chapter in Filipino (Offline)
-                      </div>
-                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                        <button
-                          onClick={() => setSelectedTranslation('ASD')}
-                          className="w-full px-4 py-3 rounded-xl bg-[#C5A46D] text-neutral-950 font-bold text-sm hover:opacity-90 transition cursor-pointer"
-                        >
-                          Switch to ASD
-                          <span className="block text-[11px] font-medium opacity-80">Ang Salita ng Diyos</span>
-                        </button>
-                        <button
-                          onClick={() => setSelectedTranslation('ADB')}
-                          className={`w-full px-4 py-3 rounded-xl border font-bold text-sm transition cursor-pointer ${
-                            readingTheme === 'light' || readingTheme === 'sepia'
-                              ? 'border-neutral-300 bg-white/80 text-neutral-900 hover:bg-white'
-                              : 'border-neutral-700 bg-neutral-900 text-white hover:bg-neutral-800'
-                          }`}
-                        >
-                          Switch to ADB
-                          <span className="block text-[11px] font-normal opacity-75">Ang Dating Biblia (1905)</span>
-                        </button>
-                      </div>
-                      {selectedTranslation === 'FSV' && (
-                        <button
-                          onClick={() => {
-                            const john = BIBLE_BOOKS.find(b => b.id === 'JHN');
-                            if (john) {
-                              setSelectedBook(john);
-                              setCurrentChapter(3);
-                            }
-                          }}
-                          className={`w-full px-4 py-2.5 rounded-xl border text-xs font-semibold transition cursor-pointer ${
-                            readingTheme === 'light' || readingTheme === 'sepia'
-                              ? 'border-neutral-300 text-neutral-700 hover:bg-black/5'
-                              : 'border-neutral-800 text-neutral-300 hover:bg-white/5'
-                          }`}
-                        >
-                          Open Curated FSV Sample (John 3)
-                        </button>
-                      )}
-                    </div>
-                  )}
-
-                  <button
-                    onClick={() => setSelectedTranslation('NKJV')}
-                    className={`px-4 py-2 rounded-full text-xs font-semibold transition cursor-pointer ${
-                      readingTheme === 'light' || readingTheme === 'sepia'
-                        ? 'text-neutral-600 hover:text-neutral-900 bg-black/5'
-                        : 'text-neutral-400 hover:text-white bg-white/5'
-                    }`}
-                  >
-                    Or read in English (NKJV)
-                  </button>
+                  <button className="rounded-lg bg-[#edc789] text-slate-900 p-3" onClick={()=>setIsTranslationPickerOpen(true)}>Choose a translation</button>
+                  {library.online && <button className="p-2 underline" onClick={()=>setReload(n=>n+1)}>Retry</button>}
                 </div>
               )
             ) : (
@@ -1157,7 +1178,7 @@ Please answer pastorally and expositorily, grounded in Scripture.`;
                       <p 
                         className={`leading-[1.78] text-[18px] font-serif ${verseTextColors[readingTheme]}`}
                         style={{ 
-                          fontSize: `${fontSizePx}px`,
+                          fontSize: fontSizePx, lineHeight: spacing,
                           fontFamily: fontFamily === 'serif' ? "-apple-system-ui-serif, Charter, 'Sitka Text', Cambria, Georgia, serif" : 'inherit'
                         }}
                       >
@@ -1255,8 +1276,12 @@ Please answer pastorally and expositorily, grounded in Scripture.`;
                     ? 'bg-black/10 text-stone-800'
                     : 'bg-neutral-900/80 text-neutral-300'
                 }`}>
-                  {comparisonTranslation}
+                  <select aria-label="Compare with" className="bg-transparent" value={comparisonTranslation}
+                    onChange={e=>setComparisonTranslation(e.target.value as BibleTranslationCode)}>
+                    {editions.map(t=><option className="text-slate-900" key={t.code}>{t.code}</option>)}
+                  </select>
                 </div>
+                {!isLoadingVerses && !parallelVerses.length && <p>Choose a saved translation to compare offline.</p>}
                 {parallelVerses.map(pv => (
                   <div 
                     key={`p2-${pv.verse}`} 
@@ -1468,64 +1493,11 @@ Please answer pastorally and expositorily, grounded in Scripture.`;
       {/* ============================================================== */}
       {/* TRANSLATION PICKER MODAL                                      */}
       {/* ============================================================== */}
-      {isActive && isTranslationPickerOpen && typeof document !== 'undefined' && createPortal(
-        <div 
-          className="fixed inset-0 z-50 bg-black/70 backdrop-blur-sm flex items-center justify-center p-4 overflow-y-auto"
-          onClick={(e) => {
-            if (e.target === e.currentTarget) setIsTranslationPickerOpen(false);
-          }}
-        >
-          <div className="w-full max-w-md bg-neutral-900 border border-neutral-800 rounded-3xl p-5 shadow-2xl text-white space-y-3">
-            <div className="flex items-center justify-between pb-2 border-b border-neutral-800">
-              <h3 className="font-serif font-bold text-base text-white">Select Bible Translation</h3>
-              <button 
-                onClick={() => setIsTranslationPickerOpen(false)}
-                className="p-1 rounded-full hover:bg-neutral-800 text-neutral-400 hover:text-white cursor-pointer"
-              >
-                <X className="w-4 h-4" />
-              </button>
-            </div>
-
-            <div className="space-y-1.5 max-h-[60vh] overflow-y-auto pr-1">
-              {BIBLE_TRANSLATIONS.map(tr => {
-                const isSelected = selectedTranslation === tr.code;
-                return (
-                  <button
-                    key={tr.code}
-                    onClick={() => {
-                      setSelectedTranslation(tr.code);
-                      setIsTranslationPickerOpen(false);
-                    }}
-                    className={`w-full text-left p-3 rounded-2xl border transition flex items-center justify-between cursor-pointer ${
-                      isSelected 
-                        ? 'border-gold bg-gold/15 text-white font-bold' 
-                        : 'border-neutral-800 hover:border-neutral-700 bg-neutral-800/40 text-neutral-300'
-                    }`}
-                  >
-                    <div>
-                      <div className="flex items-center gap-2">
-                        <span className="font-bold text-sm">{tr.code}</span>
-                        {isSelected && <Check className="w-4 h-4 text-gold" />}
-                      </div>
-                      <div className="text-xs text-neutral-400 font-normal mt-0.5">{tr.name}</div>
-                    </div>
-                    <span className={`text-[10px] uppercase font-bold px-2 py-0.5 rounded-full shrink-0 ${
-                      tr.isAvailableOffline
-                        ? 'text-emerald-400 bg-emerald-500/10'
-                        : 'text-amber-400 bg-amber-500/10'
-                    }`}>
-                      {tr.isAvailableOffline ? 'Offline' : tr.code === 'FSV' ? 'Curated / API' : 'API Needed'}
-                    </span>
-                  </button>
-                );
-              })}
-            </div>
-          </div>
-        </div>,
-        document.body
+      {isActive && isTranslationPickerOpen && createPortal(
+        <Library selected={selectedTranslation} close={()=>setIsTranslationPickerOpen(false)}
+          choose={code=>{setSelectedTranslation(code);setIsTranslationPickerOpen(false);}}/>,document.body
       )}
 
-      {/* ============================================================== */}
       {/* SCRIPTURE SEARCH / REFERENCE MODAL                             */}
       {/* ============================================================== */}
       {isActive && isSearchOpen && typeof document !== 'undefined' && createPortal(

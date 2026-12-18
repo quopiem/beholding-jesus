@@ -18,12 +18,56 @@ function urlBase64ToUint8Array(base64String) {
   return outputArray;
 }
 
-self.addEventListener('install', (event) => {
-  event.waitUntil(self.skipWaiting());
+// Cache only the public application shell. API responses, accounts, chat and
+// admin pages must never be written to this cache.
+const shell = self.bjcShell;
+self.addEventListener('install', event => {
+  event.waitUntil((async () => {
+    if (shell) {
+      const cache = await caches.open(shell.name);
+      await cache.addAll(shell.paths.map(path => new Request(path, {cache: 'reload'})));
+    }
+    await self.skipWaiting();
+  })());
 });
 
-self.addEventListener('activate', (event) => {
-  event.waitUntil(self.clients.claim());
+self.addEventListener('activate', event => {
+  event.waitUntil((async () => {
+    if (shell) {
+      const names = await caches.keys();
+      await Promise.all(names.filter(n => n.startsWith('bjc-shell-') && n !== shell.name).map(n => caches.delete(n)));
+    }
+    await self.clients.claim();
+  })());
+});
+
+self.addEventListener('message', event => {
+  if (event.data === 'bjc:check-shell' && event.ports[0]) {
+    event.waitUntil((async () => {
+      const cache = shell && await caches.open(shell.name);
+      const urls = cache ? (await cache.keys()).map(r => new URL(r.url).pathname) : [];
+      event.ports[0].postMessage(Boolean(shell && shell.paths.every(p => urls.includes(p))));
+    })());
+  }
+});
+
+self.addEventListener('fetch', event => {
+  if (!shell || event.request.method !== 'GET') return;
+  const url = new URL(event.request.url);
+  if (url.origin !== self.location.origin) return;
+  const documentRequest = event.request.mode === 'navigate' && ['/', '/index.html', '/index'].includes(url.pathname);
+  if (!documentRequest && (!shell.paths.includes(url.pathname) || url.search)) return;
+  event.respondWith((async () => {
+    const cache = await caches.open(shell.name);
+    if (documentRequest) {
+      try {
+        const live = await fetch(event.request, {signal:AbortSignal.timeout(3500)});
+        if (live.ok) return live;
+      } catch {}
+      return (await cache.match('/')) || Response.error();
+    }
+    return (await cache.match(url.pathname)) || fetch(event.request);
+  })());
 });
 
 // Receive background push notification from Apple APNs / Google FCM / Windows WNS

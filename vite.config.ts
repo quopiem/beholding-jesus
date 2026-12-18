@@ -1,6 +1,7 @@
 import { resolve } from 'path'
 import { fileURLToPath } from 'url'
 import { defineConfig, loadEnv, type Plugin } from 'vite'
+import { offlineBuild } from './offline-build.ts'
 import react from '@vitejs/plugin-react'
 
 const __dirname = fileURLToPath(new URL('.', import.meta.url))
@@ -73,7 +74,7 @@ function localPushApiPlugin(): Plugin {
 
 // https://vite.dev/config/
 export default defineConfig({
-  plugins: [react(), localPushApiPlugin()],
+  plugins: [react(), localPushApiPlugin(), offlineBuild(__dirname)],
   build: {
     rollupOptions: {
       input: {

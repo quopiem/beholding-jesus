@@ -7,6 +7,7 @@ import { AdminDashboardHome } from './components/AdminDashboardHome';
 import { AdminAnnouncementManager } from './components/AdminAnnouncementManager';
 import { AdminMembersView } from './components/AdminMembersView';
 import { AdminAuditLogsView } from './components/AdminAuditLogsView';
+import { AdminPublishing } from './components/AdminPublishing';
 import { AdminSetupView } from './components/AdminSetupView';
 import { AdminMinistryRequestsView } from './components/AdminMinistryRequestsView';
 import { AdminAccountRecoveryView } from './components/AdminAccountRecoveryView';
@@ -162,6 +163,7 @@ export const AdminApp: React.FC = () => {
         <AdminAuditLogsView />
       )}
 
+      {currentView === 'publishing' && <AdminPublishing/>}
       {currentView === 'setup' && (
         <AdminSetupView />
       )}

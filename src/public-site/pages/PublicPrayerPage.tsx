@@ -1,3 +1,4 @@
+import { usePublication, weekly } from '../../services/publication';
 import React from 'react';
 import { Heart, Clock, MapPin, CheckCircle2, Sparkles, ShieldCheck, Quote, ArrowRight, UserPlus } from 'lucide-react';
 import { ChurchMessage } from '../components/ChurchMessage';
@@ -16,6 +17,7 @@ export const PublicPrayerPage: React.FC<PublicPrayerPageProps> = ({
   onOpenRegister,
   onOpenLogin
 }) => {
+  const prayer = weekly(usePublication().times)[3];
   const { prayerMinistry } = PUBLIC_CHURCH_DATA;
 
   return (
@@ -89,7 +91,7 @@ export const PublicPrayerPage: React.FC<PublicPrayerPageProps> = ({
                 <div className="space-y-1 text-xs text-stone-500 dark:text-stone-400 font-medium">
                   <div className="flex items-center gap-1.5 text-gold font-bold">
                     <Clock className="w-3.5 h-3.5 shrink-0" />
-                    <span>{g.time}</span>
+                    <span>{gIdx===0 ? prayer.day+'s · '+prayer.time : g.time}</span>
                   </div>
                   <div className="flex items-center gap-1.5">
                     <MapPin className="w-3.5 h-3.5 shrink-0" />

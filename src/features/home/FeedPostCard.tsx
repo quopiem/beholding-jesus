@@ -9,6 +9,7 @@ import {
   FeedPost, UserProfile, FeedReactionType, FEED_REACTIONS, FEED_REACTION_ORDER
 } from '../../types';
 import { isChurchAdmin, ChurchFeedStore } from '../../services/churchFeedStore';
+import { MediaViewer } from '../../components/MediaViewer';
 import { ReactionPickerButton } from './ReactionPicker';
 
 interface FeedPostCardProps {
@@ -140,6 +141,21 @@ export const FeedPostCard: React.FC<FeedPostCardProps> = ({
     }
   };
 
+  const [videoOpen,setVideoOpen]=React.useState(false);
+  const photoTimer=React.useRef<number|undefined>(undefined);
+  const lastPhoto=React.useRef('');
+  React.useEffect(()=>()=>window.clearTimeout(photoTimer.current),[]);
+  const photoClick=(url:string)=>{
+    if(photoTimer.current && lastPhoto.current===url){
+      window.clearTimeout(photoTimer.current);
+      photoTimer.current=undefined;
+      if(post.userReaction!=='love')onReact(post.id,'love');
+      return;
+    }
+    window.clearTimeout(photoTimer.current);
+    lastPhoto.current=url;
+    photoTimer.current=window.setTimeout(()=>{photoTimer.current=undefined;onOpenImageLightbox(url);},275);
+  };
   const totalReactions = Object.values(post.reactionCounts).reduce((a, b) => a + b, 0);
   const activeReactionBadges = FEED_REACTION_ORDER
     .filter(t => (post.reactionCounts[t] || 0) > 0)
@@ -171,7 +187,10 @@ export const FeedPostCard: React.FC<FeedPostCardProps> = ({
   const hasUserPrayed = Array.isArray(post.prayedUserIds) && post.prayedUserIds.includes(currentUser.id);
 
   return (
-    <article 
+    <article onDoubleClick={event=>{
+      if (!(event.target as HTMLElement).closest('a,button,input,textarea,video,img,[role="button"]') && !post.userReaction)
+        onReact(post.id,'love');
+    }}
       className={`w-full overflow-hidden bg-white dark:bg-[#13161E] text-slate-900 dark:text-stone-100 border-y sm:border border-stone-200/80 dark:border-white/[0.08] rounded-none sm:rounded-3xl shadow-[0_2px_12px_rgba(15,23,42,0.03)] dark:shadow-[0_12px_32px_rgba(0,0,0,0.4)] hover:sm:border-stone-300 dark:hover:sm:border-white/[0.15] transition-all duration-200 ${
         post.isHidden
           ? 'opacity-60 border-rose-400/50 dark:border-rose-500/30'
@@ -594,6 +613,11 @@ export const FeedPostCard: React.FC<FeedPostCardProps> = ({
             preload="metadata"
             className="w-full max-h-[520px] object-contain mx-auto"
           />
+          <button className="text-white text-sm px-4 py-2" onClick={e=>{
+            e.currentTarget.previousElementSibling instanceof HTMLVideoElement && e.currentTarget.previousElementSibling.pause();
+            setVideoOpen(true);
+          }}>Full screen</button>
+          {videoOpen&&<MediaViewer files={[post.videoUrl]} initial={0} video close={()=>setVideoOpen(false)}/>}
         </div>
       )}
 
@@ -602,7 +626,7 @@ export const FeedPostCard: React.FC<FeedPostCardProps> = ({
         <div className="w-full mb-1.5 bg-stone-100 dark:bg-[#0B0D12] overflow-hidden border-y border-stone-200/70 dark:border-white/[0.06]">
           {post.imageUrls.length === 1 ? (
             <div 
-              onClick={() => onOpenImageLightbox(post.imageUrls[0])}
+              onClick={() => photoClick(post.imageUrls[0])}
               className="relative w-full bg-stone-100 dark:bg-[#0B0D12] overflow-hidden cursor-pointer group flex items-center justify-center"
             >
               <img
@@ -629,7 +653,7 @@ export const FeedPostCard: React.FC<FeedPostCardProps> = ({
               {post.imageUrls.map((url, idx) => (
                 <div 
                   key={idx} 
-                  onClick={() => onOpenImageLightbox(url)}
+                  onClick={() => photoClick(url)}
                   className="relative aspect-[4/5] overflow-hidden cursor-pointer group bg-stone-100 dark:bg-[#0B0D12]"
                 >
                   <img src={url} alt={`Attachment ${idx + 1}`} className="w-full h-full object-cover group-hover:scale-103 transition-transform duration-300" />
@@ -639,19 +663,19 @@ export const FeedPostCard: React.FC<FeedPostCardProps> = ({
           ) : (
             <div className="grid grid-cols-2 gap-[2px] w-full bg-stone-200 dark:bg-white/10">
               <div 
-                onClick={() => onOpenImageLightbox(post.imageUrls[0])}
+                onClick={() => photoClick(post.imageUrls[0])}
                 className="relative aspect-square overflow-hidden cursor-pointer group col-span-1 row-span-2 bg-stone-100 dark:bg-[#0B0D12]"
               >
                 <img src={post.imageUrls[0]} alt="Attachment 1" className="w-full h-full object-cover group-hover:scale-103 transition-transform duration-300" />
               </div>
               <div 
-                onClick={() => onOpenImageLightbox(post.imageUrls[1])}
+                onClick={() => photoClick(post.imageUrls[1])}
                 className="relative aspect-square overflow-hidden cursor-pointer group bg-stone-100 dark:bg-[#0B0D12]"
               >
                 <img src={post.imageUrls[1]} alt="Attachment 2" className="w-full h-full object-cover group-hover:scale-103 transition-transform duration-300" />
               </div>
               <div 
-                onClick={() => onOpenImageLightbox(post.imageUrls[2])}
+                onClick={() => photoClick(post.imageUrls[2])}
                 className="relative aspect-square overflow-hidden cursor-pointer group bg-stone-100 dark:bg-[#0B0D12]"
               >
                 <img src={post.imageUrls[2]} alt="Attachment 3" className="w-full h-full object-cover group-hover:scale-103 transition-transform duration-300" />

@@ -293,11 +293,17 @@ export const AppLayout: React.FC<AppLayoutProps> = ({
   const [isPullRefreshing, setIsPullRefreshing] = useState<boolean>(false);
   const pullResetTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
-  // When changing tabs, reveal nav bar cleanly and reset scroll position below GlobalHeader
-  useEffect(() => {
+  const feedOffset=useRef(0);
+  React.useLayoutEffect(() => {
     setPullOffset(0);
     if (mainScrollRef.current) {
-      mainScrollRef.current.scrollTo({ top: 0, behavior: 'instant' as ScrollBehavior });
+      const node=mainScrollRef.current;
+      node.scrollTo({top:currentTab==='feed'?feedOffset.current:0,behavior:'instant'});
+      if (currentTab==='feed') {
+        const remember=()=>{feedOffset.current=node.scrollTop;};
+        node.addEventListener('scroll',remember,{passive:true});
+        return ()=>node.removeEventListener('scroll',remember);
+      }
     }
   }, [currentTab]);
 
@@ -1072,7 +1078,7 @@ export const AppLayout: React.FC<AppLayoutProps> = ({
                       setIsMoreDrawerOpen(true);
                     } else {
                       onTabChange(item.id);
-                      mainScrollRef.current?.scrollTo({ top: 0, behavior: 'smooth' });
+                      if(item.id===currentTab) mainScrollRef.current?.scrollTo({ top: 0, behavior: 'smooth' });
                     }
                   }}
                   aria-current={isActive ? 'page' : undefined}

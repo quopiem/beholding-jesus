@@ -1,5 +1,6 @@
 export type PublicPageId =
   | 'home'
+  | 'sermons'
   | 'about'
   | 'vision-mission'
   | 'beliefs'

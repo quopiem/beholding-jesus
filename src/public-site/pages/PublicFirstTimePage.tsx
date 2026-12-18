@@ -1,3 +1,4 @@
+import { usePublication, weekly } from '../../services/publication';
 import React, { useState } from 'react';
 import { 
   Heart, CheckCircle2, Copy, Check, ExternalLink, 
@@ -16,6 +17,7 @@ export const PublicFirstTimePage: React.FC<PublicFirstTimePageProps> = ({
   onNavigate,
   onOpenRegister
 }) => {
+  const [sunday] = weekly(usePublication().times);
   const { firstTime } = PUBLIC_CHURCH_DATA;
   const [copied, setCopied] = useState(false);
 
@@ -32,7 +34,7 @@ export const PublicFirstTimePage: React.FC<PublicFirstTimePageProps> = ({
       <PublicPageHero
         badge={firstTime.heroTag}
         title="First Time Visiting?"
-        subtitle="We cannot wait to welcome you this Sunday into our church family!"
+        subtitle={'Join us this Sunday at '+sunday.time+' in Bacoor, Cavite.'}
         onNavigateHome={() => onNavigate('home')}
       />
 
@@ -125,20 +127,11 @@ export const PublicFirstTimePage: React.FC<PublicFirstTimePageProps> = ({
         </div>
 
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-          {firstTime.faqs.map((faq, fIdx) => (
-            <div
-              key={fIdx}
-              className="p-6 rounded-3xl bg-stone-50 dark:bg-slate-800/60 border border-stone-200/80 dark:border-slate-700/70 space-y-2 flex flex-col justify-between"
-            >
-              <div className="space-y-2">
-                <span className="text-xs font-bold text-gold uppercase tracking-wider">
-                  Q: {faq.q}
-                </span>
-                <p className="text-xs sm:text-sm text-stone-700 dark:text-stone-300 leading-relaxed font-sans">
-                  {faq.a}
-                </p>
-              </div>
-            </div>
+          {firstTime.faqs.map(faq => (
+            <details key={faq.q} className="rounded-2xl bg-stone-50 dark:bg-slate-800/60 border border-stone-200/80 dark:border-slate-700/70 p-5 self-start">
+              <summary className="cursor-pointer font-semibold text-sm text-stone-800 dark:text-stone-100">{faq.q}</summary>
+              <p className="text-sm text-stone-700 dark:text-stone-300 leading-relaxed mt-3">{faq.a}</p>
+            </details>
           ))}
         </div>
       </section>

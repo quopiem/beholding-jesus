@@ -5,6 +5,7 @@ import { PublicPageId } from './types';
 import { PublicNavbar } from './components/PublicNavbar';
 import { PublicFooter } from './components/PublicFooter';
 
+import { Sermons } from './pages/Sermons';
 import { PublicHomePage } from './pages/PublicHomePage';
 import { PublicAboutPage } from './pages/PublicAboutPage';
 import { PublicVisionMissionPage } from './pages/PublicVisionMissionPage';
@@ -82,6 +83,7 @@ export const PublicSiteLayout: React.FC<PublicSiteLayoutProps> = ({
             onOpenRegister={onOpenRegister}
           />
         );
+      case 'sermons':return <Sermons/>;
       case 'about':
         return (
           <PublicAboutPage

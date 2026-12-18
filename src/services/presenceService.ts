@@ -355,8 +355,14 @@ class PresenceServiceImpl {
     this.onlineUsersMap.set(currentUser.id, [selfPayload]);
   }
 
+  public shareStatus(user: UserProfile, enabled: boolean) {
+    localStorage.setItem('bjc-status-'+user.id, String(enabled));
+    if (!enabled) void this.channel?.untrack();
+    else if (this.isChannelSubscribed) void this.trackCurrentSession(user);
+  }
+
   private async trackCurrentSession(currentUser: UserProfile) {
-    if (!this.channel) return;
+    if (!this.channel || localStorage.getItem('bjc-status-'+currentUser.id)==='false') return;
     try {
       const currentNote = this.userFaithNotesMap.get(currentUser.id);
       const payload: PresenceUserPayload = {

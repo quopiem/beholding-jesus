@@ -51,6 +51,7 @@ export const AdminDashboardHome: React.FC<AdminDashboardHomeProps> = ({
   const [restrictedCount, setRestrictedCount] = useState(0);
   const [recentAnnouncements, setRecentAnnouncements] = useState<AdminAnnouncement[]>([]);
   const [recentLogs, setRecentLogs] = useState<AdminAuditLog[]>([]);
+  const [participation,setParticipation] = useState({registrations:0,people:0});
   const [events, setEvents] = useState<ChurchEvent[]>([]);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState(false);
@@ -80,6 +81,8 @@ export const AdminDashboardHome: React.FC<AdminDashboardHomeProps> = ({
       ]);
       const upcoming = sortChurchEvents(calendar.filter(e => !isEventPast(e.date)));
       setEvents(upcoming.slice(0, 3));
+      const registrations = upcoming.flatMap(event => [...new Set(event.registeredUserIds || [])]);
+      setParticipation({registrations:registrations.length, people:new Set(registrations).size});
       const statsData = AdminAnnouncementService.getDashboardStats(allAnnouncements, upcoming.length);
       setDirectoryUnavailable(!users);
       setStats({
@@ -211,6 +214,9 @@ export const AdminDashboardHome: React.FC<AdminDashboardHomeProps> = ({
           <div className="admin-panel-title"><h2>Upcoming events</h2>
             <button onClick={onNavigateToEvents} className="admin-link">All events <ArrowRight size={15} /></button>
           </div>
+          {!!events.length && <p className="px-5 pb-3 text-xs text-slate-600">
+            {participation.registrations} registrations from {participation.people} members across all upcoming events
+          </p>}
           {events.length === 0 && <div className="admin-empty"><Calendar size={24} />
             {loading ? 'Loading calendar…' : 'No upcoming events'}
             {!loading && <button onClick={onNavigateToEvents} className="admin-link">Manage events</button>}
@@ -225,7 +231,7 @@ export const AdminDashboardHome: React.FC<AdminDashboardHomeProps> = ({
                 </span>
                 <span className="min-w-0 text-left">
                   <span className="block truncate text-sm font-semibold">{event.title}</span>
-                  <span className="block text-xs text-slate-500 truncate mt-1">{[!date.isIsoDate && date.fullLabel, event.startTime, event.location].filter(Boolean).join(' · ')}</span>
+                  <span className="block text-xs text-slate-500 truncate mt-1">{[new Set(event.registeredUserIds || []).size+' registered', !date.isIsoDate && date.fullLabel, event.startTime, event.location].filter(Boolean).join(' · ')}</span>
                 </span>
               </button>
             );

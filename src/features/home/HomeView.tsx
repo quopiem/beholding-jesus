@@ -11,6 +11,7 @@ import { ChurchFeedStore, isChurchAdmin } from '../../services/churchFeedStore';
 import { AdminAnnouncementService } from '../../admin/services/adminAnnouncementService';
 import { PinnedAnnouncementHero } from './PinnedAnnouncementHero';
 import { CreatePostComposer } from './CreatePostComposer';
+import { MediaViewer } from '../../components/MediaViewer';
 import { FeedPostCard } from './FeedPostCard';
 import { FeedSidebarRight } from './FeedSidebarRight';
 import { WhoReactedModal } from './WhoReactedModal';
@@ -38,6 +39,12 @@ export const HomeView: React.FC<HomeViewProps> = ({
   const [posts, setPosts] = useState<FeedPost[]>(() => ChurchFeedStore.getFeedPosts(currentUser));
   const [activeFilter, setActiveFilter] = useState<'all' | 'announcements' | 'testimonies' | 'reflections' | 'saved' | 'my_posts'>('all');
   const [searchOpen, setSearchOpen] = useState(false);
+  const collectionKey='bjc-collections-'+currentUser.id;
+  const [collections,setCollections]=useState<Record<string,string>>(()=>{
+    try{return JSON.parse(localStorage.getItem(collectionKey)||'{}');}catch{return {};}
+  });
+  const [collection,setCollection]=useState('');
+  const [loading,setLoading]=useState(!posts.length);
   const [filtersOpen, setFiltersOpen] = useState(false);
   const [feedSearchQuery, setFeedSearchQuery] = useState('');
   const [displayCount, setDisplayCount] = useState<number>(10);
@@ -100,7 +107,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
     // Initial fetch from Supabase cloud
     ChurchFeedStore.fetchFeedPostsFromCloud(currentUser).then(p => {
       if (p) setPosts(p);
-    });
+    }).catch(()=>{}).finally(()=>setLoading(false));
 
     const handleFeedChange = () => {
       setPosts(ChurchFeedStore.getFeedPosts(currentUser));
@@ -302,7 +309,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
       return p.category === 'Scripture Reflection' || p.category === 'Bible Verse Reflection';
     }
     if (activeFilter === 'saved') {
-      return Boolean(p.isSaved);
+      return Boolean(p.isSaved) && (!collection || collections[p.id]===collection);
     }
     if (activeFilter === 'my_posts') {
       return p.authorId === currentUser.id;
@@ -320,6 +327,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
   const commentingPost = commentingPostId
     ? posts.find((p) => p.id === commentingPostId) || null
     : null;
+  const album=selectedLightboxImage ? posts.find(p=>p.imageUrls?.includes(selectedLightboxImage))?.imageUrls || [selectedLightboxImage] : [];
   const visiblePosts = filteredPosts.slice(0, displayCount);
 
   return (
@@ -413,8 +421,17 @@ export const HomeView: React.FC<HomeViewProps> = ({
                 <span className="home-symbol"><PenLine size={18} /></span>
               </button>
             )}
+            {activeFilter==='saved'&&<label className="block p-3 text-sm">Collection on this device
+              <select aria-label="Saved collection" className="community-tool ml-2 bg-transparent max-w-full" value={collection} onChange={e=>setCollection(e.target.value)}>
+                <option value="">All saved</option>
+                {[...new Set(Object.values(collections))].map(c=><option className="text-slate-900" key={c}>{c}</option>)}
+              </select>
+            </label>}
             <div className="feed-list">
-              {visiblePosts.length > 0 ? (
+              {loading && !posts.length ? <div role="status" aria-label="Loading posts" className="space-y-3 p-4 motion-safe:animate-pulse">
+                <div className="rounded-xl h-10 bg-slate-400/15 w-1/2"/>
+                <div className="rounded-xl h-32 bg-slate-400/15"/>
+              </div> : visiblePosts.length > 0 ? (
                 visiblePosts.map(post => (
                   <div
                     key={post.id}
@@ -425,6 +442,19 @@ export const HomeView: React.FC<HomeViewProps> = ({
                         : ''
                     }`}
                   >
+                    {activeFilter==='saved'&&<label className="flex items-center px-4 gap-3 text-xs">Collection
+                      <input key={collections[post.id]||''} defaultValue={collections[post.id]||''} placeholder="Add a collection name" maxLength={36}
+                        className="flex-1 min-w-0 p-2 bg-transparent border-b border-slate-400/30"
+                        onKeyDown={e=>{if(e.key==='Enter')e.currentTarget.blur();}}
+                        onBlur={e=>{
+                          const name=e.target.value.trim();
+                          const next={...collections};
+                          if(name)next[post.id]=name;else delete next[post.id];
+                          localStorage.setItem(collectionKey,JSON.stringify(next));
+                          setCollections(next);
+                          if(collection)setCollection('');
+                        }}/>
+                    </label>}
                     <FeedPostCard
                       post={post}
                       currentUser={currentUser}
@@ -711,48 +741,8 @@ export const HomeView: React.FC<HomeViewProps> = ({
       {/* 6. MODALS & LIGHTBOXES                                          */}
       {/* ============================================================== */}
       
-      {/* Image Lightbox Modal */}
-      {selectedLightboxImage && typeof document !== 'undefined' && createPortal(
-        <div 
-          onClick={() => setSelectedLightboxImage(null)}
-          className="fixed inset-0 z-[100] bg-black/95 backdrop-blur-xl flex items-center justify-center p-3 sm:p-6 pt-[max(env(safe-area-inset-top),20px)] pb-[max(env(safe-area-inset-bottom),16px)] cursor-pointer animate-fadeIn"
-        >
-          <div className="relative max-w-4xl max-h-[90vh] overflow-hidden rounded-2xl cursor-default" onClick={(e) => e.stopPropagation()}>
-            <div className="absolute top-3 right-3 sm:top-4 sm:right-4 z-20 flex items-center gap-2">
-              <button
-                type="button"
-                onClick={() => {
-                  const a = document.createElement('a');
-                  a.href = selectedLightboxImage;
-                  a.download = `bjc-photo-${Date.now()}.jpg`;
-                  document.body.appendChild(a);
-                  a.click();
-                  document.body.removeChild(a);
-                }}
-                className="px-3.5 py-1.5 rounded-full bg-[#C5A46D] hover:bg-[#d8b982] text-slate-950 text-xs font-bold flex items-center gap-1.5 shadow-lg transition active:scale-95 cursor-pointer"
-                title="Save Photo to Device"
-              >
-                <Download className="w-4 h-4" />
-                <span className="hidden sm:inline">Save Photo</span>
-              </button>
-              <button
-                onClick={() => setSelectedLightboxImage(null)}
-                className="min-w-[44px] min-h-[44px] w-11 h-11 sm:w-10 sm:h-10 rounded-full bg-stone-900/90 hover:bg-stone-800 text-white flex items-center justify-center transition border border-white/30 cursor-pointer shadow-xl active:scale-95"
-                title="Close"
-                aria-label="Close"
-              >
-                <X className="w-5 h-5 text-white" />
-              </button>
-            </div>
-            <img 
-              src={selectedLightboxImage} 
-              alt="Full view" 
-              className="w-auto h-auto max-w-full max-h-[85vh] object-contain rounded-2xl shadow-2xl"
-            />
-          </div>
-        </div>,
-        document.body
-      )}
+      {selectedLightboxImage && <MediaViewer files={album} initial={album.indexOf(selectedLightboxImage)}
+        close={()=>setSelectedLightboxImage(null)}/>}
 
       {/* Who Reacted Modal */}
       <WhoReactedModal

@@ -2,6 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { AppLayout } from './layouts/AppLayout';
 import { HomeView } from './features/home/HomeView';
 import { WelcomeHomeView } from './features/home/WelcomeHomeView';
+import { GuestReader } from './features/bible/GuestReader';
 import { BibleView } from './features/bible/BibleView';
 import { BibleStoriesView } from './features/bible/BibleStoriesView';
 import { WorshipView } from './features/worship/WorshipView';
@@ -28,7 +29,13 @@ const MAIN_SWIPE_SECTIONS = [MEMBER_HOME, 'feed', 'fellowship', 'messages', 'bib
 
 export function App() {
   const [currentUser, setCurrentUser] = useState<UserProfile | null>(() => ChurchDataStore.getCurrentUser());
-  const [currentTab, setCurrentTab] = useState<string>(() => publicPage() ? 'public-website' : MEMBER_HOME);
+  const [guestReading,setGuestReading]=useState(()=>!navigator.onLine || location.hash==='#offline-bible');
+  useEffect(()=>{
+    const onRoute=()=>setGuestReading(location.hash==='#offline-bible');
+    window.addEventListener('hashchange',onRoute);
+    return ()=>window.removeEventListener('hashchange',onRoute);
+  },[]);
+  const [currentTab, setCurrentTab] = useState<string>(() => publicPage() ? 'public-website' : location.hash==='#offline-bible' ? 'bible' : MEMBER_HOME);
   const [unauthView, setUnauthView] = useState<'public' | 'login' | 'register'>(() => {
     if (typeof window !== 'undefined') {
       if (window.location.hash === '#login') return 'login';
@@ -38,7 +45,8 @@ export function App() {
   });
   useEffect(() => {
     const followLink = () => {
-      if (publicPage() || !location.hash) {
+      if (location.hash==='#offline-bible' && currentUser) setCurrentTab('bible');
+      else if (publicPage() || !location.hash) {
         setUnauthView('public');
         if (publicPage() && currentUser) setCurrentTab('public-website');
       } else if (!currentUser && ['#login', '#register'].includes(location.hash)) {
@@ -70,15 +78,18 @@ export function App() {
   }, []);
 
   useEffect(() => {
-    AuthService.initializeDefaultCredentials();
+    if (!currentUser?.id || !navigator.onLine) return;
     ChurchDataStore.fetchUsersFromCloud();
     ChurchDataStore.syncCurrentUserFromCloud();
     ChurchDataStore.fetchJoinRequestsFromCloud(true);
     MemberModerationService.fetchRestrictionsFromCloud(true);
     MemberModerationService.fetchDeletedMembersFromCloud(true);
 
+  }, [currentUser?.id]);
+
+  useEffect(() => {
     const refreshSession = () => {
-      if (!document.hidden && ChurchDataStore.getCurrentUser()) {
+      if (navigator.onLine && !document.hidden && ChurchDataStore.getCurrentUser()) {
         void ChurchDataStore.syncCurrentUserFromCloud();
       }
     };
@@ -90,9 +101,7 @@ export function App() {
       setCurrentUser(u);
     };
 
-    const unsubRestrictions = MemberModerationService.subscribeToRestrictions(() => {
-      handleAuthChange();
-    });
+    const unsubRestrictions = currentUser?.id ? MemberModerationService.subscribeToRestrictions(handleAuthChange) : undefined;
 
     window.addEventListener('bjc_auth_change', handleAuthChange);
     window.addEventListener('bjc_member_restrictions_change', handleAuthChange);
@@ -101,13 +110,13 @@ export function App() {
     return () => {
       window.clearInterval(roleTimer);
       window.removeEventListener('focus', refreshSession);
-      unsubRestrictions();
+      unsubRestrictions?.();
       window.removeEventListener('bjc_auth_change', handleAuthChange);
       window.removeEventListener('bjc_member_restrictions_change', handleAuthChange);
       window.removeEventListener('bjc_users_change', handleAuthChange);
       window.removeEventListener('storage', handleAuthChange);
     };
-  }, []);
+  }, [currentUser?.id]);
 
   // Real-Time Online Presence & Push Subscription Cloud Sync
   useEffect(() => {
@@ -241,6 +250,10 @@ export function App() {
   // Unauthenticated visitors land on the Public Church Website (Home, About, Beliefs, etc.).
   // Clicking "Login" or "Join Us" transitions smoothly to the existing AuthPage.
   if (!currentUser) {
+    if (guestReading) return <GuestReader leave={()=>{
+      if (location.hash==='#offline-bible') history.replaceState(null,'',location.pathname);
+      setGuestReading(false);
+    }}/>;
     if (unauthView === 'login' || unauthView === 'register') {
       return (
         <AuthPage 

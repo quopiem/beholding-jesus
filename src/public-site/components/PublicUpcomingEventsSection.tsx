@@ -139,7 +139,7 @@ export const PublicUpcomingEventsSection: React.FC<PublicUpcomingEventsSectionPr
                 No Upcoming Special Events Scheduled Yet
               </h3>
               <p className="text-xs sm:text-sm text-stone-500 dark:text-stone-400 max-w-2xl leading-relaxed">
-                Our weekly Sunday Worship Service (9:00 AM) and Jesus Gen Youth Service (1:00 PM) continue every week at our Bacoor sanctuary. New special gatherings added by our church leadership will appear right here.
+                Sunday worship and youth services continue each week. See the weekly gatherings for service times.
               </p>
             </div>
           </div>
@@ -216,7 +216,7 @@ export const PublicUpcomingEventsSection: React.FC<PublicUpcomingEventsSectionPr
                     <div className="flex items-center gap-2">
                       <Clock className="w-4 h-4 text-[#DDA74F] shrink-0" />
                       <span>
-                        {ev.startTime || '9:00 AM'}
+                        {ev.startTime || 'Time to be confirmed'}
                         {ev.endTime ? ` – ${ev.endTime}` : ''}
                       </span>
                     </div>
@@ -306,7 +306,7 @@ export const PublicUpcomingEventsSection: React.FC<PublicUpcomingEventsSectionPr
                     <div className="flex items-center gap-2">
                       <Clock className="w-3.5 h-3.5 text-[#DDA74F] shrink-0" />
                       <span className="truncate">
-                        {ev.startTime || '9:00 AM'}
+                        {ev.startTime || 'Time to be confirmed'}
                         {ev.endTime ? ` – ${ev.endTime}` : ''}
                       </span>
                     </div>
@@ -394,7 +394,7 @@ export const PublicUpcomingEventsSection: React.FC<PublicUpcomingEventsSectionPr
                     <div>
                       <div className="text-[10px] font-bold uppercase tracking-wider text-stone-400">Time</div>
                       <div className="font-bold text-slate-900 dark:text-white">
-                        {selectedEvent.startTime || '9:00 AM'}
+                        {selectedEvent.startTime || 'Time to be confirmed'}
                         {selectedEvent.endTime ? ` – ${selectedEvent.endTime}` : ''}
                       </div>
                     </div>

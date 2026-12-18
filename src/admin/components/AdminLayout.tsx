@@ -31,6 +31,7 @@ export type AdminViewType =
   | 'requests'
   | 'recovery'
   | 'audit'
+  | 'publishing'
   | 'setup';
 
 interface AdminLayoutProps {
@@ -141,6 +142,7 @@ export const AdminLayout: React.FC<AdminLayoutProps> = ({
     ] },
     { title: 'Church life', items: [
       { id: 'events', label: 'Events', icon: <Calendar /> },
+      { id: 'publishing', label: 'Website & Care', icon: <ExternalLink /> },
       { id: 'announcements', label: 'Announcements', icon: <Megaphone /> }
     ] },
     { title: 'System', items: [
