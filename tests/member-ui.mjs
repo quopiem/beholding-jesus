@@ -115,7 +115,46 @@ try {
     assert(bounds[0]>=0 && bounds[1]<=bounds[2] && bounds[3]>0 && bounds[4]>0);
   };
   await page.goto(base,{waitUntil:'domcontentloaded'});
-  await click('nav[aria-label="Mobile Navigation"] button:first-child');
+  const nav = 'nav[aria-label="Mobile Navigation"]';
+  const checkScrollControls = async (tab, scroller, extraButton) => {
+    await click(nav+' button[aria-label="'+tab+'"]');
+    const buttons = [nav+' button', 'button[aria-label^="BJC AI Assistant"]'];
+    if (extraButton) buttons.push(extraButton);
+    const waitForButtons = () => page.waitForFunction(selectors=>selectors.every(selector=>{
+      const el = document.querySelector(selector);
+      const wrapper = el?.closest('.bjc-bottom-control');
+      return el?.offsetWidth && wrapper && getComputedStyle(wrapper).opacity === '1'
+        && getComputedStyle(el).visibility === 'visible' && getComputedStyle(el).pointerEvents !== 'none';
+    }),{},buttons);
+    await waitForButtons();
+    await page.waitForSelector(scroller,{visible:true});
+    await page.$eval(scroller,el=>{
+      // Offline fixtures can have too little content for a full gesture.
+      if (el.scrollHeight - el.clientHeight < 200) el.style.paddingBottom = '450px';
+      el.scrollTop = 0;
+    });
+    for (const step of [3,-3]) {
+      const hidden = await page.$eval(scroller,async (el,step,selectors)=>{
+        for (let i=0;i<10;i++) {
+          el.scrollTop += step;
+          await new Promise(resolve=>setTimeout(resolve,40));
+        }
+        return selectors.every(selector=>{
+          const button = document.querySelector(selector);
+          return getComputedStyle(button.closest('.bjc-bottom-control')).opacity === '0'
+            && getComputedStyle(button).pointerEvents === 'none';
+        });
+      },step,buttons);
+      assert(hidden,tab+' controls should hide when scrolling '+(step>0?'down':'up'));
+      await waitForButtons();
+    }
+    await page.$eval(scroller,el=>el.style.removeProperty('padding-bottom'));
+    console.log(tab,'controls hide during scrolling and return at rest');
+  };
+  await checkScrollControls('Home','#bjc-main-scroll');
+  await checkScrollControls('Feed','#bjc-main-scroll','button[aria-label="Create new post"]');
+  await checkScrollControls('Bible','#bjc-bible-scroll','button[title="Next Chapter"]');
+  await click(nav+' button[aria-label="Home"]');
   await click('[aria-label="Toggle Navigation"]');
   await checkPanel();
   await click('[aria-label="Close navigation menu"]');

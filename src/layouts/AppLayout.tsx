@@ -212,8 +212,6 @@ export const AppLayout: React.FC<AppLayoutProps> = ({
 
   // Mobile Floating Navigation Visibility & Independent Viewport Lock
   const mainScrollRef = useRef<HTMLElement | null>(null);
-  const [isNavVisible, setIsNavVisible] = useState(true);
-  const lastScrollYRef = useRef(0);
 
   // Lock document root so native mobile rubber-band / pull-to-refresh never moves GlobalHeader
   useEffect(() => {
@@ -242,30 +240,28 @@ export const AppLayout: React.FC<AppLayoutProps> = ({
     const scrollEl = mainScrollRef.current;
     if (!scrollEl) return;
 
-    let ticking = false;
-
-    const handleScroll = () => {
-      if (!ticking) {
-        window.requestAnimationFrame(() => {
-          const currentScrollY = scrollEl.scrollTop;
-          const diff = currentScrollY - lastScrollYRef.current;
-
-          // Always visible near top of screen (< 60px)
-          if (currentScrollY < 60) {
-            setIsNavVisible(true);
-          } else if (diff > 8) {
-            // Scrolling down -> hide buttons
-            setIsNavVisible(false);
-          } else if (diff < -8) {
-            // Scrolling up -> show buttons
-            setIsNavVisible(true);
-          }
-
-          lastScrollYRef.current = currentScrollY;
-          ticking = false;
-        });
-        ticking = true;
+    // The Bible reader, story portal and Fellowship list scroll independently.
+    // Capture those scrolls too, without resetting the timer for horizontal swipes.
+    let idleTimer: number | undefined;
+    let mainTop = 0;
+    const showControls = () => {
+      document.body.classList.remove('bjc-content-scrolling');
+      idleTimer = undefined;
+    };
+    const handleScroll = (event: Event) => {
+      const target = event.target;
+      if (!(target instanceof HTMLElement)) return;
+      if (target === scrollEl) {
+        if (target.scrollTop === mainTop) return;
+        mainTop = target.scrollTop;
+      } else {
+        if (!scrollEl.contains(target) && !target.hasAttribute('data-story-scroll')) return;
+        if (target.scrollHeight <= target.clientHeight) return;
       }
+
+      if (idleTimer === undefined) document.body.classList.add('bjc-content-scrolling');
+      window.clearTimeout(idleTimer);
+      idleTimer = window.setTimeout(showControls, 200);
     };
 
     const handleScrollTopEvent = (e: Event) => {
@@ -273,22 +269,15 @@ export const AppLayout: React.FC<AppLayoutProps> = ({
       scrollEl.scrollTo({ top: 0, behavior });
     };
 
-    const handleChildScrollDir = (e: Event) => {
-      const visible = (e as CustomEvent<{ visible?: boolean }>).detail?.visible;
-      if (typeof visible === 'boolean') {
-        setIsNavVisible(visible);
-      }
-    };
-
-    scrollEl.addEventListener('scroll', handleScroll, { passive: true });
+    document.addEventListener('scroll', handleScroll, { capture: true, passive: true });
     window.addEventListener('bjc_scroll_top', handleScrollTopEvent);
-    window.addEventListener('bjc_scroll_direction', handleChildScrollDir);
     return () => {
-      scrollEl.removeEventListener('scroll', handleScroll);
+      document.removeEventListener('scroll', handleScroll, true);
       window.removeEventListener('bjc_scroll_top', handleScrollTopEvent);
-      window.removeEventListener('bjc_scroll_direction', handleChildScrollDir);
+      window.clearTimeout(idleTimer);
+      showControls();
     };
-  }, []);
+  }, [currentTab]);
 
   // Pull-to-refresh physics isolated strictly to page content (never moves fixed header)
   const canPullRef = useRef<boolean>(false);
@@ -298,15 +287,13 @@ export const AppLayout: React.FC<AppLayoutProps> = ({
 
   // When changing tabs, reveal nav bar cleanly and reset scroll position below GlobalHeader
   useEffect(() => {
-    setIsNavVisible(true);
-    lastScrollYRef.current = 0;
     setPullOffset(0);
     if (mainScrollRef.current) {
       mainScrollRef.current.scrollTo({ top: 0, behavior: 'instant' as ScrollBehavior });
     }
   }, [currentTab]);
 
-  const isBottomNavHidden = isInsideConversation || isFullscreenAi || !isNavVisible;
+  const isBottomNavHidden = isInsideConversation || isFullscreenAi;
 
   // Instagram-style horizontal swipe navigation + isolated content pull-to-refresh
   const touchStartXRef = useRef<number | null>(null);
@@ -1037,7 +1024,8 @@ export const AppLayout: React.FC<AppLayoutProps> = ({
         {/* ============================================================== */}
         <nav 
           aria-label="Mobile Navigation"
-          className={`fixed bottom-3 sm:bottom-5 left-1/2 -translate-x-1/2 w-[calc(100%-12px)] max-w-[500px] z-35 md:hidden select-none transition-all duration-300 ease-in-out ${
+          inert={isBottomNavHidden}
+          className={`bjc-bottom-control fixed bottom-3 sm:bottom-5 left-1/2 -translate-x-1/2 w-[calc(100%-12px)] max-w-[500px] z-35 md:hidden select-none ${
             !isBottomNavHidden 
               ? 'translate-y-0 opacity-100 pointer-events-auto' 
               : 'translate-y-36 opacity-0 pointer-events-none'

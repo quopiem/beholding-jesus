@@ -822,7 +822,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
         onClick={() => setIsCreatePostModalOpen(true)}
         aria-label="Create new post"
         title="Create Post"
-        className="fixed bottom-36 md:bottom-20 right-4 md:right-6 z-30 w-12 h-12 sm:w-13 sm:h-13 rounded-full bg-[#2563EB] hover:bg-[#1D4ED8] text-white shadow-xl shadow-blue-600/35 flex items-center justify-center transition-transform active:scale-95 cursor-pointer"
+        className="bjc-bottom-control fixed bottom-36 md:bottom-20 right-4 md:right-6 z-30 w-12 h-12 sm:w-13 sm:h-13 rounded-full bg-[#2563EB] hover:bg-[#1D4ED8] text-white shadow-xl shadow-blue-600/35 flex items-center justify-center transition-transform active:scale-95 cursor-pointer"
       >
         <Plus className="w-6 h-6" />
       </button>

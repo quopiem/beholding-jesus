@@ -2,6 +2,27 @@
 @tailwind components;
 @tailwind utilities;
 
+/* One fade for the member navigation and floating actions, including portals. */
+.bjc-bottom-control {
+  transition: opacity 140ms ease, visibility 140ms, transform 140ms ease;
+}
+
+.bjc-content-scrolling .bjc-bottom-control {
+  opacity: 0;
+  visibility: hidden;
+}
+
+.bjc-content-scrolling .bjc-bottom-control,
+.bjc-content-scrolling .bjc-bottom-control * {
+  pointer-events: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .bjc-bottom-control {
+    transition: none;
+  }
+}
+
 @layer base {
   body {
     @apply font-sans;

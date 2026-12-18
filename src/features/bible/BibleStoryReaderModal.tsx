@@ -233,7 +233,7 @@ export const BibleStoryReaderModal: React.FC<BibleStoryReaderModalProps> = ({
       {/* ============================================================== */}
       {/* 3. SCRIPTURE TEXT READING BODY (Exact Match to Screenshot 1)   */}
       {/* ============================================================== */}
-      <main className="flex-1 overflow-y-auto px-4 sm:px-8 py-6 max-w-3xl mx-auto w-full overscroll-contain">
+      <main data-story-scroll className="flex-1 overflow-y-auto px-4 sm:px-8 py-6 max-w-3xl mx-auto w-full overscroll-contain">
         {/* Story Intro Tagline */}
         <div className="mb-6 pb-4 border-b border-white/10">
           <p className="text-xs sm:text-sm text-gold font-medium italic leading-relaxed">
@@ -294,7 +294,7 @@ export const BibleStoryReaderModal: React.FC<BibleStoryReaderModalProps> = ({
       {/* ============================================================== */}
       {/* 4. FLOATING BOTTOM NAVIGATION BUTTONS (< and > as in image 1)  */}
       {/* ============================================================== */}
-      <div className="fixed bottom-6 left-1/2 -translate-x-1/2 z-30 flex items-center justify-between w-[calc(100%-32px)] max-w-sm pointer-events-none">
+      <div className="bjc-bottom-control fixed bottom-6 left-1/2 -translate-x-1/2 z-30 flex items-center justify-between w-[calc(100%-32px)] max-w-sm pointer-events-none">
         {/* Left Arrow Button */}
         <button
           type="button"
