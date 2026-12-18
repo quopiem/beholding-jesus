@@ -216,6 +216,11 @@ export const WelcomeHomeView: React.FC<WelcomeHomeViewProps> = ({ currentUser, o
 
   const selectedCheckIn = HEART_CHECKINS.find((c) => c.id === selectedCheckInId) || HEART_CHECKINS[0];
   const currentVerse = DAILY_VERSES[verseIdx];
+  const toolsRow = React.useRef<HTMLDivElement>(null);
+  React.useLayoutEffect(() => {
+    // Longer verses can push the controls under the phone's bottom navigation.
+    if (verseTools) toolsRow.current?.scrollIntoView({block:'nearest', behavior:'instant'});
+  }, [verseTools, verseIdx]);
   const nextEvent = sortChurchEvents(events.filter(event => !isEventPast(event.date)))[0];
   const eventDate = formatEventDateParts(nextEvent?.date);
   const eventLabel = eventDate.timestamp === null ? eventDate.fullLabel :
@@ -299,7 +304,7 @@ export const WelcomeHomeView: React.FC<WelcomeHomeViewProps> = ({ currentUser, o
             </button>
           </div>
           {verseTools && (
-            <div className="verse-tools">
+            <div className="verse-tools" ref={toolsRow}>
               <button aria-label="Previous verse" onClick={() => setVerseIdx((verseIdx + DAILY_VERSES.length - 1) % DAILY_VERSES.length)}><ChevronLeft size={18}/></button>
               <button onClick={() => toggleAmenVerse(verseIdx)} aria-pressed={!!amenedVerses[verseIdx]}><Heart size={16} fill={amenedVerses[verseIdx] ? 'currentColor' : 'none'} /> Amen</button>
               <button onClick={handleCopyVerse}><Copy size={16} /> {copiedVerse ? 'Copied' : 'Copy'}</button>

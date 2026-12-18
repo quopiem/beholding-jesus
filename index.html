@@ -19,7 +19,7 @@
     <!-- Google Fonts for Sacred & Modern Typography -->
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link href="https://fonts.googleapis.com/css2?family=Alex+Brush&family=Cinzel:wght@500;600;700;800&family=Merriweather:ital,wght@0,300;0,400;0,700;1,300;1,400&family=Playfair+Display:ital,wght@0,600;0,700;0,800;1,500;1,600;1,700&family=Plus+Jakarta+Sans:wght@300;400;500;600;700;800&display=swap" rel="stylesheet">
+    <link href="https://fonts.googleapis.com/css2?family=Alex+Brush&family=Cinzel:wght@500;600;700;800&family=Merriweather:ital,wght@0,300;0,400;0,700;1,300;1,400&family=Playfair+Display:ital,wght@0,600;0,700;0,800;1,500;1,600;1,700&family=Plus+Jakarta+Sans:wght@300;400;500;600;700;800&display=swap" rel="stylesheet" media="print" onload="this.media='all'">
 
     <title>Beholding Jesus Church — Community Platform</title>
 
@@ -52,73 +52,92 @@
         overflow: hidden !important;
       }
     </style>
-    <script>
-      (function() {
-        function zapNetlifyBadge() {
-          var sel = [
-            '#netlify-drawer-container',
-            '[data-netlify-drawer]',
-            '[data-netlify-badge]',
-            '.netlify-drawer',
-            '#netlify-badge',
-            '.netlify-feedback-badge',
-            'iframe[src*="netlify"]',
-            'iframe[id*="netlify"]',
-            'iframe[title*="Netlify"]',
-            'div[class*="netlify"]',
-            'a[href*="netlify.com"]'
-          ];
-          sel.forEach(function(s) {
-            try {
-              document.querySelectorAll(s).forEach(function(el) { el.remove(); });
-            } catch(e) {}
-          });
-
-          // Text content matching
-          try {
-            var tags = ['div', 'a', 'button', 'span', 'p'];
-            for (var t = 0; t < tags.length; t++) {
-              var els = document.querySelectorAll(tags[t]);
-              for (var i = 0; i < els.length; i++) {
-                var elem = els[i];
-                var txt = (elem.innerText || elem.textContent || '').trim();
-                if (txt === 'Powered by Netlify' || (txt.indexOf('Powered by Netlify') !== -1 && elem.children.length <= 4)) {
-                  var root = elem;
-                  while (root.parentElement && root.parentElement !== document.body && root.parentElement !== document.documentElement) {
-                    var pos = window.getComputedStyle(root.parentElement).position;
-                    if (pos === 'fixed' || pos === 'absolute') {
-                      root = root.parentElement;
-                    } else {
-                      break;
-                    }
-                  }
-                  root.remove();
-                }
-              }
-            }
-          } catch(e) {}
-        }
-
-        if (document.readyState === 'loading') {
-          document.addEventListener('DOMContentLoaded', zapNetlifyBadge);
-        } else {
-          zapNetlifyBadge();
-        }
-        var count = 0;
-        var interval = setInterval(function() {
-          zapNetlifyBadge();
-          if (++count > 25) clearInterval(interval);
-        }, 200);
-
-        try {
-          var observer = new MutationObserver(zapNetlifyBadge);
-          observer.observe(document.documentElement, { childList: true, subtree: true });
-        } catch(e) {}
-      })();
-    </script>
+    <!-- First paint uses only inline markup and system fonts. React replaces it on commit. -->
+    <style>
+      #bjc-launch {
+        --launch-accent: #976324;
+        position: fixed;
+        inset: 0;
+        display: grid;
+        place-content: center;
+        justify-items: center;
+        background: #fffefa;
+        color: #193247;
+        text-align: center;
+        font: 600 26px/1.3 Georgia, serif;
+      }
+      #bjc-launch[data-theme="dark"] {
+        --launch-accent: #edc789;
+        background: #101922;
+        color: #f6f4ee;
+      }
+      #bjc-launch svg { color: var(--launch-accent); margin-bottom: 20px }
+      #bjc-launch small {
+        margin: 7px 0 0 .32em;
+        color: var(--launch-accent);
+        font: 650 11px/1.5 system-ui, sans-serif;
+        letter-spacing: .32em;
+      }
+      #bjc-launch i {
+        width: 112px;
+        height: 3px;
+        margin-top: 36px;
+        border-radius: 4px;
+        background: #b4894e38;
+        overflow: hidden;
+      }
+      #bjc-launch i::before {
+        content: "";
+        display: block;
+        width: 40%;
+        height: 100%;
+        border-radius: inherit;
+        background: var(--launch-accent);
+        animation: launch-progress 1.1s ease-in-out infinite alternate;
+      }
+      @keyframes launch-progress { to { transform: translateX(150%) } }
+      @media (prefers-reduced-motion: reduce) {
+        #bjc-launch i::before { animation: none; width: 100% }
+      }
+      #bjc-launch button, #bjc-launch noscript {
+        margin-top: 24px;
+        color: inherit;
+        font: 500 15px/1.5 system-ui, sans-serif;
+        text-decoration: underline;
+        cursor: pointer;
+      }
+    </style>
   </head>
   <body class="bg-background text-primary antialiased selection:bg-gold/20 selection:text-primary dark:bg-slate-950 dark:text-slate-100 min-h-screen">
-    <div id="root"></div>
+    <div id="root">
+      <div id="bjc-launch" role="status" aria-label="Loading Beholding Jesus Church">
+        <svg aria-hidden="true" viewBox="0 0 96 96" width="92" height="92" fill="none" stroke="currentColor">
+          <circle cx="48" cy="48" r="46" stroke-opacity=".45"/>
+          <circle cx="48" cy="48" r="41"/>
+          <path d="M48 20v55M30 38h36" stroke-width="3.5" stroke-linecap="round"/>
+          <path d="M19 59q13-5 24 4m10 0q11-9 24-4M23 65q9-3 20 3m10 0q11-6 20-3" stroke-width="1.6"/>
+        </svg>
+        Beholding Jesus
+        <small>CHURCH</small>
+        <i aria-hidden="true"></i>
+        <button hidden type="button" onclick="location.reload()">Couldn’t load the app. Retry</button>
+        <noscript>Enable JavaScript to open the app.</noscript>
+      </div>
+    </div>
+    <script>
+      try {
+        const theme = localStorage.getItem('bjc_theme');
+        document.getElementById('bjc-launch').dataset.theme =
+          theme || (matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light');
+      } catch {}
+      window.addEventListener('error', function showLaunchError(event) {
+        const splash = document.getElementById('bjc-launch');
+        if (splash && (event instanceof ErrorEvent || event.target?.type === 'module')) {
+          splash.querySelector('i').hidden = true;
+          splash.querySelector('button').hidden = false;
+        }
+      }, true);
+    </script>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>

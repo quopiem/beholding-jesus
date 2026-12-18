@@ -526,7 +526,7 @@ export const AppLayout: React.FC<AppLayoutProps> = ({
         
         {/* Church Brand Header with Crest & 3-line Title */}
         <div className="p-4 border-b border-slate-100 dark:border-slate-800/80">
-          <div className="flex items-center gap-3 cursor-pointer" onClick={() => onTabChange('feed')}>
+          <div className="flex items-center gap-3 cursor-pointer" onClick={() => onTabChange('app-home')}>
             <img 
               src="/icons/church-seal-gold.png" 
               alt="Beholding Jesus Church" 

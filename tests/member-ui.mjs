@@ -28,9 +28,17 @@ try {
     content:'Fellowship message '+i+' for the group',reactions:[]
   }));
   const attempts = [];
+  // Hold only the first app bundle so we can inspect the HTML first paint.
+  let launchScript;
+  let inspectLaunch = true;
   await page.setRequestInterception(true);
   page.on('request', async req=>{
     const url = new URL(req.url());
+    if (inspectLaunch && req.url().startsWith(base) && url.pathname.startsWith('/assets/main-') && req.resourceType()==='script') {
+      inspectLaunch = false;
+      launchScript = req;
+      return;
+    }
     if (req.url().startsWith(base) || url.protocol==='data:') return req.continue();
     if (!url.pathname.startsWith('/rest/v1/')) return req.abort();
     const headers = {'access-control-allow-origin':'*','access-control-allow-methods':'GET, HEAD, PATCH, POST, DELETE, OPTIONS','access-control-allow-headers':'*','access-control-expose-headers':'content-range','content-type':'application/json'};
@@ -144,8 +152,37 @@ try {
     console.log('Panel bounds, viewport, scroll offset, scroll area',bounds);
     assert(bounds[0]>=0 && bounds[1]<=bounds[2] && bounds[3]>0 && bounds[4]>0);
   };
-  await page.goto(base,{waitUntil:'domcontentloaded'});
+  const launching = page.goto(base,{waitUntil:'domcontentloaded'});
+  await page.waitForSelector('#bjc-launch',{visible:true});
+  await page.emulateMediaFeatures([{name:'prefers-reduced-motion',value:'reduce'}]);
+  assert.equal(await page.$eval('#bjc-launch i',el=>getComputedStyle(el,'::before').animationName),'none');
+  await page.emulateMediaFeatures([]);
+  await checkWidth('launch');
+  assert(launchScript);
+  await launchScript.continue();
+  await launching;
   const nav = 'nav[aria-label="Mobile Navigation"]';
+  const checkHome = async () => {
+    await page.waitForSelector('.home-today',{visible:true});
+    assert.equal(await page.$eval(nav+' [aria-current="page"]',el=>el.getAttribute('aria-label')),'Home');
+    assert.equal(await page.$('#bjc-launch'),null);
+  };
+  await checkHome();
+  await click(nav+' button[aria-label="Feed"]');
+  await page.waitForSelector('.feed-heading',{visible:true});
+  await page.reload({waitUntil:'domcontentloaded'});
+  await checkHome();
+  await page.goto(base+'?tab=feed&postId=test-post-1',{waitUntil:'domcontentloaded'});
+  await page.waitForSelector('.feed-heading',{visible:true});
+  await page.waitForSelector('#post-test-post-1',{visible:true});
+  assert.equal(new URL(page.url()).search,'');
+  await page.reload({waitUntil:'domcontentloaded'});
+  await checkHome();
+  await click('.community-logo');
+  await click('[aria-label="Toggle navigation menu"]');
+  await click('dialog .site-app');
+  await checkHome();
+  console.log('First paint, Home on launch and reload, website return and post links passed');
   const checkScrollControls = async (tab, scroller, extraButton) => {
     await click(nav+' button[aria-label="'+tab+'"]');
     const buttons = [nav+' button', 'button[aria-label^="BJC AI Assistant"]'];
@@ -214,11 +251,23 @@ try {
   await checkWidth('member-checkin');
   await click('[aria-label="Close check-in"]');
   await click('[aria-label="Verse options"]');
-  await click('[aria-label="Next verse"]');
+  const nextVerse = await page.waitForSelector('[aria-label="Next verse"]',{visible:true});
+  await page.waitForFunction(el=>{
+    const b=el.getBoundingClientRect();
+    return el.contains(document.elementFromPoint(b.x+b.width/2,b.y+b.height/2));
+  },{},nextVerse);
+  await nextVerse.tap();
+  await page.waitForSelector('[aria-label="Verse options"][aria-expanded=true]');
   await click('[aria-label="Verse options"]');
+  await page.waitForSelector('[aria-label="Verse options"][aria-expanded=false]');
   const ref = await page.$eval('.home-verse > button',el=>el.innerText.split(':')[0].replace('Psalm ', 'Psalms '));
   await click('.home-verse > button');
-  await page.waitForFunction(expected=>document.querySelector('#bjc-bible-header button')?.innerText===expected,{},ref);
+  try {
+    await page.waitForFunction(expected=>document.querySelector('#bjc-bible-header button')?.textContent.trim()===expected.trim(),{},ref);
+  } catch (error) {
+    console.error('Expected verse',ref,'got',await page.evaluate(()=>document.body.innerText.slice(0,230)));
+    throw error;
+  }
   await checkScrollControls('Feed','#bjc-main-scroll','button[aria-label="Create new post"]');
   if (process.env.ADMIN_SCREENSHOTS) {
     await page.setViewport({...mobile,width:390,height:844});
@@ -369,6 +418,7 @@ try {
   assert.equal(await page.evaluate(()=>localStorage.getItem('bjc_theme')),'dark');
   await page.reload({waitUntil:'domcontentloaded'});
   await page.waitForSelector('html.dark');
+  await checkHome();
   await click(nav+' button[aria-label="More"]');
   await button('Light mode');
   await click('.community-more [aria-label="Close"]');
@@ -389,6 +439,21 @@ try {
   await button('Events & Calendar');
   await page.waitForSelector('dialog',{hidden:true});
   console.log('Mobile panels passed');
+  const testPassword = 'TestSignIn123';
+  member.salt = 'member-test-salt';
+  member.password_hash = createHash('sha256').update(member.salt+testPassword+'bjc_salt_key_2026').digest('hex');
+  await page.evaluate(()=>{
+    localStorage.removeItem('bjc_auth_session_v1');
+    localStorage.removeItem('bjc_current_user_id_v2');
+  });
+  await page.goto(base+'#login',{waitUntil:'domcontentloaded'});
+  await page.reload({waitUntil:'domcontentloaded'});
+  await page.waitForSelector('input[placeholder="Username"]',{visible:true});
+  await page.type('input[placeholder="Username"]',member.username);
+  await page.type('input[placeholder="Password"]',testPassword);
+  await page.keyboard.press('Enter');
+  await checkHome();
+  console.log('Member sign-in opens Home');
   await page.goto(base+'admin.html',{waitUntil:'domcontentloaded'});
   await hasText('Manage Members');
   await hasText('Sunday Gathering');

@@ -23,11 +23,12 @@ import { PushNotificationService } from './services/pushNotificationService';
 import { MemberModerationService } from './services/memberModerationService';
 import { UserProfile } from './types';
 
-const MAIN_SWIPE_SECTIONS = ['app-home', 'feed', 'fellowship', 'messages', 'bible', 'stories', 'ministries', 'profile'];
+const MEMBER_HOME = 'app-home';
+const MAIN_SWIPE_SECTIONS = [MEMBER_HOME, 'feed', 'fellowship', 'messages', 'bible', 'stories', 'ministries', 'profile'];
 
 export function App() {
   const [currentUser, setCurrentUser] = useState<UserProfile | null>(() => ChurchDataStore.getCurrentUser());
-  const [currentTab, setCurrentTab] = useState<string>(() => publicPage() ? 'public-website' : 'feed');
+  const [currentTab, setCurrentTab] = useState<string>(() => publicPage() ? 'public-website' : MEMBER_HOME);
   const [unauthView, setUnauthView] = useState<'public' | 'login' | 'register'>(() => {
     if (typeof window !== 'undefined') {
       if (window.location.hash === '#login') return 'login';
@@ -50,10 +51,10 @@ export function App() {
 
   const enterCommunity = () => {
     history.replaceState(null, '', location.pathname + location.search);
-    setCurrentTab('feed');
+    setCurrentTab(MEMBER_HOME);
   };
   const [bibleTarget, setBibleTarget] = useState<{ bookId: string; chapter: number } | null>(null);
-  const [visitedTabs, setVisitedTabs] = useState<Set<string>>(() => new Set(['feed', 'fellowship', 'messages', currentTab]));
+  const [visitedTabs, setVisitedTabs] = useState<Set<string>>(() => new Set([MEMBER_HOME, currentTab]));
   const [isChatConversationOpen, setIsChatConversationOpen] = useState(false);
 
   useEffect(() => {
@@ -116,6 +117,16 @@ export function App() {
     }
   }, [currentUser]);
 
+  // Show Home first. Keep background feed updates and chat badges working
+  // without making the first render wait for either hidden screen.
+  const memberId = currentUser?.id;
+  useEffect(() => {
+    if (!memberId) return;
+    React.startTransition(() => {
+      setVisitedTabs(prev => new Set([...prev, 'feed', 'fellowship']));
+    });
+  }, [memberId]);
+
   // Keep track of visited tabs to preserve each page's internal state without reload
   useEffect(() => {
     setVisitedTabs(prev => {
@@ -138,7 +149,7 @@ export function App() {
       }, 150);
       return;
     }
-    setCurrentTab(tab);
+    setCurrentTab(tab === 'home' ? MEMBER_HOME : tab);
   };
 
   // Deep-Link URL navigation handler for Push Notifications and internal routes
@@ -167,6 +178,12 @@ export function App() {
         handleTabChange(tab);
       } else if (room) {
         setCurrentTab('fellowship');
+      } else if (postId) {
+        setCurrentTab('feed');
+      } else if (eventId) {
+        setCurrentTab('events');
+      } else {
+        setCurrentTab(MEMBER_HOME);
       }
     } catch {
       // Fallback: simple tab routing
@@ -198,8 +215,8 @@ export function App() {
     // Check deep link parameters in window location on load
     if (typeof window !== 'undefined' && window.location.search) {
       const params = new URLSearchParams(window.location.search);
-      const targetTab = params.get('tab');
-      if (targetTab) {
+      const routeKeys = ['tab', 'room', 'postId', 'eventId'];
+      if (routeKeys.some(key => params.get(key))) {
         if (!currentUser) {
           try {
             sessionStorage.setItem('bjc_redirect_after_auth', window.location.search);
@@ -207,6 +224,10 @@ export function App() {
           setUnauthView('login');
         } else {
           handleNavigateToUrl(window.location.search);
+          // Consume the launch destination once. A session refresh must not reopen it.
+          const clean = new URL(location.href);
+          routeKeys.forEach(key => clean.searchParams.delete(key));
+          history.replaceState(history.state, '', clean);
         }
       }
     }
@@ -225,6 +246,7 @@ export function App() {
         <AuthPage 
           initialTab={unauthView}
           onBackToPublic={() => {
+            try { sessionStorage.removeItem('bjc_redirect_after_auth'); } catch {}
             if (history.state?.fromSite) history.back();
             else {
               history.replaceState(null, '', location.pathname);
@@ -235,7 +257,6 @@ export function App() {
             setCurrentUser(user);
             history.replaceState(null, '', location.pathname);
             // Restore intended destination if arriving from a Push Notification or deep link
-            let restoredTab = 'feed';
             try {
               const pendingRedirect = sessionStorage.getItem('bjc_redirect_after_auth');
               if (pendingRedirect) {
@@ -244,7 +265,7 @@ export function App() {
                 return;
               }
             } catch {}
-            setCurrentTab(restoredTab); // Land on Community Feed by default
+            setCurrentTab(MEMBER_HOME);
           }} 
         />
       );
@@ -281,13 +302,13 @@ export function App() {
     return (
       <>
         {/* Preserved Main Swipe Sections (State remains intact across tab switches) */}
-        {visitedTabs.has('app-home') && (
-          <div style={{ display: currentTab === 'app-home' ? 'block' : 'none' }}>
+        {visitedTabs.has(MEMBER_HOME) && (
+          <div style={{ display: currentTab === MEMBER_HOME ? 'block' : 'none' }}>
             <WelcomeHomeView currentUser={currentUser} onNavigate={setCurrentTab} onOpenChapter={openBibleChapter} />
           </div>
         )}
 
-        {visitedTabs.has('feed') && (
+        {(currentTab === 'feed' || visitedTabs.has('feed')) && (
           <div style={{ display: (currentTab === 'feed' || currentTab === 'home' || currentTab === 'landing') ? 'block' : 'none' }}>
             <HomeView onNavigate={setCurrentTab} onOpenQuickAction={() => setCurrentTab('feed')} currentUser={currentUser} />
           </div>
@@ -313,7 +334,7 @@ export function App() {
           </div>
         )}
 
-        {(visitedTabs.has('fellowship') || visitedTabs.has('messages') || visitedTabs.has('community')) && (
+        {(['fellowship','messages','community'].includes(currentTab) || visitedTabs.has('fellowship')) && (
           <div className="h-full" style={{ display: (currentTab === 'fellowship' || currentTab === 'messages' || currentTab === 'community') ? 'block' : 'none' }}>
             <CommunityView 
               currentUser={currentUser} 
