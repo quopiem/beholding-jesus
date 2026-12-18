@@ -1,3 +1,5 @@
+import './site.css';
+import { pageLink, pages, publicPage } from './routes';
 import React, { useState, useEffect } from 'react';
 import { PublicPageId } from './types';
 import { PublicNavbar } from './components/PublicNavbar';
@@ -29,7 +31,7 @@ export const PublicSiteLayout: React.FC<PublicSiteLayoutProps> = ({
   isLoggedIn = false,
   onGoToApp
 }) => {
-  const [currentPage, setCurrentPage] = useState<PublicPageId>(initialPage);
+  const [currentPage, setCurrentPage] = useState<PublicPageId>(() => publicPage() ?? initialPage);
   const [isDarkMode, setIsDarkMode] = useState<boolean>(() => {
     if (typeof window === 'undefined') return true;
     const saved = localStorage.getItem('bjc_theme');
@@ -51,9 +53,23 @@ export const PublicSiteLayout: React.FC<PublicSiteLayoutProps> = ({
     setIsDarkMode(prev => !prev);
   };
 
+  useEffect(() => {
+    const sync = () => setCurrentPage(publicPage() ?? initialPage);
+    window.addEventListener('hashchange', sync);
+    return () => window.removeEventListener('hashchange', sync);
+  }, [initialPage]);
+
+  useEffect(() => {
+    const prior = document.title;
+    document.title = (currentPage === 'home' ? 'Bacoor, Cavite' : pages[currentPage]) + ' | Beholding Jesus Church';
+    window.scrollTo(0, 0);
+    document.getElementById('site-content')?.focus({preventScroll:true});
+    return () => { document.title = prior; };
+  }, [currentPage]);
+
   const handleNavigate = (page: PublicPageId) => {
-    setCurrentPage(page);
-    window.scrollTo({ top: 0, behavior: 'smooth' });
+    if (currentPage === page) window.scrollTo(0, 0);
+    else location.hash = pageLink(page);
   };
 
   const renderActivePage = () => {
@@ -147,8 +163,12 @@ export const PublicSiteLayout: React.FC<PublicSiteLayoutProps> = ({
   };
 
   return (
-    <div className="min-h-screen bg-stone-50 dark:bg-slate-950 text-stone-900 dark:text-stone-100 flex flex-col transition-colors duration-200">
-      
+    <div className="church-site" data-page={currentPage}>
+      <a className="site-skip" href="#site-content" onClick={event=>{
+        event.preventDefault();
+        document.getElementById('site-content')?.focus();
+      }}>Skip to content</a>
+
       {/* Dedicated Public Navbar */}
       <PublicNavbar
         currentPage={currentPage}
@@ -162,7 +182,7 @@ export const PublicSiteLayout: React.FC<PublicSiteLayoutProps> = ({
       />
 
       {/* Main Page Content */}
-      <main className={`flex-1 ${currentPage !== 'home' ? 'pt-[64px] sm:pt-[72px]' : ''}`}>
+      <main id="site-content" tabIndex={-1}>
         {renderActivePage()}
       </main>
 

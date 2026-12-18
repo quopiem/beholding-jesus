@@ -398,7 +398,7 @@ export const PUBLIC_CHURCH_DATA = {
     sanctuaryAddress: CHURCH_INFO.address,
     shortAddress: CHURCH_INFO.shortAddress,
     googleMapsUrl: CHURCH_INFO.googleMapsUrl,
-    landmarks: 'Located on the 2nd Floor of B15 L35 MVillar Ave, Phase 2 Central Camella Springville, Molino 3, Bacoor City, Cavite (Near Molino Boulevard / Springville Main Gate).',
+    landmarks: CHURCH_INFO.address + ' (near Molino Boulevard / Springville Main Gate).',
     amenities: [
       'Fully Air-Conditioned Sanctuary',
       'High-Definition Audio & Visual Presentation',

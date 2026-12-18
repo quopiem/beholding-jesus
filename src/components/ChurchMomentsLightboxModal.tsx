@@ -18,6 +18,7 @@ export const ChurchMomentsLightboxModal: React.FC<ChurchMomentsLightboxModalProp
   onClose,
   onNavigateIndex
 }) => {
+  const swipe = React.useRef<{x:number;y:number} | null>(null);
   // Lock body scroll while modal is open
   useEffect(() => {
     if (!isOpen) return;
@@ -115,6 +116,19 @@ export const ChurchMomentsLightboxModal: React.FC<ChurchMomentsLightboxModalProp
         <div className="relative bg-black flex-1 min-h-[220px] sm:min-h-[360px] max-h-[48vh] sm:max-h-[58vh] flex items-center justify-center overflow-hidden group">
           <img
             key={currentPhoto.id}
+            onTouchStart={e=>{
+              const point=e.touches[0];
+              swipe.current=e.touches.length===1 ? {x:point.clientX,y:point.clientY}:null;
+            }}
+            onTouchCancel={()=>{ swipe.current=null; }}
+            onTouchEnd={e=>{
+              const start=swipe.current;
+              swipe.current=null;
+              if (!start || e.touches.length) return;
+              const dx=e.changedTouches[0].clientX-start.x;
+              const dy=e.changedTouches[0].clientY-start.y;
+              if (Math.abs(dx)>Math.max(45,Math.abs(dy)*1.5)) dx<0 ? handleNext() : handlePrev();
+            }}
             src={currentPhoto.imageUrl}
             alt={currentPhoto.title}
             className="w-auto h-auto max-w-full max-h-full object-contain mx-auto select-none transition-all duration-300"

@@ -226,6 +226,15 @@ try {
     await checkWidth('feed-large');
     await page.setViewport(mobile);
   }
+  await page.waitForSelector('.feed-list img[alt="Post attachment"]');
+  for (const width of [320,390,430]) {
+    await page.setViewport({...mobile,width});
+    assert(await page.evaluate(()=>[...document.querySelectorAll('.feed-list article,.feed-list img[alt="Post attachment"]')].every(el=>{
+      const rect=el.getBoundingClientRect();
+      return Math.abs(rect.left)<1 && Math.abs(rect.right-document.documentElement.clientWidth)<1;
+    })), 'Feed must fill the viewport at '+width);
+  }
+  await page.setViewport(mobile);
   await button('Filters');
   await button('Saved');
   await button('For you');

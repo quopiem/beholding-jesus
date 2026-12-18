@@ -1,8 +1,6 @@
-import React, { useState } from 'react';
-import { 
-  Heart, Sparkles, Clock, MapPin, CheckCircle2, 
-  Send, ShieldCheck, Quote, ArrowRight, UserPlus 
-} from 'lucide-react';
+import React from 'react';
+import { Heart, Clock, MapPin, CheckCircle2, Sparkles, ShieldCheck, Quote, ArrowRight, UserPlus } from 'lucide-react';
+import { ChurchMessage } from '../components/ChurchMessage';
 import { PublicPageId } from '../types';
 import { PublicPageHero } from '../components/PublicPageHero';
 import { PUBLIC_CHURCH_DATA } from '../data/publicChurchData';
@@ -19,18 +17,6 @@ export const PublicPrayerPage: React.FC<PublicPrayerPageProps> = ({
   onOpenLogin
 }) => {
   const { prayerMinistry } = PUBLIC_CHURCH_DATA;
-
-  const [prayerName, setPrayerName] = useState('');
-  const [prayerContact, setPrayerContact] = useState('');
-  const [prayerCategory, setPrayerCategory] = useState('Healing');
-  const [prayerText, setPrayerText] = useState('');
-  const [isSubmitted, setIsSubmitted] = useState(false);
-
-  const handleSubmit = (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!prayerText.trim()) return;
-    setIsSubmitted(true);
-  };
 
   return (
     <div className="space-y-16 sm:space-y-24 pb-16">
@@ -123,124 +109,9 @@ export const PublicPrayerPage: React.FC<PublicPrayerPageProps> = ({
         </div>
       </section>
 
-      {/* Interactive Prayer Request Form */}
-      <section className="bjc-site-container max-w-4xl">
-        <div className="p-8 sm:p-10 rounded-3xl bg-gradient-to-br from-stone-900 via-stone-850 to-slate-950 text-white border border-gold/40 shadow-2xl space-y-6">
-          <div className="space-y-1 text-center">
-            <span className="text-[11px] font-bold uppercase tracking-widest text-gold">
-              Confidential Intercession
-            </span>
-            <h3 className="font-serif font-black text-2xl sm:text-3xl text-white">
-              Send Your Prayer Request
-            </h3>
-            <p className="text-xs sm:text-sm text-stone-400 max-w-md mx-auto">
-              Our pastoral staff and intercessors hold your requests in strict confidence and faith.
-            </p>
-          </div>
-
-          {isSubmitted ? (
-            <div className="p-6 rounded-2xl bg-emerald-500/20 border border-emerald-500/40 text-center space-y-3">
-              <CheckCircle2 className="w-10 h-10 text-emerald-400 mx-auto" />
-              <h4 className="font-serif font-bold text-lg text-white">
-                Your Request Has Been Received
-              </h4>
-              <p className="text-xs text-emerald-200 max-w-md mx-auto leading-relaxed">
-                Thank you for reaching out, {prayerName || 'beloved'}. Our intercessory prayer team will bring your petition before the Lord in our prayer watch. May the peace of Christ guard your heart!
-              </p>
-              <button
-                onClick={() => {
-                  setIsSubmitted(false);
-                  setPrayerText('');
-                }}
-                className="mt-2 text-xs font-bold text-gold underline cursor-pointer"
-              >
-                Send Another Prayer Request
-              </button>
-            </div>
-          ) : (
-            <form onSubmit={handleSubmit} className="space-y-4">
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                <div className="space-y-1">
-                  <label className="text-[11px] font-bold text-stone-300 uppercase tracking-wider">
-                    Your Name (Optional)
-                  </label>
-                  <input
-                    type="text"
-                    value={prayerName}
-                    onChange={(e) => setPrayerName(e.target.value)}
-                    placeholder="e.g. Maria Santos"
-                    className="w-full px-4 py-2.5 rounded-xl bg-white/10 border border-white/20 text-white placeholder-stone-400 text-xs focus:outline-hidden focus:border-gold"
-                  />
-                </div>
-
-                <div className="space-y-1">
-                  <label className="text-[11px] font-bold text-stone-300 uppercase tracking-wider">
-                    Category
-                  </label>
-                  <select
-                    value={prayerCategory}
-                    onChange={(e) => setPrayerCategory(e.target.value)}
-                    className="w-full px-4 py-2.5 rounded-xl bg-stone-800 border border-white/20 text-white text-xs focus:outline-hidden focus:border-gold"
-                  >
-                    <option value="Healing">Physical Healing & Recovery</option>
-                    <option value="Family">Family & Marriage Breakthrough</option>
-                    <option value="Financial">Financial & Job Provision</option>
-                    <option value="Spiritual">Spiritual Growth & Guidance</option>
-                    <option value="Salvation">Salvation of Loved Ones</option>
-                    <option value="Thanksgiving">Answered Prayer & Praise</option>
-                  </select>
-                </div>
-              </div>
-
-              <div className="space-y-1">
-                <label className="text-[11px] font-bold text-stone-300 uppercase tracking-wider">
-                  Contact Number or Email (Optional, if you wish for follow-up)
-                </label>
-                <input
-                  type="text"
-                  value={prayerContact}
-                  onChange={(e) => setPrayerContact(e.target.value)}
-                  placeholder="e.g. 0917-xxx-xxxx or email@example.com"
-                  className="w-full px-4 py-2.5 rounded-xl bg-white/10 border border-white/20 text-white placeholder-stone-400 text-xs focus:outline-hidden focus:border-gold"
-                />
-              </div>
-
-              <div className="space-y-1">
-                <label className="text-[11px] font-bold text-stone-300 uppercase tracking-wider">
-                  How Can We Pray for You? <span className="text-gold">*</span>
-                </label>
-                <textarea
-                  rows={4}
-                  required
-                  value={prayerText}
-                  onChange={(e) => setPrayerText(e.target.value)}
-                  placeholder="Share your burden or praise report with our intercessors..."
-                  className="w-full p-4 rounded-xl bg-white/10 border border-white/20 text-white placeholder-stone-400 text-xs focus:outline-hidden focus:border-gold leading-relaxed"
-                />
-              </div>
-
-              <button
-                type="submit"
-                className="w-full py-3.5 rounded-xl bg-gold hover:bg-amber-400 text-slate-950 font-black text-xs sm:text-sm uppercase tracking-wider transition-all shadow-md flex items-center justify-center gap-2 cursor-pointer hover:scale-[1.01] active:scale-95"
-              >
-                <Send className="w-4 h-4" />
-                <span>Submit Prayer Request to Intercessors</span>
-              </button>
-            </form>
-          )}
-
-          <div className="pt-2 text-center text-[11px] text-stone-400">
-            For urgent hospital visitations or pastoral emergencies, you may also reach out via{' '}
-            <button 
-              onClick={() => onNavigate('contact')} 
-              className="text-gold font-bold underline cursor-pointer"
-            >
-              Contact & Sanctuary Location
-            </button>.
-          </div>
-        </div>
+      <section className="site-wrap">
+        <ChurchMessage prayer/>
       </section>
-
     </div>
   );
 };

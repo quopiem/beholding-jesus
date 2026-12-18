@@ -169,7 +169,20 @@ body:has(.community-more) .community-assistant {display:none}
   border:0;border-bottom:1px solid var(--line);border-radius:0;
   background:transparent;box-shadow:none;padding:7px 0 12px;color:var(--ink);
 }
-.feed-list > div > article > div {padding-inline:0}
+/* Posts and photos fill the feed. Keep the original card insets for copy and controls. */
+.community-feed > .community-page {max-width:none;padding-inline:0}
+.community-feed main > :is(.feed-heading,.feed-tabs,.feed-compose) {padding-inline:14px}
+.community-feed main > :is(input,.grid,.community-tool) {margin-inline:14px;width:calc(100% - 28px)}
+.community-feed .feed-list > div[id] {border-radius:0}
+.community-feed .feed-list > div:not([id]) {padding-inline:14px}
+@media (max-width:767px) {
+  .community-feed img[alt="Post attachment"] {max-height:none}
+}
+@media (min-width:1024px) {
+  .community-feed > .community-page > .grid {grid-template-columns:minmax(0,1fr) minmax(290px,30%);gap:20px}
+  .community-feed > .community-page > .grid > * {grid-column:auto}
+  .community-feed > .community-page > .grid > div {padding-right:16px}
+}
 .feed-list > div > article > div > p {color:var(--ink);line-height:1.6}
 .feed-list > div:not([id]) {margin:20px 0;border:0;box-shadow:none;background:var(--paper)}
 .community-info {text-align:center;border-top:1px solid var(--line);color:var(--muted)}

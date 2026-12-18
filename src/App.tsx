@@ -14,6 +14,7 @@ import { ProfileView } from './pages/ProfileView';
 import { BjcAiView } from './features/ai/BjcAiView';
 import { BjcAiFloatingButton } from './features/ai/BjcAiFloatingButton';
 import { AuthPage } from './features/auth/AuthPage';
+import { publicPage } from './public-site/routes';
 import { PublicSiteLayout } from './public-site';
 import { ChurchDataStore } from './services/churchDataStore';
 import { AuthService } from './services/authService';
@@ -26,7 +27,7 @@ const MAIN_SWIPE_SECTIONS = ['app-home', 'feed', 'fellowship', 'messages', 'bibl
 
 export function App() {
   const [currentUser, setCurrentUser] = useState<UserProfile | null>(() => ChurchDataStore.getCurrentUser());
-  const [currentTab, setCurrentTab] = useState<string>('feed');
+  const [currentTab, setCurrentTab] = useState<string>(() => publicPage() ? 'public-website' : 'feed');
   const [unauthView, setUnauthView] = useState<'public' | 'login' | 'register'>(() => {
     if (typeof window !== 'undefined') {
       if (window.location.hash === '#login') return 'login';
@@ -34,6 +35,23 @@ export function App() {
     }
     return 'public';
   });
+  useEffect(() => {
+    const followLink = () => {
+      if (publicPage() || !location.hash) {
+        setUnauthView('public');
+        if (publicPage() && currentUser) setCurrentTab('public-website');
+      } else if (!currentUser && ['#login', '#register'].includes(location.hash)) {
+        setUnauthView(location.hash === '#login' ? 'login' : 'register');
+      }
+    };
+    window.addEventListener('hashchange', followLink);
+    return () => window.removeEventListener('hashchange', followLink);
+  }, [currentUser]);
+
+  const enterCommunity = () => {
+    history.replaceState(null, '', location.pathname + location.search);
+    setCurrentTab('feed');
+  };
   const [bibleTarget, setBibleTarget] = useState<{ bookId: string; chapter: number } | null>(null);
   const [visitedTabs, setVisitedTabs] = useState<Set<string>>(() => new Set(['feed', 'fellowship', 'messages', currentTab]));
   const [isChatConversationOpen, setIsChatConversationOpen] = useState(false);
@@ -206,9 +224,16 @@ export function App() {
       return (
         <AuthPage 
           initialTab={unauthView}
-          onBackToPublic={() => setUnauthView('public')}
+          onBackToPublic={() => {
+            if (history.state?.fromSite) history.back();
+            else {
+              history.replaceState(null, '', location.pathname);
+              setUnauthView('public');
+            }
+          }}
           onAuthSuccess={(user) => {
             setCurrentUser(user);
+            history.replaceState(null, '', location.pathname);
             // Restore intended destination if arriving from a Push Notification or deep link
             let restoredTab = 'feed';
             try {
@@ -227,8 +252,8 @@ export function App() {
 
     return (
       <PublicSiteLayout
-        onOpenLogin={() => setUnauthView('login')}
-        onOpenRegister={() => setUnauthView('register')}
+        onOpenLogin={() => { history.pushState({fromSite:true}, '', '#login'); setUnauthView('login'); }}
+        onOpenRegister={() => { history.pushState({fromSite:true}, '', '#register'); setUnauthView('register'); }}
       />
     );
   }
@@ -238,9 +263,9 @@ export function App() {
     return (
       <PublicSiteLayout
         isLoggedIn={true}
-        onGoToApp={() => setCurrentTab('feed')}
-        onOpenLogin={() => {}}
-        onOpenRegister={() => {}}
+        onGoToApp={enterCommunity}
+        onOpenLogin={enterCommunity}
+        onOpenRegister={enterCommunity}
       />
     );
   }
