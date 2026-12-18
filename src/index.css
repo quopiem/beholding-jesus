@@ -7,13 +7,13 @@
   transition: opacity 140ms ease, visibility 140ms, transform 140ms ease;
 }
 
-.bjc-content-scrolling .bjc-bottom-control {
+.bjc-reading .bjc-bottom-control {
   opacity: 0;
   visibility: hidden;
 }
 
-.bjc-content-scrolling .bjc-bottom-control,
-.bjc-content-scrolling .bjc-bottom-control * {
+.bjc-reading .bjc-bottom-control,
+.bjc-reading .bjc-bottom-control * {
   pointer-events: none;
 }
 

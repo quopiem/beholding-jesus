@@ -59,7 +59,8 @@ export const BibleView: React.FC<BibleViewProps> = ({
   // -------------------------------------------------------------
   // READING THEME & DISPLAY SETTINGS (Matches "AA" menu)
   // -------------------------------------------------------------
-  const [readingTheme, setReadingTheme] = useState<'dark' | 'midnight' | 'sepia' | 'light'>('dark');
+  const [readingTheme, setReadingTheme] = useState<'dark' | 'midnight' | 'sepia' | 'light'>(() =>
+    localStorage.getItem('bjc_theme') === 'dark' ? 'dark' : 'light');
   const [fontSizePx, setFontSizePx] = useState<number>(18);
   const [fontFamily, setFontFamily] = useState<'serif' | 'sans'>('serif');
   const [redLetterEnabled, setRedLetterEnabled] = useState<boolean>(true);
@@ -713,14 +714,14 @@ Please answer pastorally and expositorily, grounded in Scripture.`;
     dark: 'bg-[#121212] text-[#EDEDED]',
     midnight: 'bg-[#0b1329] text-[#e2e8f0]',
     sepia: 'bg-[#fbf0d9] text-[#382613]',
-    light: 'bg-[#ffffff] text-[#0f172a]'
+    light: 'bg-[#fffefa] text-[#193247]'
   };
 
   const themeTopBar = {
     dark: 'bg-[#121212] border-b border-transparent text-white',
     midnight: 'bg-[#0b1329] border-b border-slate-800 text-white',
     sepia: 'bg-[#fbf0d9] border-b border-[#e6d3af] text-[#433422]',
-    light: 'bg-[#ffffff] border-b border-slate-200 text-slate-800'
+    light: 'bg-[#fffefa] border-b border-[#e6e3db] text-[#193247]'
   };
 
   const verseTextColors = {
@@ -796,7 +797,7 @@ Please answer pastorally and expositorily, grounded in Scripture.`;
       {/* ============================================================== */}
       {/* 1. FIXED BIBLE HEADER BAR (Crisp Solid Toolbar, No Blur)       */}
       {/* ============================================================== */}
-      <header id="bjc-bible-header" className={`shrink-0 z-30 w-full pt-[max(env(safe-area-inset-top),10px)] px-4 sm:px-6 pb-3 flex items-center justify-between ${themeTopBar[readingTheme]}`}>
+      <header id="bjc-bible-header" data-reading-theme={readingTheme} className={`shrink-0 z-30 w-full pt-[max(env(safe-area-inset-top),10px)] px-4 sm:px-6 pb-3 flex items-center justify-between ${themeTopBar[readingTheme]}`}>
         
         {/* Left: Two Separate Capsule Pills [ Joshua 10 ] [ NLT ] */}
         <div className="flex items-center gap-2">
@@ -811,7 +812,7 @@ Please answer pastorally and expositorily, grounded in Scripture.`;
               readingTheme === 'sepia'
                 ? 'bg-[#ebd9b9] text-[#433422] hover:bg-[#decab0] border border-[#d8c29e]'
                 : readingTheme === 'light'
-                ? 'bg-slate-100 text-slate-800 hover:bg-slate-200 border border-slate-200'
+                ? 'bg-[#f4ecde] text-[#724e20] hover:bg-[#ede0c6] border border-transparent'
                 : 'bg-[#242426] text-white hover:bg-[#2e2e32] border border-white/5'
             }`}
             title="Choose Scripture Book & Chapter"
@@ -825,7 +826,7 @@ Please answer pastorally and expositorily, grounded in Scripture.`;
               readingTheme === 'sepia'
                 ? 'bg-[#ebd9b9] text-[#433422] hover:bg-[#decab0] border border-[#d8c29e]'
                 : readingTheme === 'light'
-                ? 'bg-slate-100 text-slate-800 hover:bg-slate-200 border border-slate-200'
+                ? 'bg-[#f4ecde] text-[#724e20] hover:bg-[#ede0c6] border border-transparent'
                 : 'bg-[#242426] text-white hover:bg-[#2e2e32] border border-white/5'
             }`}
             title="Choose Bible Translation"
@@ -1278,7 +1279,8 @@ Please answer pastorally and expositorily, grounded in Scripture.`;
       {/* ============================================================== */}
       {isActive && typeof document !== 'undefined' && createPortal(
         <div
-          className="bjc-bottom-control fixed bottom-[94px] sm:bottom-[104px] md:bottom-8 left-0 right-0 z-40 pointer-events-none flex items-center justify-center gap-3.5 px-4 select-none"
+          data-reading-theme={readingTheme}
+          className="bjc-bottom-control scripture-controls fixed bottom-[94px] sm:bottom-[104px] md:bottom-8 left-0 right-0 z-40 pointer-events-none flex items-center justify-center gap-3.5 px-4 select-none"
         >
           {/* Prev Chapter */}
           <button

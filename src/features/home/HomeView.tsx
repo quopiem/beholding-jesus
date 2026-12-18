@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useCallback } from 'react';
 import { createPortal } from 'react-dom';
 import {
-  Sparkles, Bell, Heart, BookOpen, Users,
+  Sparkles, Heart, BookOpen, Users, SlidersHorizontal, PenLine,
   Plus, RefreshCw, X, ChevronRight, Bookmark,
   Clock, MapPin, Smartphone, Download, Search, Shield
 } from 'lucide-react';
@@ -37,6 +37,8 @@ export const HomeView: React.FC<HomeViewProps> = ({
   // Feed State
   const [posts, setPosts] = useState<FeedPost[]>(() => ChurchFeedStore.getFeedPosts(currentUser));
   const [activeFilter, setActiveFilter] = useState<'all' | 'announcements' | 'testimonies' | 'reflections' | 'saved' | 'my_posts'>('all');
+  const [searchOpen, setSearchOpen] = useState(false);
+  const [filtersOpen, setFiltersOpen] = useState(false);
   const [feedSearchQuery, setFeedSearchQuery] = useState('');
   const [displayCount, setDisplayCount] = useState<number>(10);
   const [isRefreshing, setIsRefreshing] = useState(false);
@@ -308,23 +310,63 @@ export const HomeView: React.FC<HomeViewProps> = ({
     return true; // 'all'
   });
 
+  const secondaryFilters = [
+    { id: 'testimonies', label: 'Testimonies', icon: Heart },
+    { id: 'reflections', label: 'Scriptures', icon: BookOpen },
+    { id: 'saved', label: 'Saved', icon: Bookmark },
+    { id: 'my_posts', label: 'My posts', icon: Users }
+  ] as const;
+
   const commentingPost = commentingPostId
     ? posts.find((p) => p.id === commentingPostId) || null
     : null;
   const visiblePosts = filteredPosts.slice(0, displayCount);
 
   return (
-    <div className="min-h-screen bg-[#FAFAFA] dark:bg-[#090B10] text-slate-900 dark:text-stone-100 transition-colors overflow-x-hidden">
-      
-      {/* Main Container: Full-viewport Feed (BJC GlobalHeader hidden on Feed) */}
-      <div className="bjc-app-container pt-[max(env(safe-area-inset-top),8px)] pb-0 sm:py-5">
-        
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-0 sm:gap-6 items-start">
-
-          {/* ============================================================== */}
-          {/* CENTER COMMUNITY FEED (lg:col-span-8)                           */}
-          {/* ============================================================== */}
-          <main className="lg:col-span-8 space-y-3 sm:space-y-4 min-w-0 pb-24 sm:pb-10">
+    <div className="community-feed">
+      <div className="community-page">
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-0 sm:gap-8 items-start">
+          <main className="lg:col-span-8 min-w-0">
+            <div className="feed-heading">
+              <h1 className="community-title">Church feed</h1>
+              {isAdmin && (
+                <button className="lg:hidden" onClick={() => setIsAdminModerationOpen(true)} aria-label="Moderation Queue">
+                  <Shield size={20} /> {pendingReportsCount || ''}
+                </button>
+              )}
+              <button onClick={() => setSearchOpen(!searchOpen)} aria-label="Search feed" aria-expanded={searchOpen}>
+                <Search size={21} />
+              </button>
+            </div>
+            {searchOpen && (
+              <input autoFocus type="search" placeholder="Search posts and people" aria-label="Search posts and people"
+                value={feedSearchQuery} onChange={event => {
+                  window.dispatchEvent(new CustomEvent('bjc_feed_search', { detail: { query: event.target.value } }));
+                }}
+                className="w-full border rounded-xl p-3 my-2 bg-transparent" />
+            )}
+            <div className="feed-tabs">
+              <button aria-pressed={activeFilter === 'all'} onClick={() => { setActiveFilter('all'); setFiltersOpen(false); }}>For you</button>
+              <button aria-pressed={activeFilter === 'announcements'} onClick={() => { setActiveFilter('announcements'); setFiltersOpen(false); }}>Announcements</button>
+              <button aria-expanded={filtersOpen} aria-pressed={activeFilter !== 'all' && activeFilter !== 'announcements'}
+                onClick={() => setFiltersOpen(!filtersOpen)}><SlidersHorizontal size={16} /> Filters</button>
+            </div>
+            {filtersOpen && (
+              <div className="grid grid-cols-2 gap-2 my-3">
+                {secondaryFilters.map(({id, label, icon: Icon}) => (
+                  <button key={id} className="community-tool" aria-pressed={activeFilter === id}
+                    onClick={() => setActiveFilter(id)}><Icon size={16} />{label}</button>
+                ))}
+                <button className="community-tool col-span-2" onClick={refreshFeed} disabled={isRefreshing}>
+                  <RefreshCw size={15} className={isRefreshing ? 'animate-spin' : ''} /> Refresh feed
+                </button>
+              </div>
+            )}
+            {!filtersOpen && secondaryFilters.some(f => f.id === activeFilter) && (
+              <button className="community-tool my-2" onClick={() => setActiveFilter('all')}>
+                {secondaryFilters.find(f => f.id === activeFilter)?.label} <X size={14}/>
+              </button>
+            )}
 
             {/* Search filter active notice */}
             {feedSearchQuery.trim() && (
@@ -349,7 +391,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
             )}
 
             {/* 1. PINNED ANNOUNCEMENT HERO SECTION */}
-            <PinnedAnnouncementHero
+            {!feedSearchQuery.trim() && (activeFilter === 'all' || activeFilter === 'announcements') && <PinnedAnnouncementHero
               pinnedPosts={pinnedAnnouncements}
               currentUser={currentUser}
               onNavigate={onNavigate}
@@ -361,72 +403,17 @@ export const HomeView: React.FC<HomeViewProps> = ({
               onOpenComments={(post) => setCommentingPostId(post.id)}
               onOpenWhoReacted={(post) => setWhoReactedPost(post)}
               onReact={handleReact}
-            />
+            />}
 
-            {/* 2. CREATE POST COMPOSER */}
-            <CreatePostComposer
-              currentUser={currentUser}
-              onPostCreated={() => {
-                setPosts(ChurchFeedStore.getFeedPosts(currentUser));
-              }}
-            />
-
-            {/* 3. FEED CONTROLS & FILTER PILLS */}
-            <div className="flex items-center justify-between gap-2 overflow-x-auto px-3 sm:px-0 py-1.5 sm:py-0 no-scrollbar">
-              <div className="flex items-center gap-1.5 sm:gap-2 flex-nowrap overflow-x-auto no-scrollbar py-0.5">
-                {[
-                  { id: 'all', label: 'For You', icon: Sparkles },
-                  { id: 'announcements', label: 'Announcements', icon: Bell },
-                  { id: 'testimonies', label: 'Testimonies', icon: Heart },
-                  { id: 'reflections', label: 'Scriptures', icon: BookOpen },
-                  { id: 'saved', label: 'Saved', icon: Bookmark },
-                  { id: 'my_posts', label: 'My Posts', icon: Users }
-                ].map(tab => {
-                  const Icon = tab.icon;
-                  const isActive = activeFilter === tab.id;
-
-                  return (
-                    <button
-                      key={tab.id}
-                      onClick={() => setActiveFilter(tab.id as any)}
-                      className={`px-3.5 py-1.5 sm:px-4 rounded-full text-xs font-semibold transition-all duration-150 flex items-center gap-1.5 shrink-0 cursor-pointer active:scale-95 ${
-                        isActive
-                          ? 'bg-slate-900 text-white dark:bg-white dark:text-slate-950 shadow-sm'
-                          : 'bg-white/95 dark:bg-[#13161E] border border-stone-200/80 dark:border-white/[0.08] text-slate-600 dark:text-slate-300 hover:bg-stone-100 dark:hover:bg-white/[0.08] hover:text-slate-950 dark:hover:text-white'
-                      }`}
-                    >
-                      <Icon className={`w-3.5 h-3.5 ${isActive ? 'text-[#DDA74F] dark:text-[#B8860B]' : 'text-slate-400 dark:text-slate-400'}`} />
-                      <span>{tab.label}</span>
-                    </button>
-                  );
-                })}
-              </div>
-
-              <div className="flex items-center gap-1.5 shrink-0">
-                {isAdmin && (
-                  <button
-                    onClick={() => setIsAdminModerationOpen(true)}
-                    className="lg:hidden px-3 py-1.5 rounded-full bg-white dark:bg-[#13161E] border border-amber-500/40 text-amber-700 dark:text-[#DDA74F] text-xs font-semibold flex items-center gap-1 cursor-pointer"
-                    title="Moderation Queue"
-                  >
-                    <Shield className="w-3.5 h-3.5" />
-                    {pendingReportsCount > 0 && <span>{pendingReportsCount}</span>}
-                  </button>
-                )}
-                <button
-                  onClick={refreshFeed}
-                  disabled={isRefreshing}
-                  className="p-2 rounded-full bg-white dark:bg-[#13161E] border border-stone-200/80 dark:border-white/[0.08] text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white transition cursor-pointer shrink-0 active:scale-95 shadow-2xs"
-                  title="Refresh Feed"
-                  aria-label="Refresh Feed"
-                >
-                  <RefreshCw className={`w-4 h-4 ${isRefreshing ? 'animate-spin text-[#DDA74F]' : ''}`} />
-                </button>
-              </div>
-            </div>
-
-            {/* 4. DYNAMIC FEED POST LIST */}
-            <div className="space-y-3 sm:space-y-4">
+            {activeFilter === 'all' && !feedSearchQuery.trim() && (
+              <button className="feed-compose" onClick={() => setIsCreatePostModalOpen(true)}>
+                {currentUser.avatar ? <img src={currentUser.avatar} alt="" /> :
+                  <span className="home-symbol">{currentUser.name.charAt(0)}</span>}
+                <span className="flex-1 text-left">Share with your church…</span>
+                <span className="home-symbol"><PenLine size={18} /></span>
+              </button>
+            )}
+            <div className="feed-list">
               {visiblePosts.length > 0 ? (
                 visiblePosts.map(post => (
                   <div
@@ -475,7 +462,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
                       <button
                         type="button"
                         onClick={() => setIsCreatePostModalOpen(true)}
-                        className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-[#2563EB] hover:bg-[#1D4ED8] text-white text-xs sm:text-sm font-semibold shadow-lg shadow-blue-600/25 transition active:scale-95 cursor-pointer"
+                        className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-[#193247] hover:bg-[#294860] text-white text-xs sm:text-sm font-semibold shadow-lg shadow-slate-900/10 transition active:scale-95 cursor-pointer"
                       >
                         <Plus className="w-4 h-4" />
                         <span>Create Post</span>
@@ -502,7 +489,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
                         <button
                           type="button"
                           onClick={() => setIsCreatePostModalOpen(true)}
-                          className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-[#2563EB] hover:bg-[#1D4ED8] text-white text-xs font-semibold transition cursor-pointer"
+                          className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-[#193247] hover:bg-[#294860] text-white text-xs font-semibold transition cursor-pointer"
                         >
                           <Plus className="w-3.5 h-3.5" />
                           <span>Create Post</span>
@@ -551,7 +538,9 @@ export const HomeView: React.FC<HomeViewProps> = ({
       {/* ============================================================== */}
       {/* 5. GRAND SACRED FOOTER (Preserved with Institutional Details)   */}
       {/* ============================================================== */}
-      <footer className="mt-16 bg-gradient-to-b from-[#111c2e] via-[#0c121e] to-[#070b12] text-white pt-12 pb-16 px-6 sm:px-10 border-t border-[#C5A46D]/30 shadow-2xl">
+      <details className="community-info">
+        <summary>Church information &amp; resources</summary>
+      <footer className="mt-4 bg-gradient-to-b from-[#111c2e] via-[#0c121e] to-[#070b12] text-white pt-12 pb-16 px-6 sm:px-10 border-t border-[#C5A46D]/30 shadow-2xl">
         <div className="bjc-app-container space-y-10">
           
           <div className="flex flex-col md:flex-row items-center md:items-start justify-between gap-6 pb-8 border-b border-white/10 text-center md:text-left">
@@ -716,6 +705,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
 
         </div>
       </footer>
+      </details>
 
       {/* ============================================================== */}
       {/* 6. MODALS & LIGHTBOXES                                          */}
@@ -822,7 +812,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
         onClick={() => setIsCreatePostModalOpen(true)}
         aria-label="Create new post"
         title="Create Post"
-        className="bjc-bottom-control fixed bottom-36 md:bottom-20 right-4 md:right-6 z-30 w-12 h-12 sm:w-13 sm:h-13 rounded-full bg-[#2563EB] hover:bg-[#1D4ED8] text-white shadow-xl shadow-blue-600/35 flex items-center justify-center transition-transform active:scale-95 cursor-pointer"
+        className="bjc-bottom-control community-new-post fixed bottom-36 md:bottom-20 right-4 md:right-6 z-30 w-12 h-12 sm:w-13 sm:h-13 rounded-full bg-[#193247] hover:bg-[#294860] text-white shadow-xl shadow-slate-900/15 flex items-center justify-center transition-transform active:scale-95 cursor-pointer"
       >
         <Plus className="w-6 h-6" />
       </button>
@@ -923,7 +913,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
               </button>
               <button
                 onClick={handleSaveEdit}
-                className="px-5 py-2 rounded-xl bg-[#2563EB] hover:bg-[#1D4ED8] text-white font-semibold text-xs transition cursor-pointer"
+                className="px-5 py-2 rounded-xl bg-[#193247] hover:bg-[#294860] text-white font-semibold text-xs transition cursor-pointer"
               >
                 Save Changes
               </button>

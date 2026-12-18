@@ -198,13 +198,7 @@ export const FeedPostCard: React.FC<FeedPostCardProps> = ({
       <div className="px-3.5 py-3 sm:px-4 sm:py-3.5 flex items-start justify-between gap-2.5">
         <div className="flex items-center gap-2.5 min-w-0">
           <div className="relative shrink-0">
-            <div className={`w-10 h-10 rounded-full p-[2px] overflow-hidden ${
-              isAnnouncement
-                ? 'bg-gradient-to-tr from-[#DDA74F] via-amber-300 to-[#F59E0B]'
-                : isPrayerRequest
-                ? 'bg-gradient-to-tr from-rose-500 via-pink-500 to-amber-400'
-                : 'bg-gradient-to-tr from-[#F59E0B]/80 via-[#EC4899]/70 to-[#6366F1]/80'
-            }`}>
+            <div className="w-10 h-10 rounded-full overflow-hidden">
               <div className="w-full h-full rounded-full p-[1.5px] bg-white dark:bg-[#13161E]">
                 <img
                   src={post.authorAvatar || '/icons/church-logo.png'}
@@ -464,7 +458,7 @@ export const FeedPostCard: React.FC<FeedPostCardProps> = ({
       {(post.content || (post.category && post.category !== 'Personal Update')) && (
         <div className="px-3.5 sm:px-4 pb-2.5 space-y-2">
           {post.content && (
-            <p className="text-sm sm:text-[15px] text-slate-800 dark:text-stone-100 whitespace-pre-line leading-relaxed font-sans break-words">
+            <p className="text-base text-slate-800 dark:text-stone-100 whitespace-pre-line leading-relaxed font-sans break-words">
               {renderFormattedText(post.content)}
             </p>
           )}

@@ -2523,7 +2523,7 @@ export const CommunityView: React.FC<CommunityViewProps> = ({
         {/* ============================================================ */}
         {/* LEFT COLUMN: FELLOWSHIP INBOX, ACTIVE/OFFLINE & FAITH NOTES  */}
         {/* ============================================================ */}
-        <div className={`${mobileActiveView === 'chat' ? 'hidden md:flex' : 'flex'} md:col-span-5 lg:col-span-5 xl:col-span-4 border-r border-stone-200/75 dark:border-white/[0.07] flex-col h-full min-h-0 overflow-hidden bg-white dark:bg-[#1A1617]`}>
+        <div className={`community-inbox ${mobileActiveView === 'chat' ? 'hidden md:flex' : 'flex'} md:col-span-5 lg:col-span-5 xl:col-span-4 border-r border-stone-200/75 dark:border-white/[0.07] flex-col h-full min-h-0 overflow-hidden bg-white dark:bg-[#1A1617]`}>
           
           {/* Top Bar */}
           <div className="shrink-0 px-4 pt-3.5 pb-2 flex items-center justify-between">
@@ -2544,7 +2544,7 @@ export const CommunityView: React.FC<CommunityViewProps> = ({
               </div>
               <div className="flex items-center gap-2">
                 <h1 className="text-[20px] sm:text-[22px] font-bold tracking-[-0.02em] text-slate-900 dark:text-[#F5F2F3]">
-                  Chats
+                  Fellowship
                 </h1>
                 {totalUnreadCount > 0 && (
                   <span className="px-2 py-0.5 rounded-full bg-[#2563EB]/15 dark:bg-white/10 text-[#2563EB] dark:text-[#F5F2F3] text-[11px] font-semibold">
@@ -2689,7 +2689,7 @@ export const CommunityView: React.FC<CommunityViewProps> = ({
           </div>
 
           {/* Filter Pills (All, Groups, Direct, Members) */}
-          <div className="shrink-0 px-3 py-2 flex items-center justify-between gap-1.5 overflow-x-auto text-xs no-scrollbar">
+          <div className="inbox-tabs shrink-0 flex items-center justify-between overflow-x-auto no-scrollbar">
             {[
               { id: 'all', label: 'All', count: totalUnreadCount },
               { id: 'groups', label: 'Groups', count: groupsUnreadCount },
@@ -2698,6 +2698,7 @@ export const CommunityView: React.FC<CommunityViewProps> = ({
             ].map(tab => (
               <button
                 key={tab.id}
+                aria-pressed={filterTab === tab.id}
                 onClick={() => setFilterTab(tab.id as any)}
                 className={`px-3 py-1.5 rounded-full font-semibold transition-all text-[12.5px] active:scale-95 flex items-center gap-1.5 shrink-0 cursor-pointer ${
                   filterTab === tab.id
@@ -2721,7 +2722,7 @@ export const CommunityView: React.FC<CommunityViewProps> = ({
           </div>
 
           {/* Conversations or Member Directory Scroll Area */}
-          <div className="flex-1 min-h-0 overflow-y-auto py-1 px-1.5 space-y-0.5">
+          <div className="flex-1 min-h-0 overflow-y-auto pt-1 pb-24 md:pb-1 px-1.5 space-y-0.5">
             {filterTab === 'members' ? (
               /* Active & Offline Church Members Directory View */
               <div className="space-y-3 p-1">

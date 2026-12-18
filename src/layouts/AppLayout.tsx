@@ -3,8 +3,8 @@ import { AdminApplicationDialog } from '../components/AdminApplicationDialog';
 import { HeaderDialog } from '../components/HeaderDialog';
 import { 
   Home, BookOpen, MessageSquare, Users, Music, Calendar, 
-  Heart, Shield, Bell, Moon, Sun, Search, Menu, X, 
-  Sparkles, CheckCircle2, ChevronRight, ChevronDown, MapPin, ExternalLink, Plus,
+  Heart, Shield, Bell, Moon, Sun, Search, X,
+  Newspaper, MessagesSquare, Ellipsis, Sparkles, CheckCircle2, ChevronRight, ChevronDown, MapPin, ExternalLink, Plus,
   UserPlus, LogIn, LogOut, KeyRound, UserCheck, User, HandHeart, Compass, BookMarked, RefreshCw
 } from 'lucide-react';
 import { GlobalHeader } from '../components/GlobalHeader';
@@ -52,7 +52,7 @@ export const AppLayout: React.FC<AppLayoutProps> = ({
     return currentUserProp || ChurchDataStore.getCurrentUser() || ChurchDataStore.getRequiredCurrentUser();
   });
   const [isDarkMode, setIsDarkMode] = useState<boolean>(() => {
-    return localStorage.getItem('bjc_theme') !== 'light';
+    return localStorage.getItem('bjc_theme') === 'dark';
   });
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
   const [isNotifOpen, setIsNotifOpen] = useState(false);
@@ -61,6 +61,11 @@ export const AppLayout: React.FC<AppLayoutProps> = ({
   const [authModalTab, setAuthModalTab] = useState<'login' | 'register' | 'recovery'>('login');
   const [searchQuery, setSearchQuery] = useState('');
   const [isSearchOpen, setIsSearchOpen] = useState(false);
+  const submitFeedSearch = () => {
+    window.dispatchEvent(new CustomEvent('bjc_feed_search', { detail: { query: searchQuery } }));
+    onTabChange('feed');
+    setIsSearchOpen(false);
+  };
 
   const [notifications, setNotifications] = useState<NotificationItem[]>(() => ChurchDataStore.getNotifications());
   const unreadNotifCount = notifications.filter(n => !n.isRead).length;
@@ -188,7 +193,6 @@ export const AppLayout: React.FC<AppLayoutProps> = ({
   );
   const isFullscreenAi = currentTab === 'bjc-ai';
   const isBibleSection = currentTab === 'bible' || currentTab === 'stories';
-  const isFeedSection = currentTab === 'feed';
 
   const [isMobileViewport, setIsMobileViewport] = useState<boolean>(() =>
     typeof window !== 'undefined' ? window.innerWidth < 768 : false
@@ -207,7 +211,6 @@ export const AppLayout: React.FC<AppLayoutProps> = ({
   const hideGlobalHeader =
     isFullscreenAi ||
     isBibleSection ||
-    isFeedSection ||
     (isInsideConversation && isMobileViewport);
 
   // Mobile Floating Navigation Visibility & Independent Viewport Lock
@@ -240,28 +243,31 @@ export const AppLayout: React.FC<AppLayoutProps> = ({
     const scrollEl = mainScrollRef.current;
     if (!scrollEl) return;
 
-    // The Bible reader, story portal and Fellowship list scroll independently.
-    // Capture those scrolls too, without resetting the timer for horizontal swipes.
-    let idleTimer: number | undefined;
-    let mainTop = 0;
-    const showControls = () => {
-      document.body.classList.remove('bjc-content-scrolling');
-      idleTimer = undefined;
-    };
+    // Track net movement from the last turning point, including small touch deltas.
+    // Clamp overscroll so iOS bounce at the bottom won't reveal controls.
+    const positions = new WeakMap<HTMLElement, number>();
+    const reveal = () => document.body.classList.remove('bjc-reading');
     const handleScroll = (event: Event) => {
       const target = event.target;
       if (!(target instanceof HTMLElement)) return;
-      if (target === scrollEl) {
-        if (target.scrollTop === mainTop) return;
-        mainTop = target.scrollTop;
-      } else {
-        if (!scrollEl.contains(target) && !target.hasAttribute('data-story-scroll')) return;
-        if (target.scrollHeight <= target.clientHeight) return;
+      if (target !== scrollEl && !target.hasAttribute('data-story-scroll') &&
+          (!scrollEl.contains(target) || (target.id !== 'bjc-bible-scroll' && target.closest('.fixed, [role="dialog"]')))) return;
+      const limit = target.scrollHeight - target.clientHeight;
+      if (limit <= 0) return;
+      const top = Math.max(0, Math.min(target.scrollTop, limit));
+      const anchor = positions.get(target) ?? 0;
+      const reading = document.body.classList.contains('bjc-reading');
+      if (top === 0 || (reading && anchor - top >= 5)) {
+        reveal();
+      } else if (!reading && top - anchor >= 6) {
+        document.body.classList.add('bjc-reading');
+      } else if (reading ? top < anchor : top > anchor) {
+        return;
       }
-
-      if (idleTimer === undefined) document.body.classList.add('bjc-content-scrolling');
-      window.clearTimeout(idleTimer);
-      idleTimer = window.setTimeout(showControls, 200);
+      positions.set(target, top);
+    };
+    const handleKeyboard = (event: KeyboardEvent) => {
+      if (event.key === 'Tab') reveal();
     };
 
     const handleScrollTopEvent = (e: Event) => {
@@ -269,13 +275,14 @@ export const AppLayout: React.FC<AppLayoutProps> = ({
       scrollEl.scrollTo({ top: 0, behavior });
     };
 
+    document.addEventListener('keydown', handleKeyboard);
     document.addEventListener('scroll', handleScroll, { capture: true, passive: true });
     window.addEventListener('bjc_scroll_top', handleScrollTopEvent);
     return () => {
       document.removeEventListener('scroll', handleScroll, true);
       window.removeEventListener('bjc_scroll_top', handleScrollTopEvent);
-      window.clearTimeout(idleTimer);
-      showControls();
+      document.removeEventListener('keydown', handleKeyboard);
+      reveal();
     };
   }, [currentTab]);
 
@@ -508,7 +515,7 @@ export const AppLayout: React.FC<AppLayoutProps> = ({
   const canAccessAdmin = AdminService.canAccessAdminDashboard(currentUser);
 
   return (
-    <div className="h-[100dvh] w-full overflow-hidden bg-[#F6F3EE] dark:bg-[#0B0D12] flex flex-col md:flex-row text-stone-800 dark:text-stone-100 transition-colors duration-200">
+    <div className="community-shell h-[100dvh] w-full overflow-hidden bg-[#F6F3EE] dark:bg-[#0B0D12] flex flex-col md:flex-row text-stone-800 dark:text-stone-100 transition-colors duration-200">
       
       {/* ============================================================== */}
       {/* DESKTOP SIDEBAR NAVIGATION */}
@@ -556,7 +563,7 @@ export const AppLayout: React.FC<AppLayoutProps> = ({
                     }}
                     className={`w-full flex items-center justify-between px-3.5 py-2.5 rounded-xl text-xs sm:text-[13.5px] font-medium transition-all duration-150 group relative cursor-pointer active:scale-[0.98] ${
                       isActive 
-                        ? 'bg-[#2563EB] text-white shadow-md shadow-blue-600/25 font-semibold' 
+                        ? 'bg-[#193247] text-white shadow-sm font-semibold'
                         : 'text-slate-600 dark:text-slate-300 hover:bg-stone-200/60 dark:hover:bg-white/[0.06] hover:text-slate-900 dark:hover:text-white'
                     }`}
                   >
@@ -745,7 +752,7 @@ export const AppLayout: React.FC<AppLayoutProps> = ({
       {/* ============================================================== */}
       <div className="flex-1 flex flex-col min-w-0 h-full overflow-hidden relative">
         
-        {/* Shared Fixed Global Header Bar (hidden in BJC AI, Bible views, Feed, and active mobile Fellowship conversation) */}
+        {/* Shared Fixed Global Header Bar (hidden in BJC AI, Bible views, and active mobile Fellowship conversation) */}
         {!hideGlobalHeader && (
           <GlobalHeader
             currentTab={currentTab}
@@ -818,7 +825,7 @@ export const AppLayout: React.FC<AppLayoutProps> = ({
                     }}
                     className={`w-full flex items-center justify-between px-3 py-2.5 rounded-xl text-sm font-medium transition cursor-pointer ${
                       active
-                        ? 'bg-[#2563EB] text-white font-semibold shadow-xs'
+                        ? 'bg-[#193247] text-white font-semibold shadow-xs'
                         : 'text-slate-700 dark:text-slate-200 hover:bg-stone-100 dark:hover:bg-white/[0.06]'
                     }`}
                   >
@@ -915,14 +922,17 @@ export const AppLayout: React.FC<AppLayoutProps> = ({
           <div className="fixed inset-0 z-50 bg-slate-950/60 backdrop-blur-sm flex items-start justify-center pt-16 px-4">
             <div className="w-full max-w-lg bg-white dark:bg-slate-900 rounded-2xl shadow-elevated border border-slate-200 dark:border-slate-800 overflow-hidden">
               <div className="p-4 border-b border-slate-100 dark:border-slate-800 flex items-center gap-3">
-                <Search className="w-5 h-5 text-slate-400" />
+                <button onClick={submitFeedSearch} aria-label="Run search"><Search className="w-5 h-5 text-slate-500" /></button>
                 <input
                   type="text"
-                  placeholder="Search Bible verses, songs, vocal keys, events..."
+                  placeholder="Search posts and people"
+                  onKeyDown={event => {
+                    if (event.key === 'Enter') submitFeedSearch();
+                  }}
                   value={searchQuery}
                   onChange={(e) => setSearchQuery(e.target.value)}
                   autoFocus
-                  className="flex-1 bg-transparent border-none outline-none text-sm text-slate-900 dark:text-white placeholder:text-slate-400"
+                  className="flex-1 min-w-0 bg-transparent border-none outline-none text-base text-slate-900 dark:text-white placeholder:text-slate-400"
                 />
                 <button 
                   onClick={() => setIsSearchOpen(false)}
@@ -1020,32 +1030,28 @@ export const AppLayout: React.FC<AppLayoutProps> = ({
         </main>
 
         {/* ============================================================== */}
-        {/* MOBILE FLOATING PILL ISLAND NAVIGATION BAR (5 Clean Items)     */}
+        {/* Mobile navigation */}
         {/* ============================================================== */}
         <nav 
           aria-label="Mobile Navigation"
           inert={isBottomNavHidden}
-          className={`bjc-bottom-control fixed bottom-3 sm:bottom-5 left-1/2 -translate-x-1/2 w-[calc(100%-12px)] max-w-[500px] z-35 md:hidden select-none ${
-            !isBottomNavHidden 
-              ? 'translate-y-0 opacity-100 pointer-events-auto' 
-              : 'translate-y-36 opacity-0 pointer-events-none'
-          }`}
+          className={`bjc-bottom-control community-nav md:hidden ${isBottomNavHidden ? 'hidden' : ''}`}
         >
-          <div className="relative flex items-center justify-between px-2 py-1.5 sm:py-2 rounded-[28px] bg-[#12131A]/95 dark:bg-[#0A0C14]/96 border border-white/20 dark:border-[#C5A46D]/40 shadow-[0_16px_50px_rgba(0,0,0,0.65)] ring-1 ring-white/10 backdrop-blur-2xl gap-1 overflow-x-auto scrollbar-none no-scrollbar">
+          <div>
             {([
               { id: 'app-home', label: 'Home', icon: Home },
-              { id: 'feed', label: 'Feed', icon: Sparkles },
+              { id: 'feed', label: 'Feed', icon: Newspaper },
               { 
                 id: 'fellowship', 
                 label: 'Fellowship', 
-                icon: Users,
+                icon: MessagesSquare,
                 badge: (unreadGroupsCount + unreadDirectCount) > 0 ? ((unreadGroupsCount + unreadDirectCount) > 99 ? '99+' : String(unreadGroupsCount + unreadDirectCount)) : undefined
               },
               { id: 'bible', label: 'Bible', icon: BookOpen },
               { 
                 id: 'more', 
                 label: 'More', 
-                icon: Menu,
+                icon: Ellipsis,
                 badge: unreadNotifCount > 0 ? '•' : undefined
               }
             ] as Array<{ id: string; label: string; icon: any; badge?: string }>).map(item => {
@@ -1067,27 +1073,19 @@ export const AppLayout: React.FC<AppLayoutProps> = ({
                       mainScrollRef.current?.scrollTo({ top: 0, behavior: 'smooth' });
                     }
                   }}
-                  className={`relative flex flex-col items-center justify-center min-w-[54px] flex-1 py-1.5 px-1 rounded-[20px] transition-all duration-300 cursor-pointer active:scale-95 shrink-0 group ${
-                    isActive 
-                      ? 'bg-white/20 dark:bg-gradient-to-b dark:from-[#C5A46D]/30 dark:to-[#9E7C44]/20 text-white dark:text-[#E8D4A8] border border-white/25 dark:border-[#C5A46D]/50 shadow-[0_3px_14px_rgba(197,164,109,0.25)]'
-                      : 'text-stone-400 hover:text-white dark:text-stone-400 dark:hover:text-stone-200 hover:bg-white/5 border border-transparent'
-                  }`}
+                  aria-current={isActive ? 'page' : undefined}
                   aria-label={item.label}
                   title={item.label}
                 >
                   <div className="relative flex items-center justify-center">
-                    <Icon className={`w-5 h-5 transition-all duration-300 ${isActive ? 'stroke-[2.4] scale-110 drop-shadow-[0_2px_8px_rgba(197,164,109,0.35)]' : 'stroke-[1.8] group-hover:scale-105'}`} />
+                    <Icon size={21} strokeWidth={1.75} />
                     {item.badge && (
                       <span className="absolute -top-1 -right-2 min-w-[17px] h-[17px] px-1 rounded-full bg-gradient-to-r from-amber-500 to-amber-600 text-slate-950 font-black text-[9.5px] flex items-center justify-center shadow-md shadow-amber-500/40 ring-1.5 ring-[#12131A] animate-pulse">
                         {item.badge}
                       </span>
                     )}
                   </div>
-                  <span className={`text-[10px] sm:text-[11px] mt-1 tracking-tight transition-colors whitespace-nowrap leading-tight ${
-                    isActive ? 'font-bold text-white dark:text-[#E8D4A8]' : 'font-medium text-stone-400 dark:text-stone-400 group-hover:text-stone-200'
-                  }`}>
-                    {item.label}
-                  </span>
+                  <span>{item.label}</span>
                 </button>
               );
             })}
@@ -1108,7 +1106,7 @@ export const AppLayout: React.FC<AppLayoutProps> = ({
             />
 
             {/* Bottom Sheet Modal */}
-            <div className="relative w-full max-h-[85vh] bg-[#FAF8F5] dark:bg-slate-900 rounded-t-[28px] border-t border-stone-200/80 dark:border-slate-800 shadow-2xl p-5 overflow-y-auto z-10 animate-slide-in-up">
+            <div className="community-more relative w-full max-h-[88dvh] bg-[#FAF8F5] dark:bg-slate-900 rounded-t-[28px] border-t border-stone-200/80 dark:border-slate-800 shadow-2xl p-5 overflow-y-auto z-10 animate-slide-in-up">
               {/* Top Grab Handle */}
               <div className="w-12 h-1.5 bg-stone-300 dark:bg-slate-700 rounded-full mx-auto mb-4" />
 
@@ -1160,6 +1158,15 @@ export const AppLayout: React.FC<AppLayoutProps> = ({
                 </button>
               )}
 
+              <div className="mb-5 flex gap-2">
+                <button className="community-tool flex-1" onClick={() => { setIsMoreDrawerOpen(false); setIsSearchOpen(true); }}>
+                  <Search size={17} /> Search feed
+                </button>
+                <button className="community-tool flex-1" onClick={() => setIsDarkMode(!isDarkMode)}>
+                  {isDarkMode ? <Sun size={17} /> : <Moon size={17} />}
+                  {isDarkMode ? 'Light mode' : 'Dark mode'}
+                </button>
+              </div>
               {/* Grid of Secondary Modules */}
               <div className="space-y-4">
                 <div>

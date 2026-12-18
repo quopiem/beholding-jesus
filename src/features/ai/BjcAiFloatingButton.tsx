@@ -282,7 +282,7 @@ export const BjcAiFloatingButton: React.FC<BjcAiFloatingButtonProps> = ({
           } : {
             touchAction: 'none'
           }}
-          className={`bjc-bottom-control ${!customPos ? `fixed ${defaultPosClass}` : ''} ${isFellowshipTab ? 'md:hidden' : ''} z-[999] group flex items-center gap-2 pl-3 pr-3.5 py-2 rounded-full bg-gradient-to-r from-[#111c2e] to-[#1e293b] text-white shadow-[0_8px_25px_rgba(0,0,0,0.35)] border border-[#C5A46D]/60 hover:scale-105 cursor-grab active:cursor-grabbing select-none touch-none`}
+          className={`bjc-bottom-control community-assistant ${!customPos ? `fixed ${defaultPosClass}` : ''} ${isFellowshipTab ? 'md:hidden' : ''} z-[999] group flex items-center gap-2 pl-3 pr-3.5 py-2 rounded-full bg-gradient-to-r from-[#111c2e] to-[#1e293b] text-white shadow-[0_8px_25px_rgba(0,0,0,0.35)] border border-[#C5A46D]/60 hover:scale-105 cursor-grab active:cursor-grabbing select-none touch-none`}
           title="Drag to move anywhere • Tap to chat with BJC AI"
           aria-label="BJC AI Assistant (Drag to move anywhere, tap to chat)"
         >

@@ -30,6 +30,14 @@ try {
     const headers = {'access-control-allow-origin':'*','access-control-allow-methods':'GET, HEAD, PATCH, POST, DELETE, OPTIONS','access-control-allow-headers':'*','access-control-expose-headers':'content-range','content-type':'application/json'};
     if (req.method()==='OPTIONS') return req.respond({status:200,headers});
     let data = [], status = 200;
+    if (url.pathname.endsWith('/church_community_posts')) {
+      data = Array.from({length: 5},(_,i)=>({
+        id:'test-post-'+i,user_id:'test-id',author_name:'Test Member',
+        content:i % 2 ? 'We enjoyed spending Sunday together.' : 'Thank you for praying with us this week. We are grateful for our church family.',
+        image_url:i % 2 ? '/images/bjc-family-fellowship.jpg' : null,
+        created_at:new Date(Date.now()-60000*(i+1)).toISOString()
+      }));
+    }
     if (url.pathname.endsWith('/church_events')) {
       data = [
         {id:'past', title:'Past gathering', date:'2000-01-01', start_time:'09:00', location:'Sanctuary'},
@@ -133,27 +141,96 @@ try {
       if (el.scrollHeight - el.clientHeight < 200) el.style.paddingBottom = '450px';
       el.scrollTop = 0;
     });
-    for (const step of [3,-3]) {
-      const hidden = await page.$eval(scroller,async (el,step,selectors)=>{
-        for (let i=0;i<10;i++) {
-          el.scrollTop += step;
-          await new Promise(resolve=>setTimeout(resolve,40));
-        }
-        return selectors.every(selector=>{
-          const button = document.querySelector(selector);
-          return getComputedStyle(button.closest('.bjc-bottom-control')).opacity === '0'
-            && getComputedStyle(button).pointerEvents === 'none';
-        });
-      },step,buttons);
-      assert(hidden,tab+' controls should hide when scrolling '+(step>0?'down':'up'));
-      await waitForButtons();
+    await new Promise(resolve=>setTimeout(resolve,380));
+    await checkWidth('member-'+tab);
+    if (tab==='Feed') {
+      await hasText('Thank you for praying');
+      assert(await page.evaluate(()=>{
+        const plus = document.querySelector('button[aria-label="Create new post"]').getBoundingClientRect();
+        const ai = document.querySelector('.community-assistant').getBoundingClientRect();
+        return plus.bottom < ai.top && plus.top > 0;
+      }),'Floating post and assistant buttons must be separate');
     }
-    await page.$eval(scroller,el=>el.style.removeProperty('padding-bottom'));
-    console.log(tab,'controls hide during scrolling and return at rest');
+    const hidden = await page.$eval(scroller,async (el,selectors)=>{
+      for (let i=0;i<10;i++) {
+        el.scrollTop += 3;
+        await new Promise(resolve=>setTimeout(resolve,35));
+      }
+      await new Promise(resolve=>setTimeout(resolve,550));
+      return selectors.every(selector=>{
+        const button = document.querySelector(selector);
+        return getComputedStyle(button.closest('.bjc-bottom-control')).opacity === '0'
+          && getComputedStyle(button).pointerEvents === 'none';
+      });
+    },buttons);
+    assert(hidden,tab+' controls should stay hidden when paused after scrolling down');
+    await page.$eval(scroller,el=>{el.scrollTop -= 6;});
+    await waitForButtons();
+    assert(await page.$eval(scroller,el=>el.scrollTop>0));
+    await page.$eval(scroller,el=>{el.scrollTop=0;el.style.removeProperty('padding-bottom')});
+    console.log(tab,'controls stay hidden until a small upward scroll');
   };
+  if (process.env.ADMIN_SCREENSHOTS) {
+    await page.setViewport({...mobile,width:390,height:844});
+    await click(nav+' button[aria-label="Home"]');
+    await hasText('Sunday Gathering');
+    await new Promise(resolve=>setTimeout(resolve,420));
+    await checkWidth('home-large');
+    await page.setViewport({width:1366,height:860});
+    await page.waitForSelector('.community-shell aside',{visible:true});
+    await page.click('.community-shell > aside nav button');
+    await page.waitForSelector('.home-today',{visible:true});
+    await new Promise(resolve=>setTimeout(resolve,400));
+    await checkWidth('home-wide');
+    await page.setViewport(mobile);
+  }
   await checkScrollControls('Home','#bjc-main-scroll');
+  await hasText('Sunday Gathering');
+  await button('How are you today?');
+  await button('Need Prayer');
+  await page.waitForSelector('textarea[aria-label="Share a check-in"]',{visible:true});
+  await checkWidth('member-checkin');
+  await click('[aria-label="Close check-in"]');
+  await click('[aria-label="Verse options"]');
+  await click('[aria-label="Next verse"]');
+  await click('[aria-label="Verse options"]');
+  const ref = await page.$eval('.home-verse > button',el=>el.innerText.split(':')[0].replace('Psalm ', 'Psalms '));
+  await click('.home-verse > button');
+  await page.waitForFunction(expected=>document.querySelector('#bjc-bible-header button')?.innerText===expected,{},ref);
   await checkScrollControls('Feed','#bjc-main-scroll','button[aria-label="Create new post"]');
+  if (process.env.ADMIN_SCREENSHOTS) {
+    await page.setViewport({...mobile,width:390,height:844});
+    await new Promise(resolve=>setTimeout(resolve,450));
+    await checkWidth('feed-large');
+    await page.setViewport(mobile);
+  }
+  await button('Filters');
+  await button('Saved');
+  await button('For you');
+  await click('[aria-label="Search feed"]');
+  await page.type('[aria-label="Search posts and people"]','nobody');
+  await hasText('No posts matching');
+  await button('Clear');
+  await click('[aria-label="Search feed"]');
+  await click(nav+' button[aria-label="Fellowship"]');
+  await page.waitForSelector('.community-inbox',{visible:true});
+  await new Promise(resolve=>setTimeout(resolve,450));
+  await checkWidth('member-inbox');
   await checkScrollControls('Bible','#bjc-bible-scroll','button[title="Next Chapter"]');
+  await click(nav+' button[aria-label="Home"]');
+  await click(nav+' button[aria-label="More"]');
+  await hasText('Dark mode');
+  await checkWidth('member-more');
+  await button('Dark mode');
+  await page.waitForSelector('html.dark');
+  await click('.community-more [aria-label="Close"]');
+  await checkWidth('member-dark');
+  await click(nav+' button[aria-label="More"]');
+  await button('Light mode');
+  await button('Profile & Account Settings');
+  await page.waitForSelector('.profile-cover',{visible:true});
+  await new Promise(resolve=>setTimeout(resolve,400));
+  await checkWidth('member-profile');
   await click(nav+' button[aria-label="Home"]');
   await click('[aria-label="Toggle Navigation"]');
   await checkPanel();

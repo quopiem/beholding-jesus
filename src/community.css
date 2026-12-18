@@ -1,0 +1,220 @@
+/* Shared member palette, isolated from the public website and admin portal. */
+.community-shell {
+  --paper:#fffefa;
+  --ink:#193247;
+  --muted:#596c79;
+  --line:#e6e3db;
+  --gold:#875b20;
+  --sand:#f6eddd;
+  --sage:#dfede7;
+  --leaf:#305d53;
+  --display:'Playfair Display', Georgia, serif;
+  font-family:'Plus Jakarta Sans',system-ui,sans-serif;
+  background:var(--paper);
+  color:var(--ink);
+}
+.dark .community-shell {
+  --paper:#101922;
+  --ink:#f6f4ee;
+  --muted:#b2c1cc;
+  --line:#2a3946;
+  --gold:#edc789;
+  --sand:#362e23;
+  --sage:#1b3935;
+  --leaf:#b2dfd2;
+}
+.community-shell :focus-visible {outline:2px solid var(--gold);outline-offset:2px}
+.community-shell button:not(:disabled),.community-shell summary {cursor:pointer}
+.community-shell button:disabled {cursor:default}
+.community-shell > aside,.community-shell #bjc-global-header,.community-more,.community-inbox {
+  background:var(--paper);
+  border-color:var(--line);
+  box-shadow:none;
+}
+.community-brand,.community-shell > aside h1 {
+  font:600 20px/1.25 var(--display);
+  letter-spacing:-.025em;
+  text-transform:none;
+  color:var(--ink);
+}
+.community-shell > aside h1 {font-size:17px}
+.community-shell #bjc-global-header {z-index:41}
+.community-nav {
+  position:fixed;
+  inset:auto 0 0;
+  z-index:35;
+  background:var(--paper);
+  color:var(--muted);
+  border-top:1px solid var(--line);
+  padding:0 4px env(safe-area-inset-bottom);
+}
+.community-nav > div {display:flex;max-width:540px;margin:auto}
+.community-nav button {
+  position:relative;flex:1;min-width:0;height:68px;
+  display:flex;flex-direction:column;align-items:center;justify-content:center;
+  gap:6px;font-size:clamp(10px,2.85vw,12px);font-weight:500;
+}
+.community-nav [aria-current] {color:var(--gold);font-weight:700}
+.community-nav [aria-current]::before {
+  content:''; position:absolute;top:0;width:32px;height:3px;border-radius:3px;background:#b78037;
+}
+.community-more {padding-bottom:max(22px,env(safe-area-inset-bottom))}
+.community-more .grid button {border-radius:13px;box-shadow:none}
+.community-more .grid svg,.community-more .uppercase {color:var(--gold)}
+.community-more .grid {grid-template-columns:repeat(auto-fit,minmax(82px,1fr))}
+.community-tool,.verse-tools button {
+  display:inline-flex;align-items:center;justify-content:center;gap:7px;
+  padding:9px 12px;min-height:42px;border-radius:12px;font-weight:600;font-size:13px;
+  color:var(--ink);border:1px solid var(--line);
+}
+.community-tool:is(:hover,[aria-pressed=true]),.verse-tools button:hover {
+  background:var(--sand);color:var(--gold);border-color:var(--gold)
+}
+.community-tool:disabled {opacity:.6}
+.community-page {
+  width:100%;max-width:1160px;margin:auto;
+  padding:clamp(20px,3vw,38px) clamp(16px,5.3vw,38px) 32px;
+  color:var(--ink);overflow-wrap:anywhere;
+}
+.community-title,.community-inbox h1,.community-profile :is(h1,h2) {
+  font:600 clamp(27px,7.65vw,36px)/1.22 var(--display);
+  letter-spacing:-.035em;color:var(--ink);
+}
+.community-kicker {font-size:11px;line-height:1.45;letter-spacing:.125em;text-transform:uppercase;font-weight:700;color:var(--gold)}
+.home-today .community-title {margin:5px 0 18px}
+.home-verse {
+  background:linear-gradient(90deg,#10283ff9,#142738d9 59%,#14273830 98%),
+    url('/icons/hero-cross-perfect.jpg') 5% 44% / 150% auto no-repeat,#193247;
+  border-radius:18px;color:white;padding:12px 20px;
+}
+.home-verse .community-kicker {color:#f7deb3}
+.home-verse button {min-height:38px}
+.home-verse button[aria-expanded] {width:40px;display:grid;place-items:center;margin-right:-10px}
+.home-verse blockquote {
+  font:400 clamp(20px,5.3vw,27px)/1.35 Georgia,serif;max-width:82%;margin:6px 0;
+  text-wrap:pretty;text-shadow:0 1px 4px #13233188;
+}
+.verse-tools {display:flex;flex-wrap:wrap;justify-content:space-between;padding:9px 0;border-bottom:1px solid var(--line)}
+.verse-tools button {border:0;font-size:12px;padding:6px}
+.community-row {display:flex;gap:12px;align-items:center;width:100%;text-align:left}
+.community-row strong,.community-row small {display:block}
+.community-row strong {font-size:15px;font-weight:650;line-height:1.45}
+.community-row small {font-size:13px;line-height:1.5;color:var(--muted);margin-top:2px}
+.community-row > svg {flex:none}
+.home-checkin,.home-event {border-bottom:1px solid var(--line)}
+.home-checkin > button {padding:18px 0}
+.home-symbol,.feed-compose img {
+  display:grid;place-items:center;flex:none;
+  width:40px;height:40px;border-radius:50%;background:var(--sand);
+  color:var(--gold);object-fit:cover;font-size:14px;font-weight:600;
+}
+.home-symbol.sage {background:var(--sage);color:var(--leaf)}
+.home-heading {display:flex;gap:10px;align-items:center;justify-content:space-between;margin:15px 0 10px}
+.home-heading h2,.community-profile h2 {font:600 22px/1.3 var(--display);letter-spacing:-.025em;color:var(--ink)}
+.home-heading button {display:flex;align-items:center;gap:6px;color:var(--gold);font-size:13px;font-weight:600;min-height:38px;flex:none}
+.home-event {padding-bottom:20px;min-height:80px}
+.home-event img {width:25%;max-width:130px;aspect-ratio:1.18;object-fit:cover;border-radius:12px}
+.home-event .community-kicker {letter-spacing:.07em;font-size:10.5px}
+.home-event strong {margin-top:4px;font-size:16px}
+.home-extra {display:grid;gap:20px;margin-top:28px;padding-top:22px;border-top:1px solid var(--line)}
+.home-extra section:not(.home-links),.home-links button,.community-profile > .rounded-3xl {
+  background:var(--paper);border-color:var(--line);border-radius:16px;box-shadow:none;
+}
+.home-links button {padding:14px}
+.home-extra section:not(.home-links) {padding:16px}
+.home-extra section h2 {font:600 18px var(--display)}
+.home-links button > div:first-child {background:var(--sage);color:var(--leaf)}
+.home-extra button:hover {border-color:var(--gold)}
+@media(min-width:1060px) {
+  .home-grid {display:grid;grid-template-columns:1.18fr 1fr;gap:clamp(28px,3.5vw,52px)}
+  .home-updates {padding-top:5px}
+  .home-checkin {border:0}
+  .home-verse {padding:18px 24px}
+}
+@media(max-width:1059px) {
+  .community-page {max-width:740px}
+}
+
+/* Release the containing block after each tab slide so the post button
+   stays fixed to the viewport even when a long feed scrolls. */
+#bjc-main-scroll > :is(.animate-slide-in-left,.animate-slide-in-right,.animate-fade-in) {
+  animation-fill-mode:backwards;
+  will-change:auto;
+}
+.scripture-controls[data-reading-theme=light] button:nth-child(2) svg {fill:#62471c;color:#62471c}
+.community-shell .feed-list > div:not([id]) > div:first-child {color:var(--gold);border-color:var(--line);background:var(--sand)}
+.community-shell .community-new-post {bottom:92px}
+body:has(.community-more) .community-assistant {display:none}
+
+/* Feed and Fellowship */
+.feed-heading,.feed-tabs,.feed-heading button,.feed-tabs button,.feed-compose,.inbox-tabs button {
+  display:flex;align-items:center;gap:8px;
+}
+.feed-heading {margin-bottom:7px}
+.feed-heading .community-title {margin-right:auto}
+.feed-heading button {justify-content:center;min-height:42px;min-width:40px}
+.feed-tabs,.inbox-tabs {border-bottom:1px solid var(--line);gap:clamp(10px,4vw,24px)}
+.feed-tabs button,.inbox-tabs button {
+  color:var(--muted);min-height:46px;font-size:clamp(12px,3.48vw,14px);font-weight:500;
+  border-bottom:2px solid transparent;border-radius:0;background:transparent;padding:0;
+}
+.feed-tabs button[aria-pressed=true],.inbox-tabs button[aria-pressed=true] {border-color:var(--gold);color:var(--ink);font-weight:700}
+.feed-tabs button:last-child {margin-left:auto}
+.feed-compose {
+  width:100%;min-height:76px;color:var(--muted);
+  font-size:14px;gap:12px;border-bottom:1px solid var(--line);
+}
+.feed-compose .home-symbol:last-child,.community-new-post {background:var(--ink);color:var(--paper)}
+.feed-list > div > article {
+  border:0;border-bottom:1px solid var(--line);border-radius:0;
+  background:transparent;box-shadow:none;padding:7px 0 12px;color:var(--ink);
+}
+.feed-list > div > article > div {padding-inline:0}
+.feed-list > div > article > div > p {color:var(--ink);line-height:1.6}
+.feed-list > div:not([id]) {margin:20px 0;border:0;box-shadow:none;background:var(--paper)}
+.community-info {text-align:center;border-top:1px solid var(--line);color:var(--muted)}
+.community-info summary {font-size:14px;padding:18px}
+.community-info footer {text-align:left}
+.community-inbox {font-family:'Plus Jakarta Sans',system-ui,sans-serif}
+.community-inbox h1 {font-size:clamp(21px,6.3vw,26px)}
+.inbox-tabs {padding-inline:15px;gap:10px}
+.inbox-tabs button {font-size:12px;gap:4px}
+.community-inbox .inbox-tabs [aria-pressed=true] > span:last-child:not(:first-child) {background:var(--gold);color:var(--paper)}
+.community-profile .profile-cover {
+  height:clamp(110px,22vw,205px);border-radius:18px 18px 0 0;
+  background:linear-gradient(90deg,#14273860,#14273818),url('/images/bjc-sanctuary-worship-bg.jpg') center 40% / cover;
+}
+.community-profile .profile-cover + div {margin-top:0;border-radius:0 0 18px 18px;border-top:0}
+.scripture-controls[data-reading-theme=light] button {background:#193247;color:white;box-shadow:0 3px 12px #122b4026}
+.scripture-controls[data-reading-theme=light] button:nth-child(2) {background:#f4e6cb;color:#62471c}
+@media(max-width:767px) {
+  #bjc-global-header .community-logo {position:absolute;left:50%;transform:translateX(-50%)}
+  #bjc-global-header button[title=Notifications] {width:40px;height:40px;background:none;border:0;color:var(--ink)}
+  #bjc-global-header button[title=Notifications] svg {width:21px;height:21px}
+  #bjc-global-header button[title=Notifications] span {background:#9c6925;top:1px;right:0}
+  #bjc-global-header button[aria-label="Toggle Navigation"] {color:var(--ink)}
+  .community-shell .feed-tabs {gap:clamp(10px,3vw,18px)}
+  .community-shell .community-new-post {bottom:calc(138px + env(safe-area-inset-bottom))}
+  .community-assistant {
+    margin-bottom:env(safe-area-inset-bottom);width:44px;height:44px;
+    padding:0;justify-content:center;box-shadow:0 2px 9px #19324726;
+  }
+  .community-assistant > :is(span,svg) {display:none}
+  .community-assistant > div {width:30px;height:30px}
+  .community-nav button > div > span {background:#ba8439;box-shadow:none;animation:none;color:#fff}
+  #bjc-main-scroll {scroll-padding-block:14px 100px}
+  .scripture-controls {bottom:calc(88px + env(safe-area-inset-bottom))}
+  .community-profile .profile-cover + div > div > div:first-child {margin-top:-69px}
+}
+@media(max-width:420px) {
+  #bjc-bible-header {padding-inline:8px}
+  #bjc-bible-header > div {gap:3px}
+  #bjc-bible-header > div:first-child {min-width:0}
+  #bjc-bible-header > div:first-child button {padding-inline:8px;font-size:13px;min-height:38px}
+  #bjc-bible-header > div:first-child button:first-child {min-width:0}
+  #bjc-bible-header > div:first-child button span {overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+  .community-more .grid {gap:6px}
+  .inbox-tabs button {gap:2px;font-size:11.5px}
+  .community-inbox h1 {font-size:22px}
+  .community-more .grid button {padding:12px 6px}
+}

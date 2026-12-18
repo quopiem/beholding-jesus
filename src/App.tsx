@@ -247,13 +247,18 @@ export function App() {
 
   const isMainSwipeTab = MAIN_SWIPE_SECTIONS.includes(currentTab);
 
+  const openBibleChapter = (bookId: string, chapter: number) => {
+    setBibleTarget({ bookId, chapter });
+    setCurrentTab('bible');
+  };
+
   const renderContent = () => {
     return (
       <>
         {/* Preserved Main Swipe Sections (State remains intact across tab switches) */}
         {visitedTabs.has('app-home') && (
           <div style={{ display: currentTab === 'app-home' ? 'block' : 'none' }}>
-            <WelcomeHomeView currentUser={currentUser} onNavigate={setCurrentTab} />
+            <WelcomeHomeView currentUser={currentUser} onNavigate={setCurrentTab} onOpenChapter={openBibleChapter} />
           </div>
         )}
 
@@ -278,10 +283,7 @@ export function App() {
           <div className="h-full" style={{ display: currentTab === 'stories' ? 'block' : 'none' }}>
             <BibleStoriesView 
               onNavigate={setCurrentTab} 
-              onOpenInFullBible={(bookId, chapter) => {
-                setBibleTarget({ bookId, chapter });
-                setCurrentTab('bible');
-              }}
+              onOpenInFullBible={openBibleChapter}
             />
           </div>
         )}

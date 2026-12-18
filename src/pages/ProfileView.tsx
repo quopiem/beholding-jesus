@@ -175,7 +175,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({ currentUser: initialUs
   };
 
   return (
-    <div className="max-w-4xl mx-auto px-4 sm:px-6 lg:px-8 py-6 space-y-8">
+    <div className="community-profile max-w-4xl mx-auto px-4 sm:px-6 lg:px-8 py-6 space-y-5">
       
       {/* Success Notification Banner */}
       {saveSuccess && (
@@ -190,6 +190,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({ currentUser: initialUs
         </div>
       )}
 
+      {!isEditing && <div className="profile-cover" aria-hidden="true" />}
       {/* Profile Card / Edit Form */}
       <div className="rounded-3xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 p-6 sm:p-8 shadow-card">
         {!isEditing ? (
