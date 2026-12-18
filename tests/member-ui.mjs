@@ -22,6 +22,12 @@ try {
   let failWrite = false;
   let failRead = false;
   let application = null;
+  const chat = Array.from({length:28},(_,i)=>({
+    id:'chat-'+i,room_id:'fellowship',sender_id:owner.id,sender_name:'Church Team',
+    created_at:new Date(Date.now()-(29-i)*60000).toISOString(),
+    content:'Fellowship message '+i+' for the group',reactions:[]
+  }));
+  const attempts = [];
   await page.setRequestInterception(true);
   page.on('request', async req=>{
     const url = new URL(req.url());
@@ -30,6 +36,22 @@ try {
     const headers = {'access-control-allow-origin':'*','access-control-allow-methods':'GET, HEAD, PATCH, POST, DELETE, OPTIONS','access-control-allow-headers':'*','access-control-expose-headers':'content-range','content-type':'application/json'};
     if (req.method()==='OPTIONS') return req.respond({status:200,headers});
     let data = [], status = 200;
+    if (url.pathname.endsWith('/church_chat_rooms')) {
+      data = [{id:'dm_test-id_usr-owner-001',title:'Direct Message',type:'direct',created_at:chat[0].created_at}];
+    }
+    if (url.pathname.endsWith('/church_chat_messages')) {
+      const room = url.searchParams.get('room_id')?.slice(3);
+      if (req.method()==='POST') {
+        const row = JSON.parse(req.postData());
+        if (row.room_id === 'fellowship') {
+          attempts.push(row.id);
+          if (failWrite) status = 403;
+          else chat.push({...row,created_at:new Date().toISOString()});
+        }
+      } else if (!url.searchParams.has('or') && (!room || room==='fellowship') && !url.searchParams.has('like')) {
+        data = [...chat].reverse().slice(0,Number(url.searchParams.get('limit')||50));
+      }
+    }
     if (url.pathname.endsWith('/church_community_posts')) {
       data = Array.from({length: 5},(_,i)=>({
         id:'test-post-'+i,user_id:'test-id',author_name:'Test Member',
@@ -216,6 +238,108 @@ try {
   await page.waitForSelector('.community-inbox',{visible:true});
   await new Promise(resolve=>setTimeout(resolve,450));
   await checkWidth('member-inbox');
+  const fellowship = '[data-room="fellowship"]';
+  const timeline = '#bjc-fellowship-chat-messages';
+  const composer = 'textarea[aria-label="Write a message"]';
+  await click(fellowship+' .room-options');
+  await button('Pin conversation');
+  await click(fellowship+' .room-options');
+  await button('Mute in-app alerts');
+  await click(fellowship+' .room-options');
+  await button('Archive conversation');
+  await button('Archived');
+  await click(fellowship+' .room-options');
+  await button('Restore to inbox');
+  await click('.inbox-tabs button:first-child');
+  await click(fellowship);
+  await page.waitForSelector(timeline+' .chat-unread',{visible:true});
+  await page.waitForSelector('.chat-jump',{visible:true});
+  await checkWidth('chat-top');
+  await click('[aria-label="Conversation settings"]');
+  await page.waitForSelector('[role="dialog"][aria-label="Conversation options"]',{visible:true});
+  await checkWidth('chat-settings');
+  await button('Unmute in-app alerts');
+  await page.click('#msg-chat-1 .chat-in',{button:'right'});
+  await page.waitForSelector('dialog[aria-label="Message actions"]',{visible:true});
+  await button('Reply');
+  await click('[title="Cancel reply"]');
+  const before = await page.$eval(timeline, el=>el.scrollTop);
+  chat.push({...chat[0],id:'new-chat',content:'Update while reading',created_at:new Date().toISOString()});
+  await page.evaluate(()=>window.dispatchEvent(new Event('online')));
+  await hasText('1 new message');
+  assert(Math.abs(before - await page.$eval(timeline,el=>el.scrollTop))<3);
+  await click('.chat-jump');
+  await page.waitForSelector('.chat-jump',{hidden:true});
+  await page.type(composer,'See you on Sunday');
+  await click('[aria-label="Back to conversations"]');
+  await click('[data-room^="dm_"]');
+  assert.equal(await page.$eval(composer,el=>el.value),'');
+  await click('[aria-label="Back to conversations"]');
+  await click(fellowship);
+  assert.equal(await page.$eval(composer,el=>el.value),'See you on Sunday');
+  failWrite=true;
+  await click('button[title="Send Message"]');
+  await hasText('Not sent');
+  await checkWidth('chat-retry');
+  failWrite=false;
+  await click('.message-time button');
+  await page.waitForSelector('.message-time.outgoing span');
+  await page.waitForFunction(()=>document.querySelector('.message-time.outgoing span')?.textContent==='Sent');
+  assert.equal(attempts.length,2);
+  assert.equal(attempts[0], attempts[1]);
+  assert.equal(chat.filter(msg=>msg.id===attempts[0]).length,1);
+  await page.evaluate(()=>{
+    // Generate a test tone entirely in the browser. Never request microphone access.
+    Object.defineProperty(navigator.mediaDevices,'getUserMedia',{configurable:true,value:async()=>{
+      const ctx = new AudioContext();
+      const oscillator = ctx.createOscillator();
+      const output = ctx.createMediaStreamDestination();
+      oscillator.connect(output);
+      oscillator.start();
+      await ctx.resume();
+      return output.stream;
+    }});
+  });
+  await click('button[title="Send Voice Note"]');
+  await page.waitForSelector('dialog[aria-label="Voice note"]',{visible:true});
+  await button('Start recording');
+  await hasText('Stop ·');
+  await new Promise(resolve=>setTimeout(resolve,600));
+  await button('Stop ·');
+  await page.waitForSelector('dialog audio',{visible:true});
+  await button('Send voice note');
+  await page.waitForSelector('.voice-player',{visible:true});
+  await page.waitForFunction(()=>document.querySelector('.voice-player')?.src.startsWith('data:audio/'));
+  const attach = 'button[title^="Attach photo"]';
+  await click(attach);
+  await button('Share church event');
+  await button('Sunday Gathering');
+  assert((await page.$eval(composer,el=>el.value)).includes('Sunday Gathering'));
+  await click('button[title="Send Message"]');
+  await click(attach);
+  await button('Share Bible verse');
+  await click('dialog .share-row');
+  assert((await page.$eval(composer,el=>el.value)).includes('John 3:'));
+  await click('button[title="Send Message"]');
+  await click(attach);
+  await button('Create group poll');
+  await page.type('input[aria-label="Question"]','What day?');
+  await page.type('input[aria-label="Option 1"]','Tuesday');
+  await page.type('input[aria-label="Option 2"]','Friday');
+  await button('Add poll to message');
+  await click('button[title="Send Message"]');
+  await page.waitForSelector('.chat-votes button:not(:disabled)');
+  await click('.chat-votes button');
+  await page.waitForSelector('.chat-votes button[aria-pressed=true]');
+  await checkWidth('chat-poll');
+  await page.setViewport({...mobile,width:1366,height:850});
+  await page.waitForSelector('.community-inbox',{visible:true});
+  await new Promise(resolve=>setTimeout(resolve,450));
+  await checkWidth('chat-desktop');
+  await page.setViewport(mobile);
+  await page.waitForSelector('button[title="Back to conversations"]',{visible:true});
+  await click('[aria-label="Back to conversations"]');
+  console.log('Chat reading position, drafts and failed send retry passed');
   await checkScrollControls('Bible','#bjc-bible-scroll','button[title="Next Chapter"]');
   await click(nav+' button[aria-label="Home"]');
   await click(nav+' button[aria-label="More"]');
@@ -231,6 +355,15 @@ try {
   await page.waitForSelector('.profile-cover',{visible:true});
   await new Promise(resolve=>setTimeout(resolve,400));
   await checkWidth('member-profile');
+  await button('Dark mode');
+  await page.waitForSelector('html.dark');
+  assert.equal(await page.evaluate(()=>localStorage.getItem('bjc_theme')),'dark');
+  await page.reload({waitUntil:'domcontentloaded'});
+  await page.waitForSelector('html.dark');
+  await click(nav+' button[aria-label="More"]');
+  await button('Light mode');
+  await click('.community-more [aria-label="Close"]');
+  await page.waitForSelector('html:not(.dark)');
   await click(nav+' button[aria-label="Home"]');
   await click('[aria-label="Toggle Navigation"]');
   await checkPanel();

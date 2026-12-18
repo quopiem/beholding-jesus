@@ -1,9 +1,10 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { AdminApplicationDialog } from '../components/AdminApplicationDialog';
+import { ThemeChoice, ThemeContext } from '../components/ThemeChoice';
 import { HeaderDialog } from '../components/HeaderDialog';
 import { 
   Home, BookOpen, MessageSquare, Users, Music, Calendar, 
-  Heart, Shield, Bell, Moon, Sun, Search, X,
+  Heart, Shield, Bell, Search, X,
   Newspaper, MessagesSquare, Ellipsis, Sparkles, CheckCircle2, ChevronRight, ChevronDown, MapPin, ExternalLink, Plus,
   UserPlus, LogIn, LogOut, KeyRound, UserCheck, User, HandHeart, Compass, BookMarked, RefreshCw
 } from 'lucide-react';
@@ -515,6 +516,7 @@ export const AppLayout: React.FC<AppLayoutProps> = ({
   const canAccessAdmin = AdminService.canAccessAdminDashboard(currentUser);
 
   return (
+    <ThemeContext.Provider value={{dark:isDarkMode, select:setIsDarkMode}}>
     <div className="community-shell h-[100dvh] w-full overflow-hidden bg-[#F6F3EE] dark:bg-[#0B0D12] flex flex-col md:flex-row text-stone-800 dark:text-stone-100 transition-colors duration-200">
       
       {/* ============================================================== */}
@@ -1162,11 +1164,8 @@ export const AppLayout: React.FC<AppLayoutProps> = ({
                 <button className="community-tool flex-1" onClick={() => { setIsMoreDrawerOpen(false); setIsSearchOpen(true); }}>
                   <Search size={17} /> Search feed
                 </button>
-                <button className="community-tool flex-1" onClick={() => setIsDarkMode(!isDarkMode)}>
-                  {isDarkMode ? <Sun size={17} /> : <Moon size={17} />}
-                  {isDarkMode ? 'Light mode' : 'Dark mode'}
-                </button>
               </div>
+              <ThemeChoice />
               {/* Grid of Secondary Modules */}
               <div className="space-y-4">
                 <div>
@@ -1338,5 +1337,6 @@ export const AppLayout: React.FC<AppLayoutProps> = ({
 
       </div>
     </div>
+    </ThemeContext.Provider>
   );
 };

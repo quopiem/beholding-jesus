@@ -2203,10 +2203,7 @@ export class ChurchFeedStore {
     const messageContent = `[SHARED_POST:${encodedSummary}]${note ? ` ${note}` : ''}`;
 
     const newMsgId = `msg-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
-    const timeString = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
-
-    // Save to DB + local chat store
-    await ChurchDataStore.sendChatMessageToCloud({
+    const saved = await ChurchDataStore.sendChatMessageToCloud({
       id: newMsgId,
       roomId: targetRoomId,
       senderId: sender.id,
@@ -2217,7 +2214,9 @@ export class ChurchFeedStore {
       reactions: []
     });
 
-    // Broadcast to live Fellowship chat channel
+    if (!saved) throw new Error('Could not confirm the shared post. Check your chat before retrying.');
+
+    // Only announce the ID, so private post previews stay out of the shared channel.
     if (supabase) {
       try {
         const chatHub = supabase.channel('bjc-community-chat-hub', {
@@ -2227,23 +2226,8 @@ export class ChurchFeedStore {
           if (status === 'SUBSCRIBED') {
             chatHub.send({
               type: 'broadcast',
-              event: 'new_chat_message',
-              payload: {
-                roomId: targetRoomId,
-                targetUserId: recipientUser?.id,
-                message: {
-                  id: newMsgId,
-                  senderId: sender.id,
-                  senderName: sender.name,
-                  senderAvatar: sender.avatar || '/icons/church-logo.png',
-                  senderRole: sender.roleTitle || 'Church Member',
-                  isMe: false,
-                  content: messageContent,
-                  timestamp: timeString,
-                  isDelivered: true,
-                  reactions: []
-                }
-              }
+              event: 'chat_activity',
+              payload: {roomId: targetRoomId, id: newMsgId}
             });
             setTimeout(() => {
               try { supabase?.removeChannel(chatHub); } catch {}
@@ -2263,8 +2247,15 @@ export class ChurchFeedStore {
         targetRoomId
       );
     } else {
-      const users = ChurchDataStore.getUsers().filter(u => u.id !== sender.id).slice(0, 30).map(u => u.id);
-      PushNotificationService.notifyGroupMessage(
+      const room = (await ChurchDataStore.fetchChatRoomsFromCloud()).find(r => r.id === targetRoomId);
+      let members: string[] = [];
+      try {
+        const metadata = JSON.parse(room?.symbol || '{}');
+        if (Array.isArray(metadata.members)) members = metadata.members;
+      } catch { /* Only church-wide posts can use the entire directory. */ }
+      const users = (targetRoomId === 'fellowship' ? ChurchDataStore.getUsers().map(u=>u.id) : members)
+        .filter(id => id !== sender.id).slice(0,30);
+      if (users.length) PushNotificationService.notifyGroupMessage(
         users,
         sender.name,
         params.roomTitle || 'Sanctuary Fellowship',

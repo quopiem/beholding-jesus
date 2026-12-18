@@ -1,3 +1,4 @@
+import { ThemeChoice } from '../components/ThemeChoice';
 import React, { useState, useEffect, useRef } from 'react';
 import { 
   UserCircle, Mail, Phone, Calendar, Heart, Bookmark, 
@@ -190,6 +191,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({ currentUser: initialUs
         </div>
       )}
 
+      {!isEditing && <ThemeChoice />}
       {!isEditing && <div className="profile-cover" aria-hidden="true" />}
       {/* Profile Card / Edit Form */}
       <div className="rounded-3xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 p-6 sm:p-8 shadow-card">

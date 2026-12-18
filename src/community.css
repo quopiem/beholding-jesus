@@ -218,3 +218,103 @@ body:has(.community-more) .community-assistant {display:none}
   .community-inbox h1 {font-size:22px}
   .community-more .grid button {padding:12px 6px}
 }
+
+/* Fellowship and appearance */
+.theme-choice {
+  padding:14px; margin:0 0 20px; border:1px solid var(--line);
+  color:var(--ink);background:var(--paper);border-radius:15px;font-size:14px;font-weight:600;
+}
+.theme-choice > div {display:flex;background:var(--sand);border-radius:11px;padding:3px;margin-top:10px}
+.theme-choice button {
+  flex:1;display:flex;gap:6px;min-height:42px;justify-content:center;align-items:center;
+  border-radius:9px;color:var(--muted);font-size:13px;
+}
+.theme-choice button[aria-pressed=true] {background:var(--paper);color:var(--gold);box-shadow:0 1px 4px #0001}
+.community-inbox .inbox-tabs {gap:13px;flex-wrap:wrap;row-gap:0;padding:0 14px}
+.community-inbox .inbox-tabs button {font-size:12px;min-height:40px}
+.community-inbox .inbox-tabs button span:not(:first-child) {display:none}
+.community-inbox [data-room] {border-radius:12px;gap:12px;min-height:74px}
+.community-inbox [data-room] [class*="rounded-full"][class*="bg-gradient"] {background:#2c665d;color:white}
+.community-inbox [data-room] img {height:46px;width:46px}
+.room-options {height:32px;width:32px;display:grid;place-items:center;flex:none;color:var(--muted)}
+.room-settings button {display:flex;align-items:center;gap:10px;padding:10px 8px;min-height:42px;width:100%;font-size:14px;font-weight:600}
+.room-settings button:hover,.room-options:hover {background:#ad8b551c;border-radius:10px}
+#bjc-fellowship-chat-header,#bjc-fellowship-chat-input,#bjc-fellowship-chat-messages {
+  background:var(--paper);border-color:var(--line);color:var(--ink);
+}
+#bjc-fellowship-chat-messages {padding-block:8px 16px}
+.chat-history {max-width:880px;margin:auto;display:flow-root;font-family:'Plus Jakarta Sans',system-ui,sans-serif}
+.chat-line {min-width:0;overflow-wrap:anywhere}
+.chat-line > .flex-col {min-width:0}
+.chat-out,.chat-in {box-shadow:none;line-height:1.5;overflow-wrap:anywhere}
+.chat-out {background:#193e5c;color:white}
+.dark .chat-out {background:#2a5777}
+.chat-in {background:#edf0f2;color:#173144}
+.dark .chat-in {background:#253442;color:#f7f6f0}
+.chat-line audio {width:min(48vw,225px);height:40px}
+.message-time,.chat-date,.chat-unread {
+  display:flex;align-items:center;gap:6px;font-size:11px;line-height:1.4;
+  color:var(--muted);margin:5px 0 8px 38px
+}
+.message-time.outgoing {justify-content:flex-end;margin-left:0}
+.message-time button {padding:7px 12px;color:#9c342e;background:#fff0e9;border-radius:9px;font-size:13px;font-weight:600}
+.chat-unread,.chat-date {justify-content:center;margin:14px 0;font-weight:600}
+.chat-unread {color:var(--gold)}
+.chat-unread:before,.chat-unread:after {content:'';height:1px;background:var(--line);flex:1}
+.chat-jump {
+  position:absolute;bottom:calc(100% + 10px);right:14px;z-index:22;
+  border:1px solid var(--line);color:var(--ink);background:var(--paper);box-shadow:0 3px 14px #19324722;
+  display:flex;align-items:center;gap:6px;font-size:12px;font-weight:600;border-radius:24px;padding:10px 14px;
+}
+#bjc-fellowship-chat-input form > div {background:#eef1f3;border-radius:22px}
+.dark #bjc-fellowship-chat-input form > div {background:#233340}
+#bjc-fellowship-chat-input form > button[type=submit] {background:#193e5c;color:white}
+#bjc-fellowship-chat-input textarea {font-size:16px;outline:0}
+#bjc-fellowship-chat-input form > div:focus-within {box-shadow:0 0 0 1px var(--gold)}
+@media(max-width:767px) {
+  .chat-line > .opacity-0 {display:none}
+  .chat-line > .flex-col {max-width:82%}
+  .chat-line {touch-action:pan-y}
+  #bjc-fellowship-chat-header {padding-inline:9px}
+  #bjc-fellowship-chat-header button {padding-inline:5px}
+  #bjc-fellowship-chat-input {padding-inline:9px}
+  #bjc-fellowship-chat-input form > div {gap:0}
+}
+@media(max-width:365px) {
+  .community-inbox .inbox-tabs {gap:8px}
+  .community-inbox .inbox-tabs button {font-size:11px}
+  .theme-choice button {font-size:12px}
+}
+
+.chat-share input,.chat-share select,.share-row {
+  background:var(--paper);border:1px solid var(--line);border-radius:12px;
+  color:var(--ink);padding:10px 12px;
+}
+.chat-share input,.share-row {width:100%;text-align:left}
+.share-row strong {color:var(--gold)}
+.share-row:hover {background:var(--sand)}
+.chat-votes {display:flex;gap:5px;flex-wrap:wrap;margin:6px 0 2px 36px}
+.chat-votes[data-me=true] {justify-content:end;margin-left:0}
+.chat-votes button {border-radius:14px;padding:8px;font-size:13px;border:1px solid var(--line)}
+.chat-votes button[aria-pressed=true] {background:var(--sage);color:var(--leaf)}
+.chat-pin {
+  display:flex;align-items:center;gap:8px;flex:none;padding:10px 16px;
+  background:var(--sand);color:var(--gold);font-size:13px;font-weight:600
+}
+.chat-pin svg {flex:none}
+.community-inbox [data-room] button {position:relative;z-index:1}
+#bjc-fellowship-chat-input button {touch-action:manipulation}
+@media (max-width:767px) {
+  body:has(.room-settings) .community-assistant {display:none}
+}
+
+.faith-notes-toggle {
+  display:flex; align-items:center; gap:9px; margin:0 16px 4px; padding:11px 0;
+  color:var(--muted);font-size:12px;font-weight:600;text-align:left;
+  border-bottom:1px solid var(--line)
+}
+.community-inbox .inbox-tabs {justify-content:space-between}
+.community-inbox [data-room] {touch-action:pan-y}
+.community-inbox [data-room]:focus-visible {outline-offset:-2px}
+.community-inbox [aria-label="Search conversations and members"] {font-size:16px}
+#bjc-fellowship-chat-messages .chat-line>div.flex-col {overflow-wrap:anywhere}

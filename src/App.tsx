@@ -292,7 +292,8 @@ export function App() {
           <div className="h-full" style={{ display: (currentTab === 'fellowship' || currentTab === 'messages' || currentTab === 'community') ? 'block' : 'none' }}>
             <CommunityView 
               currentUser={currentUser} 
-              initialFilter={currentTab === 'fellowship' ? 'groups' : currentTab === 'messages' ? 'direct' : 'all'}
+              isActive={['fellowship', 'community', 'messages'].includes(currentTab)}
+              initialFilter={currentTab === 'messages' ? 'direct' : 'all'}
               onDirectChatStateChange={setIsChatConversationOpen}
               onConversationActiveChange={setIsChatConversationOpen}
               onNavigate={setCurrentTab}

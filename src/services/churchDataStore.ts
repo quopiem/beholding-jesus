@@ -2178,50 +2178,9 @@ export class ChurchDataStore {
       return false;
     }
 
-    // 1. Always save to local persistent message store so it NEVER disappears
-    try {
-      const all = this.load<Record<string, any>>(KEY_CHAT_MESSAGES, {});
-      if (!all[params.roomId]) all[params.roomId] = [];
-      if (!all[params.roomId].some((m: any) => m.id === params.id)) {
-        all[params.roomId].push({
-          id: params.id,
-          roomId: params.roomId,
-          sender_id: params.senderId,
-          senderId: params.senderId,
-          sender_name: params.senderName,
-          senderName: params.senderName,
-          sender_avatar: params.senderAvatar || '/icons/church-logo.png',
-          senderAvatar: params.senderAvatar || '/icons/church-logo.png',
-          sender_role: params.senderRole || 'Church Member',
-          senderRole: params.senderRole || 'Church Member',
-          content: params.content,
-          created_at: new Date().toISOString(),
-          timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
-          reactions: params.reactions || [],
-          is_delivered: true
-        });
-        this.save(KEY_CHAT_MESSAGES, all);
-      }
-    } catch (_) {}
-
-    // 2. Update local cached rooms for instant lobby ordering
-    try {
-      const rooms = this.getChatRooms();
-      const nowIso = new Date().toISOString();
-      const updatedRooms = rooms.map(r => {
-        if (r.id === params.roomId) {
-          return {
-            ...r,
-            lastMessage: params.content,
-            lastMessageTime: nowIso
-          };
-        }
-        return r;
-      });
-      this.save(KEY_CHAT_ROOMS, updatedRooms);
-    } catch (_) {}
-
-    if (!supabase) return true;
+    // The sender's outbox owns pending items. Never cache a failed insert as delivered.
+    if (!supabase) return false;
+    let committed = false;
     try {
       // Avoid writing massive base64 URIs into individual message rows; profile avatar resolves by senderId
       const safeCloudAvatar = (params.senderAvatar && params.senderAvatar.startsWith('data:'))
@@ -2242,9 +2201,14 @@ export class ChurchDataStore {
       });
 
       if (insError) {
-        console.error('sendChatMessageToCloud insert error:', insError);
-        return false;
+        if (insError.code !== '23505') return false;
+        // The first request may have committed before a connection dropped.
+        const { data } = await supabase.from('church_chat_messages')
+          .select('content').eq('id', params.id).eq('room_id', params.roomId)
+          .eq('sender_id', params.senderId).maybeSingle();
+        if (data?.content !== params.content) return false;
       }
+      committed = true;
 
       // 4. Update room activity WITHOUT OVERWRITING the custom title or symbol!
       const { data: updated } = await supabase
@@ -2273,7 +2237,7 @@ export class ChurchDataStore {
       return true;
     } catch (e) {
       console.error('sendChatMessageToCloud error:', e);
-      return false;
+      return committed;
     }
   }
 

@@ -1,12 +1,18 @@
 import React, { useState, useRef, useEffect, useMemo } from 'react';
 import { 
-  Users, Search, Video, MoreHorizontal, Paperclip, 
+  Users, Search, MoreHorizontal, Paperclip,
   Smile, Send, CheckCheck, Pin, SquarePen, Heart, 
-  Sparkles, CheckCircle2, X, Plus, PhoneCall, ChevronLeft, ChevronDown,
+  Sparkles, CheckCircle2, X, Plus, ChevronLeft, ChevronDown,
   Trash2, Image as ImageIcon, Camera, MessageSquare, User, Mail, Phone, ExternalLink, Shield, Maximize2,
   CornerUpLeft, Reply, Film, Download, ZoomIn, ZoomOut, Bell, BellRing, Play, Pause, Circle,
   ThumbsUp, Mic, Forward, UserPlus, LogOut, EyeOff, BookOpen, Share2, Clock, ShieldOff
 } from 'lucide-react';
+import { HeaderDialog } from '../../components/HeaderDialog';
+import { ChurchFeedStore } from '../../services/churchFeedStore';
+import { ChatShare, pollOptions, type ShareKind } from './ChatShare';
+import { VoiceNote } from './VoiceNote';
+import { useRoomSignals } from './useRoomSignals';
+import { useChatReading } from './useChatReading';
 import { ChurchDataStore } from '../../services/churchDataStore';
 import { UserProfile, BibleNote, SharedPostSummary, MemberRestriction } from '../../types';
 import { supabase } from '../../lib/supabase';
@@ -19,7 +25,7 @@ import { BibleService } from '../bible/bibleService';
 // Available faith & community reaction emojis
 const COMMUNITY_EMOJIS = [
   { emoji: '❤️', label: 'Love' },
-  { emoji: '🙏', label: 'Amen / Prayer' },
+  { emoji: '🙏', label: 'Praying for you' },
   { emoji: '👍', label: 'Agree' },
   { emoji: '🔥', label: 'Holy Spirit / Fire' },
   { emoji: '✝️', label: 'Cross / Faith' },
@@ -46,6 +52,7 @@ interface ChatMessageItem {
   timestamp: string;
   createdAt?: string;
   isDelivered?: boolean;
+  status?: 'sending' | 'failed' | 'sent';
   reactions?: ReactionItem[];
 }
 
@@ -56,6 +63,7 @@ interface ParsedMessage {
     text: string;
   } | null;
   sharedPost: SharedPostSummary | null;
+  voice?: string;
   photoUrl: string | null;
   videoUrl: string | null;
   caption: string;
@@ -64,6 +72,7 @@ interface ParsedMessage {
 // Clean preview snippet from media/reply prefixes for lobby
 function cleanPreviewText(raw: string): string {
   if (!raw) return '';
+  if (raw.includes('[VOICE:')) return 'Voice note';
   if (raw.includes('[SHARED_POST:')) return '📌 Shared post';
   if (raw.includes('[PHOTO:')) return '📷 Photo';
   if (raw.includes('[VIDEO:')) return '🎥 Video';
@@ -161,7 +170,7 @@ interface ConversationItem {
 }
 
 const getCachedConversationsKey = (userId?: string) => `bjc_cached_conversations_${userId || 'guest'}`;
-const KEY_CACHED_MESSAGES = 'bjc_cached_room_messages_v3';
+const cachedMessagesKey = (userId: string) => 'bjc_cached_room_messages_' + userId;
 
 const INITIAL_DEFAULT_FELLOWSHIP: ConversationItem = {
   id: 'fellowship',
@@ -202,7 +211,9 @@ function loadAllCachedMessages(currentUserId?: string): Record<string, ChatMessa
             senderName: m.senderName || m.sender_name || 'Church Believer',
             senderAvatar: m.senderAvatar || m.sender_avatar || '/icons/church-logo.png',
             senderRole: m.senderRole || m.sender_role || 'Church Member',
-            isMe: m.isMe !== undefined ? m.isMe : (currentUserId ? senderId === currentUserId : false),
+            isMe: senderId === currentUserId,
+            createdAt: m.createdAt || m.created_at,
+            status: m.status === 'sending' ? 'failed' : m.status,
             content: m.content || '',
             timestamp: m.timestamp || (m.created_at ? new Date(m.created_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : 'Just now'),
             isDelivered: m.isDelivered ?? m.is_delivered ?? true,
@@ -214,17 +225,8 @@ function loadAllCachedMessages(currentUserId?: string): Record<string, ChatMessa
   };
 
   try {
-    const raw3 = localStorage.getItem(KEY_CACHED_MESSAGES);
-    if (raw3) mergeIn(JSON.parse(raw3));
-
-    const rawStore = localStorage.getItem('bjc_chat_messages_v2');
-    if (rawStore) mergeIn(JSON.parse(rawStore));
-
-    const raw2 = localStorage.getItem('bjc_cached_room_messages_v2');
-    if (raw2) mergeIn(JSON.parse(raw2));
-
-    const raw1 = localStorage.getItem('bjc_chat_messages_v1');
-    if (raw1) mergeIn(JSON.parse(raw1));
+    const cache = localStorage.getItem(cachedMessagesKey(currentUserId || 'guest'));
+    if (cache) mergeIn(JSON.parse(cache));
   } catch (e) {
     console.warn('Error loading cached chat messages:', e);
   }
@@ -247,6 +249,7 @@ function loadAllCachedMessages(currentUserId?: string): Record<string, ChatMessa
 }
 
 interface CommunityViewProps {
+  isActive?: boolean;
   currentUser?: UserProfile;
   onDirectChatStateChange?: (isOpen: boolean) => void;
   onConversationActiveChange?: (isActive: boolean) => void;
@@ -258,11 +261,12 @@ export const CommunityView: React.FC<CommunityViewProps> = ({
   currentUser: userProp,
   onDirectChatStateChange,
   onConversationActiveChange,
+  isActive = true,
   initialFilter,
   onNavigate
 }) => {
   const currentUser: UserProfile = userProp || ChurchDataStore.getCurrentUser() || ChurchDataStore.getRequiredCurrentUser();
-  const [filterTab, setFilterTab] = useState<'all' | 'groups' | 'direct' | 'members'>(initialFilter || 'all');
+  const [filterTab, setFilterTab] = useState<'all' | 'groups' | 'direct' | 'members' | 'unread' | 'archived'>(initialFilter || 'all');
   const [msgRestriction, setMsgRestriction] = useState<MemberRestriction | null>(() =>
     MemberModerationService.getActiveRestriction(currentUser.id, 'message', currentUser.username)
   );
@@ -292,7 +296,7 @@ export const CommunityView: React.FC<CommunityViewProps> = ({
   const [searchQuery, setSearchQuery] = useState('');
   const [activeRoomId, setActiveRoomId] = useState<string>(() => {
     try {
-      const saved = localStorage.getItem('bjc_last_active_room_id');
+      const saved = localStorage.getItem('bjc_last_active_room_id_' + currentUser.id);
       if (saved) return saved;
     } catch {}
     return 'fellowship';
@@ -301,7 +305,7 @@ export const CommunityView: React.FC<CommunityViewProps> = ({
   useEffect(() => {
     if (activeRoomId) {
       try {
-        localStorage.setItem('bjc_last_active_room_id', activeRoomId);
+        localStorage.setItem('bjc_last_active_room_id_' + currentUser.id, activeRoomId);
       } catch {}
     }
   }, [activeRoomId]);
@@ -318,9 +322,62 @@ export const CommunityView: React.FC<CommunityViewProps> = ({
     window.addEventListener('bjc_open_chat_room', handleOpenChatRoom);
     return () => window.removeEventListener('bjc_open_chat_room', handleOpenChatRoom);
   }, []);
-  const [inputText, setInputText] = useState('');
+  const prefsKey = 'bjc_chat_prefs_' + currentUser.id;
+  type RoomPref = { pinned?: boolean; muted?: boolean; archived?: boolean };
+  const [prefs, setPrefs] = useState<Record<string, RoomPref>>(() => {
+    try { return JSON.parse(localStorage.getItem(prefsKey) || '{}') || {}; } catch { return {}; }
+  });
+  const prefsRef = useRef(prefs);
+  prefsRef.current = prefs;
+  const togglePref = (room: string, key: keyof RoomPref) => {
+    const next = { ...prefs, [room]: { ...prefs[room], [key]: !prefs[room]?.[key] } };
+    setPrefs(next);
+    try { localStorage.setItem(prefsKey, JSON.stringify(next)); } catch {}
+    setLongPressedConv(null);
+  };
+  const [quietHours,setQuietHours] = useState(() => localStorage.getItem('bjc_quiet_' + currentUser.id) === 'true');
+  const quietRef = useRef(quietHours);
+  quietRef.current = quietHours;
+  const silent = (room: string) => {
+    const h = new Date().getHours();
+    return prefsRef.current[room]?.muted || (quietRef.current && (h >= 22 || h < 7));
+  };
+  const [drafts, setDrafts] = useState<Record<string,string>>(() => {
+    try { return JSON.parse(localStorage.getItem('bjc_drafts_' + currentUser.id) || '{}') || {}; } catch { return {}; }
+  });
+  const inputText = drafts[activeRoomId] || '';
+  const setInputText = (change: React.SetStateAction<string>) => {
+    setDrafts(prev => {
+      const value = typeof change === 'function' ? change(prev[activeRoomId] || '') : change;
+      const next = {...prev, [activeRoomId]: value};
+      if (!value) delete next[activeRoomId];
+      return next;
+    });
+  };
+  useEffect(() => {
+    try { localStorage.setItem('bjc_drafts_' + currentUser.id, JSON.stringify(drafts)); } catch {}
+  }, [drafts, currentUser.id]);
+  const [shareKind, setShareKind] = useState<ShareKind | null>(null);
+  const [pinnedPost, setPinnedPost] = useState('');
+  useEffect(() => {
+    const sync = () => {
+      const post = ChurchFeedStore.getFeedPosts(currentUser).find(p =>
+        p.postType === 'announcement' && !p.isHidden && p.isPinned && p.announcementPriority === 'pinned');
+      setPinnedPost(post?.announcementTitle || post?.content || '');
+    };
+    sync();
+    window.addEventListener('bjc_feed_change', sync);
+    return () => window.removeEventListener('bjc_feed_change', sync);
+  },[currentUser,activeRoomId,mobileActiveView]);
+  const [voiceRoom, setVoiceRoom] = useState('');
+  const [actionMessage, setActionMessage] = useState<ChatMessageItem | null>(null);
+  const gesture = useRef<{x:number; y:number; timer:number} | null>(null);
+  const stopGesture = () => {
+    if (gesture.current) window.clearTimeout(gesture.current.timer);
+    gesture.current = null;
+  };
   const [isEmojiPickerOpen, setIsEmojiPickerOpen] = useState(false);
-  const [isVideoModalOpen, setIsVideoModalOpen] = useState(false);
+  const [notesOpen, setNotesOpen] = useState(false);
   const [isComposeModalOpen, setIsComposeModalOpen] = useState(false);
   const [newChatTitle, setNewChatTitle] = useState('');
   
@@ -379,19 +436,17 @@ export const CommunityView: React.FC<CommunityViewProps> = ({
 
   // Long press conversation management (Delete group chats / conversations)
   const [longPressedConv, setLongPressedConv] = useState<ConversationItem | null>(null);
+  const swipeStart = useRef<{x:number;y:number} | null>(null);
   const longPressTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const isLongPressTriggeredRef = useRef(false);
 
+  useEffect(() => () => { if (longPressTimerRef.current) clearTimeout(longPressTimerRef.current); }, []);
   const startLongPress = (conv: ConversationItem) => {
+    cancelLongPress();
     isLongPressTriggeredRef.current = false;
     longPressTimerRef.current = setTimeout(() => {
       isLongPressTriggeredRef.current = true;
-      if (['super_admin', 'church_admin', 'pastor'].includes(currentUser.role) || conv.type === 'group') {
-        if (typeof navigator !== 'undefined' && navigator.vibrate) {
-          navigator.vibrate(50);
-        }
-        setLongPressedConv(conv);
-      }
+      setLongPressedConv(conv);
     }, 550);
   };
 
@@ -626,7 +681,20 @@ export const CommunityView: React.FC<CommunityViewProps> = ({
   const fileInputRef = useRef<HTMLInputElement>(null);
   const videoInputRef = useRef<HTMLInputElement>(null);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
-  const messagesEndRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => () => stopGesture(), []);
+  React.useLayoutEffect(() => {
+    setVoiceRoom('');
+    setShareKind(null);
+    setActionMessage(null);
+    setAttachedImage(null);
+    setAttachedVideo(null);
+    setAttachedVideoName(null);
+    setReplyingTo(null);
+    setIsEmojiPickerOpen(false);
+    setIsAttachMenuOpen(false);
+    if (textareaRef.current) textareaRef.current.style.height = 'auto';
+  }, [activeRoomId]);
   const prevMessageCountRef = useRef<number>(0);
 
   // Local persistent reaction cache to prevent reaction flickering or wipeout from polling
@@ -720,16 +788,6 @@ export const CommunityView: React.FC<CommunityViewProps> = ({
     };
   }, [mobileActiveView]);
 
-  // Auto-scroll to latest message when mobile view or keyboard opens
-  useEffect(() => {
-    if (mobileActiveView === 'chat') {
-      const timer = setTimeout(() => {
-        messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
-      }, 90);
-      return () => clearTimeout(timer);
-    }
-  }, [mobileActiveView, chatViewportStyle.height]);
-
   // Conversations and Room Messages with instant user-scoped cache (0ms instant display, clean account isolation)
   const [conversations, setConversations] = useState<ConversationItem[]>(() => {
     try {
@@ -748,6 +806,8 @@ export const CommunityView: React.FC<CommunityViewProps> = ({
   });
 
   const chatHubRef = useRef<any>(null);
+  const availableRooms = useRef(conversations);
+  availableRooms.current = conversations;
 
   // Persist conversations to user-scoped cache
   useEffect(() => {
@@ -767,8 +827,7 @@ export const CommunityView: React.FC<CommunityViewProps> = ({
         for (const k of keys) {
           trimmed[k] = (roomMessages[k] || []).slice(-200);
         }
-        localStorage.setItem(KEY_CACHED_MESSAGES, JSON.stringify(trimmed));
-        localStorage.setItem('bjc_chat_messages_v2', JSON.stringify(trimmed));
+        localStorage.setItem(cachedMessagesKey(currentUser.id), JSON.stringify(trimmed));
       } catch {}
     }
   }, [roomMessages]);
@@ -801,8 +860,9 @@ export const CommunityView: React.FC<CommunityViewProps> = ({
   const isInitialLoadRef = useRef(true);
 
   // Mark room as read
-  const markRoomAsRead = (roomId: string) => {
-    const now = Date.now();
+  const markRoomAsRead = (roomId: string, now: number) => {
+    if ((readStateRef.current[roomId] || 0) >= now) return;
+    readStateRef.current = { ...readStateRef.current, [roomId]: now };
     setReadState(prev => {
       const next = { ...prev, [roomId]: now };
       try {
@@ -818,13 +878,6 @@ export const CommunityView: React.FC<CommunityViewProps> = ({
       return c;
     }));
   };
-
-  // Whenever activeRoomId is open or user views chat, mark active room as read
-  useEffect(() => {
-    if (activeRoomId) {
-      markRoomAsRead(activeRoomId);
-    }
-  }, [activeRoomId, mobileActiveView]);
 
   // Total unread counts across rooms
   const totalUnreadCount = conversations.reduce((sum, c) => sum + (c.unreadCount || 0), 0);
@@ -870,9 +923,20 @@ export const CommunityView: React.FC<CommunityViewProps> = ({
     });
   }, [activeRoomId, roomMessages, currentUser.id, deletedForMeTimestamp]);
 
+  const reading = useChatReading(activeRoomId, isActive, mobileActiveView === 'chat',
+    currentMessages, readState[activeRoomId] || 0, markRoomAsRead);
+  const newest = currentMessages[currentMessages.length - 1];
+  const signals = useRoomSignals(activeRoomId, currentUser.id,
+    activeConversation?.type === 'direct' ? activeConversation.otherUserId : undefined,
+    reading.open, !reading.away && newest && !newest.isMe && Date.parse(newest.createdAt || '') <= readState[activeRoomId] ? newest.id : '');
+  const readingAway = useRef(false);
+  readingAway.current = reading.away;
+  const viewingRoom = useRef('');
+  viewingRoom.current = isActive && (mobileActiveView === 'chat' || reading.desktop) ? activeRoomId : '';
+
   // Active Conversation Tracker (Hides bottom nav and BJC AI button when inside any conversation: DM or GC)
   useEffect(() => {
-    const isChatActive = mobileActiveView === 'chat';
+    const isChatActive = isActive && mobileActiveView === 'chat';
     onConversationActiveChange?.(isChatActive);
     onDirectChatStateChange?.(isChatActive);
 
@@ -892,7 +956,7 @@ export const CommunityView: React.FC<CommunityViewProps> = ({
       window.dispatchEvent(new CustomEvent('bjc_chat_conversation_view', { detail: { isOpen: false } }));
       window.dispatchEvent(new CustomEvent('bjc_direct_chat_view', { detail: { isOpen: false } }));
     };
-  }, [mobileActiveView, activeConversation?.type, activeRoomId, onConversationActiveChange, onDirectChatStateChange]);
+  }, [isActive, mobileActiveView, activeConversation?.type, activeRoomId, onConversationActiveChange, onDirectChatStateChange]);
 
   // Scroll independent container to top on mobile when opening conversation (GlobalHeader stays locked)
   useEffect(() => {
@@ -927,6 +991,8 @@ export const CommunityView: React.FC<CommunityViewProps> = ({
   const filteredConversations = useMemo(() => {
     return conversations
       .filter(c => {
+        if (Boolean(prefs[c.id]?.archived) !== (filterTab === 'archived')) return false;
+        if (filterTab === 'unread' && !c.unreadCount) return false;
         if (filterTab === 'groups' && c.type !== 'group') return false;
         if (filterTab === 'direct' && c.type !== 'direct') return false;
         if (filterTab === 'members') return false;
@@ -936,8 +1002,9 @@ export const CommunityView: React.FC<CommunityViewProps> = ({
         }
         return true;
       })
-      .sort((a, b) => (b.lastMessageTimestamp || 0) - (a.lastMessageTimestamp || 0));
-  }, [conversations, filterTab, searchQuery]);
+      .sort((a,b) => Number(!!prefs[b.id]?.pinned) - Number(!!prefs[a.id]?.pinned) ||
+        (b.lastMessageTimestamp || 0) - (a.lastMessageTimestamp || 0));
+  }, [conversations, filterTab, searchQuery, prefs]);
 
   // Real-time member search across all registered church members
   const searchedMembers = useMemo(() => {
@@ -968,11 +1035,6 @@ export const CommunityView: React.FC<CommunityViewProps> = ({
         return a.name.localeCompare(b.name);
       });
   }, [registeredUsers, searchQuery, filterTab, onlineUserIds, userFaithNotes]);
-
-  // Scroll to bottom on new message
-  useEffect(() => {
-    messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
-  }, [currentMessages.length, activeRoomId]);
 
   // Request Lock Screen & Closed-App Web Push Notifications
   const handleEnableNotifications = async () => {
@@ -1047,7 +1109,8 @@ export const CommunityView: React.FC<CommunityViewProps> = ({
       sharedPost,
       photoUrl,
       videoUrl,
-      caption: content.trim()
+      ...(content.startsWith('[VOICE:data:audio/') && content.endsWith(']') ?
+        {voice:content.slice(7,-1),caption:''} : {caption:content.trim()})
     };
   };
 
@@ -1132,14 +1195,14 @@ export const CommunityView: React.FC<CommunityViewProps> = ({
       try {
         const [cloudRooms, recentActivity, myDirectMessages] = await Promise.all([
           ChurchDataStore.fetchChatRoomsFromCloud(),
-          ChurchDataStore.fetchRecentChatActivity(25),
+          ChurchDataStore.fetchRecentChatActivity(50),
           supabase
             ? supabase
                 .from('church_chat_messages')
-                .select('room_id, sender_id, sender_name, created_at')
+                .select('id, room_id, sender_id, sender_name, created_at')
                 .or(`sender_id.eq.${currentUser.id},room_id.ilike.%${currentUser.id}%`)
                 .order('created_at', { ascending: false })
-                .limit(30)
+                .limit(50)
             : Promise.resolve({ data: [] } as any)
         ]);
         if (!isMounted) return;
@@ -1172,12 +1235,14 @@ export const CommunityView: React.FC<CommunityViewProps> = ({
         // Check for brand new incoming messages to notify (toast + chime + push)
         if (!isInitialLoadRef.current && recentActivity && recentActivity.length > 0) {
           for (const msg of recentActivity) {
+            if (msg.room_id !== 'fellowship' && !availableRooms.current.some(r => r.id === msg.room_id) &&
+              !(msg.room_id?.startsWith('dm_') && msg.room_id.slice(3).split('_').includes(currentUser.id))) continue;
             if (!seenMessageIdsRef.current.has(msg.id)) {
               seenMessageIdsRef.current.add(msg.id);
 
               if (msg.sender_id !== currentUser.id) {
-                const isCurrentlyViewing = activeRoomId === msg.room_id && (mobileActiveView === 'chat' || window.innerWidth >= 768);
-                if (!isCurrentlyViewing) {
+                const isCurrentlyViewing = viewingRoom.current === msg.room_id;
+                if (!isCurrentlyViewing && !silent(msg.room_id)) {
                   playAestheticMessageChime();
 
                   const roomTitle = effectiveCloudRooms?.find((r: any) => r.id === msg.room_id)?.title || 'Community Chat';
@@ -1221,7 +1286,11 @@ export const CommunityView: React.FC<CommunityViewProps> = ({
         }
 
         if (allCombinedActivity.length > 0) {
+          allCombinedActivity.sort((a,b)=>Date.parse(b.created_at)-Date.parse(a.created_at));
+          const counted = new Set<string>();
           for (const msg of allCombinedActivity) {
+            if (msg.id && counted.has(msg.id)) continue;
+            if (msg.id) counted.add(msg.id);
             if (msg.sender_id && msg.created_at) {
               PresenceService.recordUserActivity(msg.sender_id, new Date(msg.created_at).getTime());
             }
@@ -1264,18 +1333,17 @@ export const CommunityView: React.FC<CommunityViewProps> = ({
           lastMessage: fellowshipActivity?.latestMsg ? cleanPreviewText(fellowshipActivity.latestMsg.content) : 'Welcome to Beholding Jesus Church community!',
           timestamp: fellowshipActivity?.latestMsg ? formatMessengerTimestamp(fellowshipActivity.latestMsg.created_at) : 'Just now',
           lastMessageTimestamp: fellowshipActivity?.latestMsg ? new Date(fellowshipActivity.latestMsg.created_at).getTime() : 1,
-          unreadCount: (activeRoomId === 'fellowship') ? 0 : (fellowshipActivity?.unreadCount || 0),
+          unreadCount: fellowshipActivity?.unreadCount || 0,
           isDirectCheck: fellowshipActivity?.latestMsg ? fellowshipActivity.latestMsg.sender_id === currentUser.id : false,
           memberCountText: 'Church Fellowship Group',
           isOnline: PresenceService.getOtherOnlineCount(currentUser.id) > 0
         };
 
-        if (effectiveCloudRooms && effectiveCloudRooms.length > 0) {
+        if (effectiveCloudRooms.length > 0 || fellowshipActivity) {
           for (const r of effectiveCloudRooms) {
             const isDirect = r.type === 'direct' || r.id.startsWith('dm_');
             const activity = roomActivityMap.get(r.id);
-            const isCurrentlyActive = activeRoomId === r.id;
-            const unreadCount = isCurrentlyActive ? 0 : (activity?.unreadCount || 0);
+            const unreadCount = activity?.unreadCount || 0;
 
             const lastMsgText = activity?.latestMsg 
               ? cleanPreviewText(activity.latestMsg.content) 
@@ -1468,8 +1536,8 @@ export const CommunityView: React.FC<CommunityViewProps> = ({
           // Trigger Lock Screen / Push Notification if new message arrived from someone else
           if (mapped.length > prevMessageCountRef.current && prevMessageCountRef.current > 0) {
             const latest = mapped[mapped.length - 1];
-            if (latest && !latest.isMe) {
-              NotificationService.notifyNewMessage(latest.senderName, latest.content, {
+            if (latest && !seenMessageIdsRef.current.has(latest.id) && !latest.isMe && !silent(activeRoomId) && viewingRoom.current !== activeRoomId) {
+              NotificationService.notifyNewMessage(latest.senderName, cleanPreviewText(latest.content), {
                 roomId: activeRoomId,
                 isDirect: activeConversation?.type === 'direct'
               });
@@ -1488,6 +1556,7 @@ export const CommunityView: React.FC<CommunityViewProps> = ({
                 map.set(m.id, {
                   ...ex,
                   ...m,
+                  status: 'sent',
                   reactions: m.reactions && m.reactions.length > 0 ? m.reactions : ex.reactions
                 });
               } else {
@@ -1519,7 +1588,8 @@ export const CommunityView: React.FC<CommunityViewProps> = ({
 
             setConversations(prev => prev.map(c => c.id === activeRoomId ? {
               ...c,
-              lastMessage: previewSnippet,
+              lastMessage: cleanPreviewText(previewSnippet),
+              lastMessageTimestamp: Date.parse(last.createdAt || '') || c.lastMessageTimestamp,
               timestamp: last.timestamp
             } : c));
           }
@@ -1530,6 +1600,7 @@ export const CommunityView: React.FC<CommunityViewProps> = ({
     };
 
     loadCloudMessages();
+    window.addEventListener('online',loadCloudMessages);
     const interval = setInterval(() => {
       if (typeof document !== 'undefined' && document.visibilityState === 'visible') {
         loadCloudMessages();
@@ -1541,6 +1612,7 @@ export const CommunityView: React.FC<CommunityViewProps> = ({
       try {
         channel = supabase
           .channel(`room-${activeRoomId}`)
+          .on('broadcast', {event:'room_signal'}, signals.receive)
           .on('postgres_changes', { 
             event: '*', 
             schema: 'public', 
@@ -1611,7 +1683,8 @@ export const CommunityView: React.FC<CommunityViewProps> = ({
               loadCloudMessages();
             }
           })
-          .subscribe();
+          .subscribe(status => {if (status === 'SUBSCRIBED') signals.connected();});
+        signals.channel.current = channel;
       } catch {
         // channel error fallback
       }
@@ -1620,6 +1693,8 @@ export const CommunityView: React.FC<CommunityViewProps> = ({
     return () => {
       isMounted = false;
       clearInterval(interval);
+      window.removeEventListener('online',loadCloudMessages);
+      signals.channel.current = null;
       if (channel && supabase) {
         try {
           supabase.removeChannel(channel);
@@ -1639,6 +1714,19 @@ export const CommunityView: React.FC<CommunityViewProps> = ({
       const channel = supabase.channel('bjc-community-chat-hub', {
         config: {
           broadcast: { self: false }
+        }
+      });
+
+      channel.on('broadcast', { event: 'chat_activity' }, async ({payload}: any) => {
+        if (!isSubscribed || !payload?.id || !payload?.roomId || !supabase || seenMessageIdsRef.current.has(payload.id)) return;
+        const room = payload.roomId;
+        if (room !== 'fellowship' && !availableRooms.current.some(c => c.id === room) &&
+          !(room.startsWith('dm_') && room.slice(3).split('_').includes(currentUser.id))) return;
+        const {data} = await supabase.from('church_chat_messages')
+          .select('id,room_id,sender_id,sender_name,sender_avatar,sender_role,content,created_at,reactions')
+          .eq('room_id',room).eq('id',payload.id).maybeSingle();
+        if (data && isSubscribed && data.sender_id !== currentUser.id) {
+          handleIncomingBroadcastMessage({ roomId: room, message: data });
         }
       });
 
@@ -1688,6 +1776,8 @@ export const CommunityView: React.FC<CommunityViewProps> = ({
   const handleIncomingBroadcastMessage = (payload: { message: any; roomId: string; targetUserId?: string }) => {
     if (!payload || !payload.message || !payload.roomId) return;
     const msg = payload.message;
+    if (payload.roomId !== 'fellowship' && !payload.roomId.startsWith('dm_') &&
+        !availableRooms.current.some(room => room.id === payload.roomId)) return;
 
     // Check if seen to prevent duplicate rendering
     if (seenMessageIdsRef.current.has(msg.id)) return;
@@ -1695,7 +1785,7 @@ export const CommunityView: React.FC<CommunityViewProps> = ({
 
     // If direct message, verify if this user is a participant
     if (payload.roomId.startsWith('dm_')) {
-      const isParticipant = payload.roomId.includes(currentUser.id) || payload.targetUserId === currentUser.id;
+      const isParticipant = payload.roomId.slice(3).split('_').includes(currentUser.id) || payload.targetUserId === currentUser.id;
       if (!isParticipant) return;
     }
 
@@ -1708,6 +1798,7 @@ export const CommunityView: React.FC<CommunityViewProps> = ({
       senderRole: msg.senderRole || msg.sender_role || 'Church Member',
       isMe: (msg.senderId || msg.sender_id) === currentUser.id,
       content: msg.content || '',
+      createdAt: msg.createdAt || msg.created_at || new Date().toISOString(),
       timestamp: msg.timestamp || new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
       isDelivered: true,
       reactions: msg.reactions || []
@@ -1730,17 +1821,16 @@ export const CommunityView: React.FC<CommunityViewProps> = ({
     else if (parsed.videoUrl) previewSnippet = '🎥 Video' + (parsed.caption ? `: ${parsed.caption}` : '');
     else if (parsed.caption) previewSnippet = parsed.caption;
 
-    const isCurrentActive = activeRoomId === payload.roomId && (mobileActiveView === 'chat' || window.innerWidth >= 768);
+    const isCurrentActive = viewingRoom.current === payload.roomId && !document.hidden;
+    const isFollowing = isCurrentActive && !readingAway.current;
 
     // 3. If actively in this room: play chime & auto-scroll
     if (isCurrentActive) {
-      if (!formattedMsg.isMe) {
+      if (!formattedMsg.isMe && !silent(payload.roomId)) {
         playAestheticMessageChime();
       }
-      setTimeout(() => {
-        messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
-      }, 50);
-    } else {
+
+    } else if (!silent(payload.roomId)) {
       // 4. If in another room or lobby: alert, chime, notification, unread count
       if (!formattedMsg.isMe) {
         playAestheticMessageChime();
@@ -1778,7 +1868,7 @@ export const CommunityView: React.FC<CommunityViewProps> = ({
 
     // 5. Update or insert conversation item in lobby
     setConversations(prev => {
-      const now = Date.now();
+      const now = Date.parse(formattedMsg.createdAt || '') || Date.now();
       const existing = prev.find(c => c.id === payload.roomId);
 
       if (existing) {
@@ -1789,7 +1879,7 @@ export const CommunityView: React.FC<CommunityViewProps> = ({
               lastMessage: cleanPreviewText(previewSnippet),
               timestamp: 'Just now',
               lastMessageTimestamp: now,
-              unreadCount: isCurrentActive ? 0 : ((c.unreadCount || 0) + 1),
+              unreadCount: isFollowing ? 0 : ((c.unreadCount || 0) + 1),
               isDirectCheck: formattedMsg.isMe
             };
           }
@@ -1808,7 +1898,7 @@ export const CommunityView: React.FC<CommunityViewProps> = ({
           lastMessage: cleanPreviewText(previewSnippet),
           timestamp: 'Just now',
           lastMessageTimestamp: now,
-          unreadCount: isCurrentActive ? 0 : 1,
+          unreadCount: isFollowing ? 0 : 1,
           isDirectCheck: formattedMsg.isMe,
           memberCountText: otherUser?.roleTitle || 'Personal Message',
           isOnline: PresenceService.isUserOnline(otherUserId),
@@ -1822,14 +1912,14 @@ export const CommunityView: React.FC<CommunityViewProps> = ({
 
   // Handle Real-Time Incoming Reactions
   const handleIncomingBroadcastReaction = (payload: { roomId: string; messageId: string; reactions: ReactionItem[] }) => {
-    if (!payload || !payload.roomId || !payload.messageId) return;
+    if (!payload || !payload.roomId || !payload.messageId || !Array.isArray(payload.reactions)) return;
     setRoomMessages(prev => {
       const list = prev[payload.roomId] || [];
       const updated = list.map(m => {
         if (m.id === payload.messageId) {
           return {
             ...m,
-            reactions: payload.reactions
+            reactions: payload.reactions.map(r => ({...r,reacted:r.userIds?.includes(currentUser.id) || false}))
           };
         }
         return m;
@@ -1930,6 +2020,7 @@ export const CommunityView: React.FC<CommunityViewProps> = ({
   // Auto-expanding message textarea handler (Part 3)
   const handleTextareaChange = (e: React.ChangeEvent<HTMLTextAreaElement>) => {
     setInputText(e.target.value);
+    if (e.target.value) signals.sendTyping();
     const target = e.target;
     target.style.height = 'auto';
     target.style.height = `${Math.min(target.scrollHeight, 112)}px`;
@@ -1969,49 +2060,7 @@ export const CommunityView: React.FC<CommunityViewProps> = ({
       fullContent = `[REPLY:${replyingTo.id}|${replyingTo.senderName}|${encodedText}] ${fullContent}`.trim();
     }
 
-    const timeString = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
-    const newMsgId = `msg-${Date.now()}`;
-
-    const newMsg: ChatMessageItem = {
-      id: newMsgId,
-      senderId: currentUser.id,
-      senderName: currentUser.name,
-      senderAvatar: currentUser.avatar || '/icons/church-logo.png',
-      senderRole: currentUser.roleTitle || 'Church Member',
-      isMe: true,
-      content: fullContent,
-      timestamp: timeString,
-      isDelivered: true,
-      reactions: []
-    };
-
-    // Optimistic local update
-    setRoomMessages(prev => ({
-      ...prev,
-      [activeRoomId]: [...(prev[activeRoomId] || []), newMsg]
-    }));
-
-    let previewSnippet = inputText.trim();
-    if (attachedVideo) previewSnippet = '🎥 Video' + (previewSnippet ? `: ${previewSnippet}` : '');
-    else if (attachedImage) previewSnippet = '📷 Photo' + (previewSnippet ? `: ${previewSnippet}` : '');
-
-    setConversations(prev => {
-      const now = Date.now();
-      const updated = prev.map(c => {
-        if (c.id === activeRoomId) {
-          return {
-            ...c,
-            lastMessage: previewSnippet,
-            timestamp: 'Just now',
-            lastMessageTimestamp: now,
-            isDirectCheck: true,
-            unreadCount: 0
-          };
-        }
-        return c;
-      });
-      return [...updated].sort((a, b) => (b.lastMessageTimestamp || 0) - (a.lastMessageTimestamp || 0));
-    });
+    queueMessage(fullContent);
 
     // Reset inputs
     setInputText('');
@@ -2033,34 +2082,59 @@ export const CommunityView: React.FC<CommunityViewProps> = ({
     if (textareaRef.current) {
       textareaRef.current.style.height = 'auto';
     }
-    setTimeout(() => {
-      messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
-    }, 60);
+  };
 
-    // Broadcast immediately over Supabase Realtime WebSocket to all participants (sub-50ms delivery)
-    if (chatHubRef.current) {
-      chatHubRef.current.send({
-        type: 'broadcast',
-        event: 'new_chat_message',
-        payload: {
-          roomId: activeRoomId,
-          targetUserId: activeConversation?.otherUserId,
-          message: newMsg
-        }
-      });
-    }
-
-    // Persist to Cloud DB & Local Storage
-    ChurchDataStore.sendChatMessageToCloud({
-      id: newMsgId,
-      roomId: activeRoomId,
+  const sending = useRef(new Set<string>());
+  const queueMessage = (content: string) => {
+    const created = new Date();
+    const msg: ChatMessageItem = {
+      id: 'msg-' + Date.now() + '-' + crypto.randomUUID(),
       senderId: currentUser.id,
       senderName: currentUser.name,
       senderAvatar: currentUser.avatar || '/icons/church-logo.png',
       senderRole: currentUser.roleTitle || 'Church Member',
-      content: fullContent,
+      content,
+      isMe: true,
+      createdAt: created.toISOString(),
+      timestamp: created.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
+      status: 'sending',
       reactions: []
-    }).catch(() => {});
+    };
+    setRoomMessages(prev => ({ ...prev, [activeRoomId]: [...(prev[activeRoomId] || []), msg] }));
+    void deliver(msg);
+  };
+
+  const deliver = async (msg: ChatMessageItem) => {
+    if (!activeRoomId || msg.senderId !== currentUser.id || sending.current.has(msg.id)) return;
+    const restriction = MemberModerationService.getActiveRestriction(currentUser.id, 'message', currentUser.username);
+    if (restriction) { setMsgRestriction(restriction); return; }
+    sending.current.add(msg.id);
+    const update = (status: ChatMessageItem['status']) => setRoomMessages(prev => ({
+      ...prev,
+      [activeRoomId]: (prev[activeRoomId] || []).map(item =>
+        item.id === msg.id && item.status !== 'sent' ? {...item, status, isDelivered: status === 'sent'} : item)
+    }));
+    update('sending');
+    const ok = await ChurchDataStore.sendChatMessageToCloud({
+      id: msg.id, roomId: activeRoomId, senderId: currentUser.id, senderName: msg.senderName,
+      senderAvatar: msg.senderAvatar, senderRole: msg.senderRole, content: msg.content, reactions: []
+    }).catch(() => false);
+    sending.current.delete(msg.id);
+    update(ok ? 'sent' : 'failed');
+    if (!ok) return;
+
+    const fullContent = msg.content;
+    const previewSnippet = cleanPreviewText(fullContent);
+    const now = Date.now();
+    setConversations(prev => prev.map(c => c.id !== activeRoomId ? c : {
+      ...c, lastMessage: previewSnippet, timestamp: 'Just now', lastMessageTimestamp: now,
+      isDirectCheck: true, unreadCount: 0
+    }));
+    // The shared notification channel must never carry private message bodies.
+    void chatHubRef.current?.send({
+      type: 'broadcast', event: 'chat_activity',
+      payload: { roomId: activeRoomId, id: msg.id }
+    });
 
     // Trigger Web Push Notification
     const directRecipientId = activeConversation?.otherUserId || 
@@ -2086,10 +2160,11 @@ export const CommunityView: React.FC<CommunityViewProps> = ({
           }
         } catch {}
       }
-      if (recipients.length === 0) {
+      if (recipients.length === 0 && activeRoomId === 'fellowship') {
         recipients = registeredUsers.filter(u => u.id !== currentUser.id).slice(0, 30).map(u => u.id);
       }
-      PushNotificationService.notifyGroupMessage(
+      if (activeConversation?.memberIds?.length) recipients = activeConversation.memberIds.filter(id => id !== currentUser.id);
+      if (recipients.length) PushNotificationService.notifyGroupMessage(
         recipients,
         currentUser.name,
         activeConversation?.title || 'Sanctuary Fellowship',
@@ -2099,12 +2174,12 @@ export const CommunityView: React.FC<CommunityViewProps> = ({
     }
 
     // Check for @mentions in chat message
-    const chatMentions = fullContent.match(/@([a-zA-Z0-9_.-]+)/g);
+    const chatMentions = cleanPreviewText(fullContent).match(/@([a-zA-Z0-9_.-]+)/g);
     if (chatMentions) {
       chatMentions.forEach(m => {
         const cleanUname = m.replace('@', '').toLowerCase();
         const mentionedUser = registeredUsers.find(u => u.username?.toLowerCase() === cleanUname);
-        if (mentionedUser && mentionedUser.id !== currentUser.id && mentionedUser.id !== activeConversation?.otherUserId) {
+        if (mentionedUser && mentionedUser.id !== currentUser.id && (activeRoomId === 'fellowship' || activeConversation?.memberIds?.includes(mentionedUser.id))) {
           PushNotificationService.notifyMention(
             mentionedUser.id,
             currentUser.name,
@@ -2117,75 +2192,8 @@ export const CommunityView: React.FC<CommunityViewProps> = ({
     }
   };
 
-  // Messenger-Style Quick Reaction / Like Handler (Thumbs Up / Amen)
-  const handleSendQuickLike = (emoji: string = '👍') => {
-    const liveRes = MemberModerationService.getActiveRestriction(currentUser.id, 'message', currentUser.username);
-    if (liveRes) {
-      setMsgRestriction(liveRes);
-      return;
-    }
-    const timeString = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
-    const newMsgId = `msg-${Date.now()}`;
-
-    const newMsg: ChatMessageItem = {
-      id: newMsgId,
-      senderId: currentUser.id,
-      senderName: currentUser.name,
-      senderAvatar: currentUser.avatar || '/icons/church-logo.png',
-      senderRole: currentUser.roleTitle || 'Church Member',
-      isMe: true,
-      content: emoji,
-      timestamp: timeString,
-      isDelivered: true,
-      reactions: []
-    };
-
-    setRoomMessages(prev => ({
-      ...prev,
-      [activeRoomId]: [...(prev[activeRoomId] || []), newMsg]
-    }));
-
-    setConversations(prev => {
-      const now = Date.now();
-      const updated = prev.map(c => {
-        if (c.id === activeRoomId) {
-          return {
-            ...c,
-            lastMessage: emoji,
-            timestamp: 'Just now',
-            lastMessageTimestamp: now,
-            isDirectCheck: true,
-            unreadCount: 0
-          };
-        }
-        return c;
-      });
-      return [...updated].sort((a, b) => (b.lastMessageTimestamp || 0) - (a.lastMessageTimestamp || 0));
-    });
-
-    // Broadcast immediately over Supabase Realtime WebSocket
-    if (chatHubRef.current) {
-      chatHubRef.current.send({
-        type: 'broadcast',
-        event: 'new_chat_message',
-        payload: {
-          roomId: activeRoomId,
-          targetUserId: activeConversation?.otherUserId,
-          message: newMsg
-        }
-      });
-    }
-
-    ChurchDataStore.sendChatMessageToCloud({
-      id: newMsgId,
-      roomId: activeRoomId,
-      senderId: currentUser.id,
-      senderName: currentUser.name,
-      senderAvatar: currentUser.avatar || '/icons/church-logo.png',
-      senderRole: currentUser.roleTitle || 'Church Member',
-      content: emoji,
-      reactions: []
-    }).catch(() => {});
+  const handleSendQuickLike = (emoji = '👍') => {
+    if (!msgRestriction) queueMessage(emoji);
   };
 
   // Toggle Reaction on message (Cross-Device Cloud Sync)
@@ -2339,7 +2347,7 @@ export const CommunityView: React.FC<CommunityViewProps> = ({
   // Prepare reply to message
   const handleInitiateReply = (msg: ChatMessageItem) => {
     const parsed = parseMessageContent(msg.content);
-    let preview = parsed.caption || 'Message';
+    let preview = parsed.voice ? 'Voice note' : parsed.caption || 'Message';
     if (parsed.photoUrl) preview = '📷 Photo' + (parsed.caption ? `: ${parsed.caption}` : '');
     else if (parsed.videoUrl) preview = '🎥 Video' + (parsed.caption ? `: ${parsed.caption}` : '');
 
@@ -2471,7 +2479,7 @@ export const CommunityView: React.FC<CommunityViewProps> = ({
       {incomingAlert && (
         <div 
           onClick={() => {
-            markRoomAsRead(incomingAlert.roomId);
+
             setActiveRoomId(incomingAlert.roomId);
             setMobileActiveView('chat');
             setIncomingAlert(null);
@@ -2586,7 +2594,8 @@ export const CommunityView: React.FC<CommunityViewProps> = ({
               <Search className="w-4 h-4 text-slate-400 dark:text-white/50 shrink-0 mr-2" />
               <input
                 type="text"
-                placeholder="Search"
+                aria-label="Search conversations and members"
+                placeholder="Search chats and members"
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
                 className="w-full bg-transparent text-[14px] text-slate-900 dark:text-[#F5F2F3] placeholder:text-slate-400 dark:placeholder:text-white/50 focus:outline-none"
@@ -2599,8 +2608,11 @@ export const CommunityView: React.FC<CommunityViewProps> = ({
             </div>
           </div>
 
-          {/* Active & Offline Members Horizontal Tray */}
-          <div className="shrink-0 px-3.5 pt-2 pb-2.5 flex items-center gap-3.5 overflow-x-auto no-scrollbar border-b border-stone-200/70 dark:border-white/[0.06]">
+          <button type="button" className="faith-notes-toggle" aria-expanded={notesOpen} onClick={() => setNotesOpen(!notesOpen)}>
+            <BookOpen size={16} /> Faith notes &amp; active members
+            <ChevronDown size={16} className={notesOpen ? 'ml-auto rotate-180' : 'ml-auto'} />
+          </button>
+          {notesOpen && <div className="shrink-0 px-3.5 pt-2 pb-2.5 flex items-center gap-3.5 overflow-x-auto no-scrollbar border-b border-stone-200/70 dark:border-white/[0.06]">
             
             {/* 1st Item: Your Faith Note */}
             <div 
@@ -2686,15 +2698,17 @@ export const CommunityView: React.FC<CommunityViewProps> = ({
                 </div>
               );
             })}
-          </div>
+          </div>}
 
-          {/* Filter Pills (All, Groups, Direct, Members) */}
+          {/* Inbox filters */}
           <div className="inbox-tabs shrink-0 flex items-center justify-between overflow-x-auto no-scrollbar">
             {[
               { id: 'all', label: 'All', count: totalUnreadCount },
+              { id: 'unread', label: 'Unread', count: 0 },
               { id: 'groups', label: 'Groups', count: groupsUnreadCount },
               { id: 'direct', label: 'Direct', count: directUnreadCount },
-              { id: 'members', label: 'Members', count: 0 }
+              { id: 'members', label: 'Members', count: 0 },
+              ...(Object.values(prefs).some(p => p.archived) || filterTab === 'archived' ? [{id:'archived', label:'Archived', count:0}] : [])
             ].map(tab => (
               <button
                 key={tab.id}
@@ -2706,7 +2720,7 @@ export const CommunityView: React.FC<CommunityViewProps> = ({
                     : 'bg-[#F1F1F3] dark:bg-[#2C2729] text-slate-600 dark:text-[#A8A3A5] hover:bg-stone-200 dark:hover:bg-[#383234]'
                 }`}
               >
-                {tab.id === 'members' && <Users className="w-3.5 h-3.5 shrink-0" />}
+
                 <span>{tab.label}</span>
                 {tab.count > 0 && (
                   <span className={`px-1.5 py-0.2 rounded-full text-[10px] font-bold ${
@@ -2868,30 +2882,49 @@ export const CommunityView: React.FC<CommunityViewProps> = ({
 
                 {/* List Conversations */}
                 {filteredConversations.map(conv => {
-                  const isActive = conv.id === activeRoomId;
+                  const isActive = conv.id === activeRoomId && (reading.desktop || mobileActiveView === 'chat');
                   const hasUnread = Boolean(conv.unreadCount && conv.unreadCount > 0);
 
                   return (
                     <div
                       key={conv.id}
-                      onTouchStart={() => startLongPress(conv)}
-                      onTouchEnd={cancelLongPress}
-                      onTouchMove={cancelLongPress}
+                      data-room={conv.id}
+                      tabIndex={0}
+                      role="button"
+                      aria-label={conv.title}
+                      onKeyDown={e => { if (e.key === 'Enter' && e.target === e.currentTarget) e.currentTarget.click(); }}
+                      data-no-swipe
+                      onTouchStart={e => {
+                        swipeStart.current = {x:e.touches[0].clientX,y:e.touches[0].clientY};
+                        startLongPress(conv);
+                      }}
+                      onTouchEnd={() => {cancelLongPress();swipeStart.current=null;}}
+                      onTouchCancel={() => {cancelLongPress();swipeStart.current=null;}}
+                      onTouchMove={e => {
+                        if (!swipeStart.current) return;
+                        const dx = e.touches[0].clientX - swipeStart.current.x;
+                        const dy = Math.abs(e.touches[0].clientY - swipeStart.current.y);
+                        if (Math.abs(dx)>8 || dy>8) cancelLongPress();
+                        if (dy>16) swipeStart.current=null;
+                        else if (dx < -52) {
+                          swipeStart.current=null;
+                          isLongPressTriggeredRef.current=true;
+                          setLongPressedConv(conv);
+                        }
+                      }}
                       onMouseDown={() => startLongPress(conv)}
                       onMouseUp={cancelLongPress}
                       onMouseLeave={cancelLongPress}
                       onContextMenu={(e) => {
                         e.preventDefault();
-                        if (['super_admin', 'church_admin', 'pastor'].includes(currentUser.role) || conv.type === 'group') {
-                          setLongPressedConv(conv);
-                        }
+                        setLongPressedConv(conv);
                       }}
                       onClick={() => {
                         if (isLongPressTriggeredRef.current) {
                           isLongPressTriggeredRef.current = false;
                           return;
                         }
-                        markRoomAsRead(conv.id);
+
                         setActiveRoomId(conv.id);
                         setMobileActiveView('chat');
                       }}
@@ -2946,7 +2979,8 @@ export const CommunityView: React.FC<CommunityViewProps> = ({
                             hasUnread ? 'font-bold text-slate-950 dark:text-[#F5F2F3]' : 'font-semibold text-slate-800 dark:text-[#F5F2F3]'
                           }`}>
                             <span className="truncate">{conv.title}</span>
-                            {conv.id === 'fellowship' && (
+                            {prefs[conv.id]?.muted && <Bell size={13} aria-label="Muted" />}
+                            {prefs[conv.id]?.pinned && (
                               <Pin className="w-3 h-3 text-slate-400 dark:text-[#A09B9D] shrink-0 rotate-45" />
                             )}
                           </div>
@@ -2966,9 +3000,13 @@ export const CommunityView: React.FC<CommunityViewProps> = ({
                             {conv.isDirectCheck && (
                               <CheckCheck className="w-3.5 h-3.5 text-[#3B82F6] shrink-0" />
                             )}
-                            <span className="truncate">{conv.lastMessage}</span>
+                            <span className="truncate">{drafts[conv.id] ? 'Draft · ' + drafts[conv.id] : conv.lastMessage}</span>
                           </p>
 
+                          <button className="room-options" aria-label={'Options for ' + conv.title}
+                            onClick={e => {e.stopPropagation();setLongPressedConv(conv);}}>
+                            <MoreHorizontal size={18}/>
+                          </button>
                           {/* Clean Unread Indicator Badge */}
                           {hasUnread ? (
                             <div className="flex items-center gap-1.5 shrink-0 ml-2">
@@ -3094,6 +3132,8 @@ export const CommunityView: React.FC<CommunityViewProps> = ({
                         ? 'No direct messages yet.'
                         : filterTab === 'groups'
                         ? 'No group chats yet.'
+                        : filterTab === 'unread' ? 'You’re all caught up.'
+                        : filterTab === 'archived' ? 'No archived chats.'
                         : 'No conversations yet.'}
                     </p>
                     <p className="text-xs text-slate-500 max-w-[220px] mx-auto">
@@ -3103,7 +3143,8 @@ export const CommunityView: React.FC<CommunityViewProps> = ({
                         ? 'Start a private 1-on-1 conversation with a registered church member!'
                         : filterTab === 'groups'
                         ? 'Create a fellowship group or join one with church believers!'
-                        : 'No conversations yet. Start a conversation!'}
+                        : filterTab === 'unread' || filterTab === 'archived' ? 'Choose All to return to your inbox.'
+                        : 'Start a conversation with a church member.'}
                     </p>
                     <button 
                       onClick={() => {
@@ -3291,20 +3332,9 @@ export const CommunityView: React.FC<CommunityViewProps> = ({
                 </button>
               )}
 
-              <button
-                onClick={() => setIsVideoModalOpen(true)}
-                className="p-2 rounded-full text-slate-700 dark:text-white hover:bg-stone-100 dark:hover:bg-white/10 transition cursor-pointer"
-                title="Voice Call"
-              >
-                <PhoneCall className="w-[18px] h-[18px] fill-current" />
-              </button>
-
-              <button
-                onClick={() => setIsVideoModalOpen(true)}
-                className="p-2 rounded-full text-slate-700 dark:text-white hover:bg-stone-100 dark:hover:bg-white/10 transition cursor-pointer"
-                title="Video Call"
-              >
-                <Video className="w-5 h-5 fill-current" />
+              <button type="button" title="Conversation settings" aria-label="Conversation settings"
+                onClick={() => setLongPressedConv(activeConversation)} className="p-2 rounded-full">
+                <MoreHorizontal size={21} />
               </button>
             </div>
           </div>
@@ -3323,28 +3353,20 @@ export const CommunityView: React.FC<CommunityViewProps> = ({
           )}
 
           {/* ============================================================ */}
-          {/* PINNED ANNOUNCEMENT / EXHORTATION BANNER                     */}
+          {pinnedPost && activeRoomId === 'fellowship' && (
+            <button className="chat-pin" onClick={() => onNavigate?.('feed')}>
+              <Pin size={15}/><span className="truncate">{pinnedPost}</span>
+            </button>
+          )}
+          {/* Conversation history */}
           {/* ============================================================ */}
-          <div className="shrink-0 px-4 py-1.5 bg-stone-100/90 dark:bg-[#241F21] border-b border-stone-200/75 dark:border-white/[0.06] flex items-center justify-between text-[12px] text-slate-600 dark:text-[#C5C0C2]">
-            <div className="flex items-center gap-2 truncate">
-              <Pin className="w-3.5 h-3.5 text-[#DDA74F] shrink-0 rotate-45" />
-              <span className="truncate font-medium">
-                {activeConversation.type === 'direct'
-                  ? `Direct message • ${activeConversation.title}`
-                  : 'Weekly Sunday Grace Service @ 10:00 AM • "Beholding the Glory of Christ"'}
-              </span>
-            </div>
-          </div>
-
-          {/* ============================================================ */}
-          {/* MESSAGES SCROLL FEED (Messenger Font, Size & Grouping)       */}
-          {/* ============================================================ */}
-          <div id="bjc-fellowship-chat-messages" className="flex-1 min-h-0 overflow-y-auto overscroll-y-contain px-3 sm:px-5 py-4 bg-white dark:bg-[#1A1617]" style={{ WebkitOverflowScrolling: 'touch' }}>
+          <div ref={reading.scroller} onScroll={reading.onScroll} id="bjc-fellowship-chat-messages" className="flex-1 min-h-0 overflow-y-auto overscroll-y-contain px-3 sm:px-5 py-4 bg-white dark:bg-[#1A1617]" style={{ WebkitOverflowScrolling: 'touch' }}>
             
+            <div className="chat-history">
             {/* Centered Room Context Header */}
             <div className="flex justify-center mb-3">
-              <span className="px-3 py-1 rounded-full bg-stone-100 dark:bg-[#2C2729] text-[11px] font-medium text-slate-500 dark:text-[#A09B9D] tracking-wide">
-                {activeConversation.type === 'direct' ? `Direct Conversation with ${activeConversation.title}` : 'Church Community Fellowship'}
+              <span className="text-xs font-medium text-slate-500 dark:text-slate-300">
+                Swipe right to reply · Hold for reactions
               </span>
             </div>
 
@@ -3362,35 +3384,54 @@ export const CommunityView: React.FC<CommunityViewProps> = ({
             {currentMessages.map((msg, index) => {
               const parsed = parseMessageContent(msg.content);
               const isReactionPickerOpen = activeReactionMsgId === msg.id;
-              const isSingleEmoji = parsed.caption && !parsed.photoUrl && !parsed.videoUrl && !parsed.reply && /^[\p{Emoji}\u200d\uFE0F\s]{1,4}$/u.test(parsed.caption.trim());
+              const isSingleEmoji = !parsed.voice && parsed.caption && !parsed.photoUrl && !parsed.videoUrl && !parsed.reply && /^[\p{Emoji}\u200d\uFE0F\s]{1,4}$/u.test(parsed.caption.trim());
               const urlMatch = parsed.caption ? parsed.caption.match(/https?:\/\/[^\s]+/) : null;
               const prevMsg = index > 0 ? currentMessages[index - 1] : null;
               const nextMsg = index < currentMessages.length - 1 ? currentMessages[index + 1] : null;
-              const showTimestampDivider = !prevMsg || prevMsg.timestamp !== msg.timestamp;
-              const isSamePrevSender = Boolean(
-                prevMsg && !showTimestampDivider && prevMsg.isMe === msg.isMe && prevMsg.senderId === msg.senderId
-              );
-              const isSameNextSender = Boolean(
-                nextMsg && nextMsg.timestamp === msg.timestamp && nextMsg.isMe === msg.isMe && nextMsg.senderId === msg.senderId
-              );
+              const date = msg.createdAt ? new Date(msg.createdAt) : null;
+              const showTimestampDivider = !prevMsg || (date && date.toDateString() !== new Date(prevMsg.createdAt || '').toDateString());
+              const grouped = (other: ChatMessageItem | null) => !!other && other.senderId === msg.senderId &&
+                (date && other.createdAt ? Math.abs(Date.parse(other.createdAt) - date.getTime()) < 300000 &&
+                  date.toDateString() === new Date(other.createdAt).toDateString() : other.timestamp === msg.timestamp);
+              const isSamePrevSender = grouped(prevMsg) && msg.id !== reading.unreadStart;
+              const isSameNextSender = grouped(nextMsg) && nextMsg?.id !== reading.unreadStart;
               const hasReactions = Boolean(msg.reactions && msg.reactions.length > 0);
 
               return (
                 <React.Fragment key={msg.id}>
-                  {/* Centered Messenger Timestamp Divider */}
-                  {showTimestampDivider && (
-                    <div className="flex justify-center my-3.5">
-                      <span className="text-[11px] font-normal text-slate-400 dark:text-[#8E898B] tracking-wide">
-                        {msg.timestamp}
-                      </span>
-                    </div>
+                  {showTimestampDivider && date && (
+                    <div className="chat-date">{date.toDateString() === new Date().toDateString() ? 'Today' :
+                      date.toLocaleDateString(undefined, { weekday:'short', month:'short', day:'numeric', year:'numeric' })}</div>
                   )}
+                  {reading.unreadStart === msg.id && <div className="chat-unread">New messages</div>}
 
                   {msg.isMe ? (
                     // OUTGOING MESSAGE (Messenger White Pill on Dark / High-Contrast Pill on Light + Stacked Reply)
                     <div
                       id={`msg-${msg.id}`}
-                      className={`flex justify-end items-end gap-1.5 group relative animate-slide-up ${
+                      onContextMenu={event => {
+                        if ((event.target as Element).closest('a,button,video,audio')) return;
+                        event.preventDefault();
+                        stopGesture();
+                        setActionMessage(msg);
+                      }}
+                      onTouchStart={event => {
+                        stopGesture();
+                        if ((event.target as Element).closest('a,button,audio,video')) return;
+                        const {clientX:x,clientY:y} = event.touches[0];
+                        gesture.current = {x,y,timer:window.setTimeout(() => {stopGesture();setActionMessage(msg);},500)};
+                      }}
+                      onTouchMove={event => {
+                        if (!gesture.current) return;
+                        const dx = event.touches[0].clientX - gesture.current.x;
+                        const dy = Math.abs(event.touches[0].clientY - gesture.current.y);
+                        if (dy > 15 || dx < -12) return stopGesture();
+                        if (dx > 10) window.clearTimeout(gesture.current.timer);
+                        if (dx > 52) {stopGesture();handleInitiateReply(msg);}
+                      }}
+                      onTouchEnd={stopGesture}
+                      onTouchCancel={stopGesture}
+                      className={`flex justify-end items-end gap-1.5 group relative chat-line ${
                         isSamePrevSender ? 'mt-[3px]' : 'mt-3'
                       } ${hasReactions ? 'mb-3.5' : ''}`}
                     >
@@ -3493,7 +3534,7 @@ export const CommunityView: React.FC<CommunityViewProps> = ({
                               className={`relative z-10 ${
                                 !parsed.caption && !parsed.sharedPost && (parsed.photoUrl || parsed.videoUrl)
                                   ? 'rounded-[18px] overflow-hidden'
-                                  : `bg-[#141213] dark:bg-white text-white dark:text-[#141213] px-3.5 py-2 text-[15px] leading-[1.35] font-normal shadow-xs ${
+                                  : `chat-out px-3.5 py-2 text-[15px] leading-[1.5] font-normal shadow-xs ${
                                       isSamePrevSender && isSameNextSender
                                         ? 'rounded-[20px] rounded-r-[6px]'
                                         : isSamePrevSender
@@ -3504,6 +3545,7 @@ export const CommunityView: React.FC<CommunityViewProps> = ({
                                     }`
                               }`}
                             >
+                              {parsed.voice && <audio controls preload="none" className="voice-player" src={parsed.voice} />}
                               {/* Attached Photo */}
                               {parsed.photoUrl && (
                                 <div 
@@ -3586,7 +3628,29 @@ export const CommunityView: React.FC<CommunityViewProps> = ({
                     // INCOMING MESSAGE (Messenger Font, Taupe-Charcoal Pill #302A2D, Bottom-Left Avatar & Single Sender Label)
                     <div
                       id={`msg-${msg.id}`}
-                      className={`flex items-end gap-2 group relative animate-slide-up ${
+                      onContextMenu={event => {
+                        if ((event.target as Element).closest('a,button,video,audio')) return;
+                        event.preventDefault();
+                        stopGesture();
+                        setActionMessage(msg);
+                      }}
+                      onTouchStart={event => {
+                        stopGesture();
+                        if ((event.target as Element).closest('a,button,audio,video')) return;
+                        const {clientX:x,clientY:y} = event.touches[0];
+                        gesture.current = {x,y,timer:window.setTimeout(() => {stopGesture();setActionMessage(msg);},500)};
+                      }}
+                      onTouchMove={event => {
+                        if (!gesture.current) return;
+                        const dx = event.touches[0].clientX - gesture.current.x;
+                        const dy = Math.abs(event.touches[0].clientY - gesture.current.y);
+                        if (dy > 15 || dx < -12) return stopGesture();
+                        if (dx > 10) window.clearTimeout(gesture.current.timer);
+                        if (dx > 52) {stopGesture();handleInitiateReply(msg);}
+                      }}
+                      onTouchEnd={stopGesture}
+                      onTouchCancel={stopGesture}
+                      className={`flex items-end gap-2 group relative chat-line ${
                         isSamePrevSender ? 'mt-[3px]' : 'mt-3'
                       } ${hasReactions ? 'mb-3.5' : ''}`}
                     >
@@ -3664,7 +3728,7 @@ export const CommunityView: React.FC<CommunityViewProps> = ({
                               className={`relative z-10 ${
                                 !parsed.caption && !parsed.sharedPost && (parsed.photoUrl || parsed.videoUrl)
                                   ? 'rounded-[18px] overflow-hidden'
-                                  : `bg-[#EFEFEF] dark:bg-[#302A2D] text-[#141213] dark:text-[#F5F2F3] px-3.5 py-2 text-[15px] leading-[1.35] font-normal ${
+                                  : `chat-in px-3.5 py-2 text-[15px] leading-[1.5] font-normal ${
                                       isSamePrevSender && isSameNextSender
                                         ? 'rounded-[20px] rounded-l-[6px]'
                                         : isSamePrevSender
@@ -3675,6 +3739,7 @@ export const CommunityView: React.FC<CommunityViewProps> = ({
                                     }`
                               }`}
                             >
+                              {parsed.voice && <audio controls preload="none" className="voice-player" src={parsed.voice} />}
                               {/* Attached Photo */}
                               {parsed.photoUrl && (
                                 <div 
@@ -3810,17 +3875,42 @@ export const CommunityView: React.FC<CommunityViewProps> = ({
 
                     </div>
                   )}
+                  {parsed.caption.startsWith('📊 ') && (
+                    <div className="chat-votes" data-me={msg.isMe}>
+                      {pollOptions(parsed.caption).map(number => {
+                        const reaction = msg.reactions?.find(r=>r.emoji===number);
+                        return <button key={number} disabled={msg.status === 'failed' || msg.status === 'sending'}
+                          aria-pressed={!!reaction?.reacted} onClick={()=>handleToggleReaction(msg.id,number)}>
+                          {number} {reaction?.count || 0}
+                        </button>;
+                      })}
+                    </div>
+                  )}
+                  {(!isSameNextSender || msg.status === 'failed' || msg.status === 'sending') && (
+                    <div className={msg.isMe ? 'message-time outgoing' : 'message-time'}>
+                      <time dateTime={msg.createdAt}>{msg.timestamp}</time>
+                      {msg.isMe && (msg.status === 'failed' ?
+                        <button type="button" onClick={() => deliver(msg)}>Not sent · Retry</button> :
+                        <span>{msg.status === 'sending' ? 'Sending…' : signals.seen === msg.id ? 'Seen' : 'Sent'}</span>)}
+                    </div>
+                  )}
                 </React.Fragment>
               );
             })}
 
-            <div ref={messagesEndRef} />
+            </div>
           </div>
 
           {/* ============================================================ */}
           {/* BOTTOM CHAT INPUT BAR (Matching Reference Messenger Pill)    */}
           {/* ============================================================ */}
           <div id="bjc-fellowship-chat-input" className="shrink-0 px-3 py-2.5 sm:px-4 pb-[max(env(safe-area-inset-bottom),10px)] bg-white dark:bg-[#1A1617] border-t border-stone-200/70 dark:border-white/[0.06] relative z-20">
+            {signals.typing && <p role="status" className="text-xs mb-2">{activeConversation.type === 'direct' ? activeConversation.title : 'Someone'} is typing…</p>}
+            {reading.away && (
+              <button type="button" className="chat-jump" onClick={reading.jump}>
+                <ChevronDown size={16}/>{reading.newCount ? reading.newCount + (reading.newCount === 1 ? ' new message' : ' new messages') : 'Latest messages'}
+              </button>
+            )}
             {msgRestriction ? (
               <div className="p-3 rounded-2xl bg-rose-50 dark:bg-rose-950/50 border border-rose-200 dark:border-rose-900 flex items-center gap-3 text-xs">
                 <div className="w-8 h-8 rounded-xl bg-rose-100 dark:bg-rose-900/70 text-rose-600 dark:text-rose-300 flex items-center justify-center shrink-0">
@@ -3974,7 +4064,7 @@ export const CommunityView: React.FC<CommunityViewProps> = ({
                   </button>
 
                   {isAttachMenuOpen && (
-                    <div className="absolute bottom-full left-0 mb-2 p-1.5 bg-white dark:bg-[#2C2729] rounded-2xl shadow-xl border border-stone-200 dark:border-white/15 flex flex-col gap-1 z-30 min-w-[180px] animate-in fade-in zoom-in-95">
+                    <div className="absolute bottom-full left-0 mb-2 p-1.5 bg-white dark:bg-[#2C2729] rounded-2xl shadow-xl border border-stone-200 dark:border-white/15 flex flex-col gap-1 z-30 min-w-[195px] max-h-[50dvh] overflow-y-auto overscroll-contain animate-in fade-in zoom-in-95">
                       <button
                         type="button"
                         onClick={() => {
@@ -4000,21 +4090,30 @@ export const CommunityView: React.FC<CommunityViewProps> = ({
                       <button
                         type="button"
                         onClick={() => {
-                          setInputText(prev => prev + ' 🎙️ [Voice note: God bless you]');
+                          setVoiceRoom(activeRoomId);
                           setIsAttachMenuOpen(false);
                           textareaRef.current?.focus();
                         }}
                         className="flex items-center gap-2.5 px-3 py-2 rounded-xl text-[13px] font-medium text-slate-700 dark:text-[#F5F2F3] hover:bg-stone-100 dark:hover:bg-white/10 transition text-left cursor-pointer"
                       >
                         <Mic className="w-4 h-4 text-emerald-400" />
-                        <span>Send Voice Note</span>
+                        <span>Record voice note</span>
                       </button>
+                      {(['Verse', 'Event', 'Poll'] as const).map(kind => (
+                        (kind !== 'Poll' || activeConversation.type === 'group') &&
+                        <button key={kind} type="button" onClick={() => {setIsAttachMenuOpen(false);setShareKind(kind);}}
+                          className="flex items-center gap-2.5 px-3 py-2 text-[13px] font-medium">
+                          {kind === 'Verse' ? <BookOpen size={16}/> : kind === 'Event' ? <Clock size={16}/> : <CheckCircle2 size={16}/>}
+                          {kind === 'Verse' ? 'Share Bible verse' : kind === 'Event' ? 'Share church event' : 'Create group poll'}
+                        </button>
+                      ))}
                     </div>
                   )}
                 </div>
 
                 <textarea
                   ref={textareaRef}
+                  aria-label="Write a message"
                   rows={1}
                   value={inputText}
                   onChange={handleTextareaChange}
@@ -4026,9 +4125,9 @@ export const CommunityView: React.FC<CommunityViewProps> = ({
                       ? "Add a caption for this video..."
                       : attachedImage
                       ? "Add a caption for this photo..."
-                      : "Aa"
+                      : "Message…"
                   }
-                  className="flex-1 bg-transparent py-1 px-1 text-[15px] text-slate-900 dark:text-[#F5F2F3] placeholder:text-slate-400 dark:placeholder:text-white/50 focus:outline-none resize-none max-h-28 overflow-y-auto leading-[1.35]"
+                  className="flex-1 min-w-0 bg-transparent py-1 px-1 text-base text-slate-900 dark:text-[#F5F2F3] placeholder:text-slate-400 dark:placeholder:text-white/50 focus:outline-none resize-none max-h-28 overflow-y-auto leading-[1.35]"
                   style={{ minHeight: '24px' }}
                 />
                 
@@ -4046,7 +4145,7 @@ export const CommunityView: React.FC<CommunityViewProps> = ({
                 <button
                   type="button"
                   onClick={() => {
-                    setInputText(prev => prev + ' 🎙️ [Voice note: God bless you]');
+                    setVoiceRoom(activeRoomId);
                     textareaRef.current?.focus();
                   }}
                   className="p-1.5 rounded-full text-slate-600 dark:text-[#F5F2F3] hover:bg-black/5 dark:hover:bg-white/10 transition shrink-0 cursor-pointer"
@@ -4726,14 +4825,39 @@ export const CommunityView: React.FC<CommunityViewProps> = ({
       {/* ============================================================== */}
       {/* 6.5 LONG-PRESS CHAT ACTION MODAL (Delete Group Chat / Thread)   */}
       {/* ============================================================== */}
+      {shareKind && <ChatShare kind={shareKind} close={() => setShareKind(null)} insert={text => {
+        setInputText(prev => prev ? prev + '\n' + text : text);
+        setShareKind(null);
+      }}/>}
+      {voiceRoom && voiceRoom === activeRoomId && isActive && !msgRestriction && (
+        <VoiceNote onClose={() => setVoiceRoom('')} onSend={audio => {
+          queueMessage('[VOICE:' + audio + ']');
+          setVoiceRoom('');
+        }} />
+      )}
+      {actionMessage && (
+        <HeaderDialog centered label="Message actions" onClose={() => setActionMessage(null)}>
+          <div className="community-shell room-settings p-4 rounded-2xl overflow-y-auto">
+            <button onClick={() => setActionMessage(null)}>{actionMessage.senderName}<X className="ml-auto" size={18}/></button>
+            <p className="line-clamp-2 text-sm">{cleanPreviewText(actionMessage.content)}</p>
+            <div className="grid grid-cols-4 my-2">
+              {COMMUNITY_EMOJIS.map(em => <button key={em.emoji} aria-label={em.label} className="justify-center text-xl"
+                onClick={() => { handleToggleReaction(actionMessage.id,em.emoji); setActionMessage(null); }}>{em.emoji}</button>)}
+            </div>
+            <button onClick={() => { handleInitiateReply(actionMessage); setActionMessage(null); }}><Reply size={16}/> Reply</button>
+            <button onClick={() => {handleDeleteMessage(actionMessage);setActionMessage(null);}}><Trash2 size={16}/> Delete message</button>
+          </div>
+        </HeaderDialog>
+      )}
       {longPressedConv && (
         <div 
           onClick={() => setLongPressedConv(null)}
+          role="dialog" aria-label="Conversation options"
           className="fixed inset-0 z-[999999] bg-black/75 backdrop-blur-sm flex items-end sm:items-center justify-center p-3 sm:p-4 animate-in fade-in"
         >
           <div 
             onClick={(e) => e.stopPropagation()}
-            className="w-full max-w-sm bg-white dark:bg-slate-900 rounded-3xl p-5 shadow-2xl border border-slate-200 dark:border-slate-800 space-y-4 animate-in slide-in-from-bottom-4"
+            className="w-full max-w-sm max-h-[90dvh] overflow-y-auto bg-white dark:bg-slate-900 rounded-3xl p-5 shadow-2xl border border-slate-200 dark:border-slate-800 space-y-4 animate-in slide-in-from-bottom-4"
           >
             <div className="flex items-center gap-3">
               <img 
@@ -4756,15 +4880,34 @@ export const CommunityView: React.FC<CommunityViewProps> = ({
               </div>
             </div>
 
+            <div className="room-settings">
+              <button onClick={() => togglePref(longPressedConv.id,'pinned')}><Pin size={17} />
+                {prefs[longPressedConv.id]?.pinned ? 'Unpin conversation' : 'Pin conversation'}</button>
+              <button onClick={() => togglePref(longPressedConv.id,'muted')}><Bell size={17} />
+                {prefs[longPressedConv.id]?.muted ? 'Unmute in-app alerts' : 'Mute in-app alerts'}</button>
+              <button onClick={() => togglePref(longPressedConv.id,'archived')}><EyeOff size={17} />
+                {prefs[longPressedConv.id]?.archived ? 'Restore to inbox' : 'Archive conversation'}</button>
+            </div>
+            <label className="flex items-center gap-3 text-xs">
+              <input type="checkbox" checked={quietHours} onChange={e=>{
+                setQuietHours(e.target.checked);
+                localStorage.setItem('bjc_quiet_' + currentUser.id,String(e.target.checked));
+              }}/>
+              Silence all in-app chat alerts from 10 PM to 7 AM
+            </label>
+            <label className="flex items-center gap-3 text-xs">
+              <input type="checkbox" checked={signals.enabled} onChange={e=>signals.toggle(e.target.checked)}/>
+              Share typing activity and live direct-message read receipts in Fellowship
+            </label>
             {/* Conversation Action Menu */}
             {longPressedConv.id === 'fellowship' ? (
               <div className="p-3.5 rounded-2xl bg-amber-50 dark:bg-amber-950/30 border border-amber-200/80 dark:border-amber-900/40 text-xs text-amber-800 dark:text-amber-300 space-y-1">
                 <div className="font-bold flex items-center gap-1.5 text-amber-700 dark:text-amber-400">
                   <Pin className="w-3.5 h-3.5 text-gold rotate-45" />
-                  <span>Permanent Fellowship Sanctuary</span>
+                  <span>Church-wide Fellowship</span>
                 </div>
                 <p className="text-[11px] text-amber-700/80 dark:text-amber-300/80 leading-relaxed">
-                  The church-wide fellowship room is the primary communication sanctuary for all believers and cannot be deleted or left.
+                  Everyone belongs to this group. You can mute or archive it on this device.
                 </p>
               </div>
             ) : longPressedConv.type === 'direct' ? (
@@ -5181,32 +5324,6 @@ export const CommunityView: React.FC<CommunityViewProps> = ({
       )}
 
       {/* ============================================================== */}
-      {/* 7. VIDEO CALL MODAL                                            */}
-      {/* ============================================================== */}
-      {isVideoModalOpen && (
-        <div className="fixed inset-0 z-50 bg-slate-950/70 backdrop-blur-sm flex items-center justify-center p-4">
-          <div className="w-full max-w-sm bg-white dark:bg-slate-900 rounded-3xl shadow-elevated border border-slate-200 dark:border-slate-800 p-6 text-center space-y-4">
-            <div className="w-14 h-14 rounded-full bg-emerald-100 text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-400 mx-auto flex items-center justify-center shadow-soft">
-              <PhoneCall className="w-7 h-7" />
-            </div>
-            <div>
-              <h3 className="font-serif font-bold text-lg text-slate-900 dark:text-white">
-                Church Fellowship Call
-              </h3>
-              <p className="text-xs text-slate-500 mt-1">
-                Connecting to <strong>{activeConversation.title}</strong> prayer and fellowship audio/video room.
-              </p>
-            </div>
-            <button
-              onClick={() => setIsVideoModalOpen(false)}
-              className="w-full py-2.5 rounded-xl bg-[#1e293b] text-white text-xs font-bold hover:bg-slate-800"
-            >
-              Close Window
-            </button>
-          </div>
-        </div>
-      )}
-
     </div>
   );
 };
